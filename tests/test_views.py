@@ -212,3 +212,45 @@ def test_featured_pick_right_of_lead_on_home_only(client):
     site.featured_article = pick
     site.save()
     assert 'class="pick"' not in client.get("/").content.decode()
+
+
+def test_guide_of_the_day_right_of_lead_when_no_editorial_pick(client):
+    from datetime import date, timedelta
+
+    from core.models import SiteSettings
+    from guides.models import Guide
+
+    Guide.objects.all().delete()
+    now = timezone.now()
+    Article.objects.create(title="Главная тема дня", teaser="t", body="b", score=9, status="published",
+                           published_at=now - timedelta(hours=1))
+    guides = [Guide.objects.create(title=f"Гайд {n}", slug=f"daily-{n}", cover=f"guides/daily-{n}",
+                                   status=Guide.Status.PUBLISHED, published_at=now) for n in range(5)]
+    Guide.objects.create(title="Без обложки", slug="daily-nocover", status=Guide.Status.PUBLISHED, published_at=now)
+    Guide.objects.create(title="Черновик", slug="daily-draft", cover="guides/x")
+
+    # Один и тот же гайд весь день, за круг из 5 дней — каждый ровно по разу, черновик и гайд без обложки — никогда.
+    start = date(2026, 11, 30) - timedelta(days=date(2026, 11, 30).toordinal() % 5)
+    lap = [Guide.objects.of_the_day(start + timedelta(days=i)) for i in range(5)]
+    assert sorted(g.pk for g in lap) == sorted(g.pk for g in guides)
+    assert Guide.objects.of_the_day(start) == Guide.objects.of_the_day(start)
+
+    today = Guide.objects.of_the_day()
+    page = client.get("/").content.decode()
+    assert 'class="pick pick--guide"' in page and "Гайд дня" in page and today.title in page
+    assert page.index('class="lead') < page.index("pick--guide") < page.index('id="digest-h"')
+    assert "pick--guide" not in client.get(reverse("news:topic", args=["weather"])).content.decode()
+
+    # Выбор редакции важнее гайда дня.
+    pick = Article.objects.create(title="Выбранная заметка", teaser="t", body="b", score=1, status="published",
+                                  published_at=now - timedelta(hours=2))
+    site = SiteSettings.load()
+    site.featured_article = pick
+    site.save()
+    page = client.get("/").content.decode()
+    assert 'class="pick"' in page and "pick--guide" not in page
+
+    Guide.objects.all().delete()
+    site.featured_article = None
+    site.save()
+    assert "pick" not in client.get("/").content.decode().split('class="digest"')[1].split("</aside>")[0]
