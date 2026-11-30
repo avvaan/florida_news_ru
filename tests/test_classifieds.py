@@ -10,6 +10,7 @@ import pytest
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
+from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
@@ -519,3 +520,27 @@ def test_vague_photo_problem_drops_only_photo(client):
     ad = Ad.objects.get()
     assert ad.status == Ad.Status.APPROVED and ad.photos.get().status == Photo.Status.REJECTED and not up.called
     assert "не опубликовано: не подходит для семейного сайта" in client.get(ad.get_manage_url()).content.decode()
+
+
+def test_random_ad_on_home_right_of_lead(client):
+    from news.models import Article
+
+    now = timezone.now()
+    Article.objects.create(title="Главная тема дня", teaser="t", body="b", score=9, status="published",
+                           published_at=now - timedelta(hours=1))
+    assert 'class="board-pick"' not in client.get("/").content.decode()  # нет действующих объявлений — нет и блока
+
+    make_ad(title="Просроченный стол", expires_at=now - timedelta(days=1))
+    make_ad(title="Стол на модерации", status=Ad.Status.PENDING)
+    assert 'class="board-pick"' not in client.get("/").content.decode()
+
+    ads = [make_ad(title=f"Диван {n}", price=n * 100) for n in range(1, 4)]
+    shown = set()
+    for _ in range(30):
+        page = client.get("/").content.decode()
+        assert page.count('class="board-pick"') == 1 and "Просроченный стол" not in page and "Стол на модерации" not in page
+        assert page.index('class="lead') < page.index('class="board-pick"') < page.index('id="digest-h"')
+        shown |= {a.title for a in ads if a.get_absolute_url() in page}
+    assert len(shown) > 1  # случайное, а не всегда одно и то же
+    assert "Оголошення" in client.get("/uk/").content.decode()
+    assert 'class="board-pick"' not in client.get(reverse("news:topic", args=["weather"])).content.decode()

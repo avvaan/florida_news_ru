@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy
 
 from ads.models import AdBanner
+from classifieds.models import Ad
 from core.models import SiteSettings
 from guides.models import Guide
 from sources.models import WeatherAlert
@@ -82,6 +83,11 @@ def featured_pick():
     return None
 
 
+def random_classified():
+    """Случайное действующее объявление для главной (справа от главной темы, под карточкой)."""
+    return Ad.objects.active().select_related("category").prefetch_related("photos").order_by("?").first()
+
+
 def front(request, region=None, topic=None, template="news/front.html", extra=None):
     """Главная и страницы регионов/тем: одна и та же лента с фильтрами."""
     region = region or Region.objects.filter(slug=request.GET.get("region")).first()
@@ -121,6 +127,8 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
         most_important = [a for a in most_important if a.pk != featured.pk][:4]
     # Если редакция ничего не поставила — на этом месте «Гайд дня», каждый день другой.
     daily_guide = Guide.objects.of_the_day() if region is None and topic is None and first_page and lead and not featured else None
+    # Под ней — случайное объявление из действующих, на каждый показ страницы своё.
+    classified = random_classified() if region is None and topic is None and first_page and lead else None
 
     context = {
         "region": region,
@@ -128,6 +136,7 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
         "lead": lead,
         "featured": featured,
         "daily_guide": daily_guide,
+        "classified": classified,
         "top": top,
         "feed": feed,
         "page_obj": page,
