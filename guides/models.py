@@ -1,5 +1,8 @@
 """Гайды — постоянные полезные статьи. Создаются только черновиками, публикует редактор вручную."""
 
+import random
+from datetime import date
+
 from django.db import models
 from django.urls import reverse
 from django.utils import timezone
@@ -33,6 +36,20 @@ class GuideQuerySet(models.QuerySet):
             g.order != 1, sections.index(g.section) if g.section in sections else len(sections), g.order, g.title,
         ))
         return guides[:limit]
+
+    def of_the_day(self, day: date | None = None):
+        """«Гайд дня» на главной: случайный опубликованный гайд с обложкой, свой на каждый день.
+
+        Порядок перемешивается заново на каждый круг, а внутри круга гайды не повторяются —
+        пока не покажут все, вчерашний сегодня не выпадет. День считается по времени Флориды.
+        """
+        guides = sorted(self.published().exclude(cover=""), key=lambda g: g.pk)
+        if not guides:
+            return None
+        day_number = (day or timezone.localdate()).toordinal()
+        lap, position = divmod(day_number, len(guides))
+        random.Random(lap).shuffle(guides)
+        return guides[position]
 
 
 class Guide(Translatable):

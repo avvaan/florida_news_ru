@@ -119,12 +119,15 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
         top = [a for a in top if a.pk != featured.pk]
         feed = [a for a in feed if a.pk != featured.pk]
         most_important = [a for a in most_important if a.pk != featured.pk][:4]
+    # Если редакция ничего не поставила — на этом месте «Гайд дня», каждый день другой.
+    daily_guide = Guide.objects.of_the_day() if region is None and topic is None and first_page and lead and not featured else None
 
     context = {
         "region": region,
         "topic": topic,
         "lead": lead,
         "featured": featured,
+        "daily_guide": daily_guide,
         "top": top,
         "feed": feed,
         "page_obj": page,
