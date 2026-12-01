@@ -253,4 +253,4 @@ def test_guide_of_the_day_right_of_lead_when_no_editorial_pick(client):
     Guide.objects.all().delete()
     site.featured_article = None
     site.save()
-    assert "pick" not in client.get("/").content.decode().split('class="digest"')[1].split("</aside>")[0]
+    assert "class=\"pick" not in client.get("/").content.decode().split('class="digest"')[1].split("</aside>")[0]

@@ -65,6 +65,16 @@
         <h2 class="pick__title"><a href="{{ daily_guide.get_absolute_url }}">{{ daily_guide.tr.title }}</a></h2>
       </article>
       {% endif %}
+      {% if classified %}
+      <a class="board-pick" href="{{ classified.get_absolute_url }}">
+        {% with cover=classified.cover %}{% if cover %}<img class="board-pick__img" src="{{ cover.url|ik:480 }}" alt="" loading="lazy" decoding="async" width="480" height="360">{% elif classified.category.illustration %}{% with base=classified.category.illustration %}<img class="board-pick__img" src="{% static base|add:'-480.webp' %}" alt="" loading="lazy" decoding="async" width="480" height="360">{% endwith %}{% else %}<span class="board-pick__img board-pick__img--none" aria-hidden="true">{{ classified.category.tr.name|slice:":1" }}</span>{% endif %}{% endwith %}
+        <span class="board-pick__body">
+          <span class="board-pick__label">{% translate "Объявление" %}</span>
+          <span class="board-pick__title">{{ classified.title }}</span>
+          <span class="board-pick__meta"><b>{% if classified.price is None %}{% translate "Договорная" %}{% elif classified.price == 0 %}{% translate "Бесплатно" %}{% else %}{{ classified.price_text }}{% endif %}</b> · {{ classified.place }}</span>
+        </span>
+      </a>
+      {% endif %}
       <h2 class="digest__h" id="digest-h">{% translate "Самое важное за сутки" %}</h2>
       {% if most_important %}
       <ol class="digest__list">
