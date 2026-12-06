@@ -24,7 +24,7 @@ def decide(*, score: int, is_urgent: bool, is_sensitive: bool, has_official_sour
            insufficient_facts: bool, auto_publish_enabled: bool, auto_publish_min_score: int,
            min_confidence: Decimal | float, publish_without_review: bool = False,
            has_trusted_source: bool = True, source_conflicts: list[str] | None = None,
-           word_count: int | None = None, min_words: int = 0) -> Decision:
+           word_count: int | None = None, min_words: int = 0, is_buzz: bool = False) -> Decision:
     # Правила сильнее любых настроек (даже «публиковать всё без проверки»):
     # без записи от СМИ или официального источника не публикуем (одного поста из соцсетей недостаточно);
     # если источники противоречат друг другу (место, жертвы, имена…) — решает человек.
@@ -32,6 +32,10 @@ def decide(*, score: int, is_urgent: bool, is_sensitive: bool, has_official_sour
         return Decision(REVIEW, "Нет подтверждения от СМИ или официального источника")
     if source_conflicts:
         return Decision(REVIEW, "Источники противоречат друг другу: " + "; ".join(source_conflicts[:3]))
+    # Скандал с неточностью в фактах — риск клеветы: резонансную историю с замечаниями проверки смотрит человек.
+    if is_buzz and (not verified_ok or issues):
+        details = "; ".join(issues[:3]) or "проверка не подтвердила заметку"
+        return Decision(REVIEW, f"Резонансная история, а проверка сомневается: {details}")
     # Короткий пересказ — слабая страница, которая тянет вниз весь сайт в Google. Срочное (ураган,
     # эвакуация) выходит и коротким: оно закрыто от поисковиков, но читатели должны узнать сразу.
     if word_count is not None and word_count < min_words and not is_urgent:

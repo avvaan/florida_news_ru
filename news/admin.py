@@ -81,7 +81,7 @@ def action_pick_cover(modeladmin, request, queryset):
 class BaseArticleAdmin(admin.ModelAdmin):
     change_form_template = "admin/news/article_change_form.html"
     list_display = ("title", "status_badge", "region", "topic", "score", "words", "in_google", "created_at")
-    list_filter = ("status", "keep_indexed", "is_urgent", "is_sensitive", "region", "topic", "author")
+    list_filter = ("status", "keep_indexed", "is_urgent", "is_sensitive", "is_buzz", "region", "topic", "author")
     search_fields = ("title", "teaser", "body")
     autocomplete_fields = ("tags",)
     inlines = [ArticleSourceInline]
@@ -91,7 +91,7 @@ class BaseArticleAdmin(admin.ModelAdmin):
     fieldsets = (
         (None, {"fields": ("title", "teaser", "body", "for_you", "guide", "word_count", "author")}),
         ("Поисковики", {"fields": ("keep_indexed", "index_state")}),
-        ("Разметка", {"fields": ("region", "topic", "tags", "is_urgent", "is_sensitive", "score")}),
+        ("Разметка", {"fields": ("region", "topic", "tags", "is_urgent", "is_sensitive", "is_buzz", "score")}),
         ("Обложка", {"fields": ("cover_image", "cover_manual", "cover_preview")}),
         ("Публикация", {"fields": ("status", "review_reason", "slug", "published_at", "revised_at")}),
         ("Проверка ИИ", {"fields": ("verification_box", "story_link")}),

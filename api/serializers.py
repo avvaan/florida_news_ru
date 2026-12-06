@@ -63,7 +63,7 @@ class ArticleSerializer(serializers.ModelSerializer):
             "id", "title", "slug", "teaser", "body", "for_you", "title_uk", "teaser_uk", "body_uk", "for_you_uk",
             "guide", "status", "region", "topic", "business_kind",
             "tags", "sources", "author", "keep_indexed",
-            "is_urgent", "is_sensitive", "score", "cover_image", "cover_manual", "cover_url",
+            "is_urgent", "is_sensitive", "is_buzz", "score", "cover_image", "cover_manual", "cover_url",
             "photo", "photo_url", "photo_file", "photo_caption", "photo_credit", "photo_info",
             "video", "video_url", "video_file", "video_caption", "video_credit", "video_info",
             "gallery", "gallery_urls", "gallery_info", "review_reason",

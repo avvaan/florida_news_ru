@@ -258,6 +258,10 @@ class Article(Translatable):
         related_name="merged_duplicates", help_text="Дубль: адрес отдаёт 301 на эту заметку",
     )
     is_sensitive = models.BooleanField("чувствительно", default=False)
+    is_buzz = models.BooleanField(
+        "резонансная история", default=False, db_default=False,
+        help_text="Взята сверх дневного лимита как резонансная: скандал, громкое расследование, необычный случай",
+    )
     score = models.PositiveSmallIntegerField("важность", null=True, blank=True)
     review_reason = models.CharField("почему на проверке", max_length=500, blank=True)
     verification = models.JSONField("результат проверки", default=dict, blank=True)
