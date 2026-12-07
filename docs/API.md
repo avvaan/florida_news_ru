@@ -209,6 +209,31 @@ POST /api/v1/livemusic/venues/
  "website": "https://…", "source_url": "https://…/music"}
 ```
 
+## Где поесть — `/food/restaurants/`
+
+Рестораны и кафе по всей Флориде с подбором по поводу. Страница — `/gde-poest/`; своих страниц у ресторанов пока
+нет, `page_url` ведёт к карточке в списке. Устроено как «Живая музыка».
+
+| Действие | Запрос |
+|---|---|
+| Список | `GET /food/restaurants/?status=published&city=miami&occasion=svidanie&q=…` |
+| Пора проверить (больше 180 дней или ни разу) | `GET /food/restaurants/?due=1` |
+| Добавить (черновик) / изменить | `POST /food/restaurants/`, `PATCH /food/restaurants/{id}/` |
+| Отметить «проверено» | `POST /food/restaurants/{id}/verify/` `{"date": "…", "source_url": "…"}` (необязательно) |
+| Опубликовать / снять / в архив | `POST …/{id}/publish/`, `…/unpublish/`, `…/archive/` |
+
+Поля: `name`, `description` (по-русски, своими словами, 2–4 предложения — обязательно для публикации),
+`occasions` (список: `perekusit`, `zavtrak`, `delovaya-vstrecha`, `svidanie`, `s-detmi`, `kompaniya`, `prazdnik`),
+`cuisine` (`vostochnaya-evropa`, `kavkazskaya`, `amerikanskaya`, `italyanskaya`, `latinskaya`, `aziatskaya`,
+`moreprodukty`, `steyki`, `kofe`, `drugaya`; `""` — не указано), `price` (`"1"`…`"4"` = $…$$$$; `""` — не
+указано), `speaks_ru_uk`, `hours_text`, `city` (slug, как у «Живой музыки»), `address`, `lat`, `lng`, `phone`,
+`website`, `instagram`, `facebook`, `source_url`, `editor_note`. Украинский: `description_uk`, `hours_text_uk` —
+не прислали, переведёт ИИ.
+
+Свежесть (`STALE_DAYS`, `HIDE_DAYS` в `food/models.py`): больше 180 дней без проверки — пометка «информация могла
+устареть», больше 365 — ресторан не виден на сайте; `publish` такую запись не публикует (сначала `verify`).
+Не выдумывайте цены, часы и поводы: неизвестное — пусто, на сайте будет «не указано».
+
 ## Комментарии и отзывы — `/comments/`
 
 `GET /comments/?status=pending&article=12&listing=5&reported=1`. Ответ от редакции:
@@ -237,7 +262,7 @@ POST /api/v1/livemusic/venues/
 ## Правила для агента
 
 1. Перед созданием проверьте дубль: `GET /articles/?q=…`, `GET /events/?q=…`, `GET /directory/listings/?q=…`,
-   `GET /livemusic/venues/?q=…`.
+   `GET /livemusic/venues/?q=…`, `GET /food/restaurants/?q=…`.
 2. Новости пишите своими словами, со ссылкой на первоисточник в `sources`.
 3. У чужих фото и видео всегда указывайте `credit`; не берите фото с водяными знаками фотостоков.
 4. Платное размещение в справочнике — только с `is_partner: true`.

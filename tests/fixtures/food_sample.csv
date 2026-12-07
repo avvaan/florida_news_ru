@@ -1,0 +1,4 @@
+name,slug,cuisine,price,city,address,lat,lng,occasions,description,hours_text,speaks_ru_uk,phone,website,instagram,facebook,source_url,last_verified_at,editor_note
+Тестовое кафе «Борщ»,,Восточноевропейская,$$,Orlando,100 Test Ave,28.54,-81.38,"перекусить; с детьми",Тестовое описание: домашняя кухня и быстрые обеды.,ежедневно 11:00–21:00,да,(407) 000-0201,https://borsch.example.com/,,,https://borsch.example.com/,2026-11-20,ТЕСТ
+Тестовый стейкхаус,test-steak,steakhouse,$$$$,Miami,,,,"business, date",Тестовое описание: стейки и тихий зал для переговоров.,,нет,,https://steak.example.com,,,,2026-11-20,ТЕСТ
+Тестовая пиццерия,,italian,1,Tampa,,,,"kids;group;party",Тестовое описание: пицца на всю компанию.,,,,https://pizza.example.com/,,,,,ТЕСТ

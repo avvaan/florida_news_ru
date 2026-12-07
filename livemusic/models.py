@@ -110,7 +110,7 @@ class City(Translatable):
     class Meta:
         ordering = ["order", "name"]
         verbose_name = "город"
-        verbose_name_plural = "города (живая музыка)"
+        verbose_name_plural = "города (живая музыка и «где поесть»)"
 
     def __str__(self):
         return self.name

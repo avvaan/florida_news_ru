@@ -47,6 +47,7 @@ urlpatterns += i18n_patterns(
     path("poisk/", core_views.search, name="core-search"),
     path("deti/", include("kids.urls")),
     path("zhivaya-muzyka/", include("livemusic.urls")),
+    path("gde-poest/", include("food.urls")),
     path("immigration/", include("immigration.urls")),
     path("", include("hubs.urls")),
     path("", include("news.urls")),

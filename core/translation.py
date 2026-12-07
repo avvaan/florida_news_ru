@@ -70,6 +70,7 @@ def _targets() -> list[Target]:
     from guides.models import Guide
     from hubs.models import Program
     from kids.models import City as KidsCity, Club
+    from food.models import Restaurant
     from livemusic.models import City as MusicCity, Venue
     from news.models import Article, Region, Tag, Topic
 
@@ -105,6 +106,9 @@ def _targets() -> list[Target]:
                "рестораны и бары с живой музыкой: schedule_text — расписание музыки, description — описание, "
                "cover_text — плата за вход. Дни, время, суммы в долларах, названия заведений, групп и музыкантов "
                "не менять"),
+        Target(Restaurant, lambda: Restaurant.objects.published(),
+               "рестораны и кафе: description — описание места, hours_text — часы работы. Названия ресторанов и блюд, "
+               "время, дни и суммы в долларах не менять"),
         Target(Program, lambda: Program.objects.published(),
                "иммиграционные программы США: title — название, summary — текущее положение, what_to_do — что делать. "
                "Названия программ и форм (TPS, U4U, USCIS, I-765) не переводить"),

@@ -1122,6 +1122,17 @@ mark.verify { background: var(--sun); color: var(--ink); padding: 0 4px; border-
 .lm-near__btn[aria-pressed="true"] { background: var(--gulf-deep); }
 .lm-near__status { margin-top: 8px; min-height: 1.4em; font-size: .875rem; color: var(--ink-2); }
 .lm-near__status:empty { display: none; }
+.lm-map__open { display: inline-flex; align-items: center; gap: 6px; }
+.lm-map__box { height: min(62vh, 480px); margin-top: 14px; border-radius: 12px; border: 1px solid var(--line); overflow: hidden; }
+.lm-map__legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: .875rem; color: var(--muted); }
+.lm-map__legend[hidden], .lm-near__btn[hidden] { display: none; }  /* display: flex/inline-flex перебивал бы hidden */
+.lm-map__key { display: inline-flex; align-items: center; gap: 6px; }
+.lm-map__key::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--gulf); box-shadow: inset 0 0 0 2px var(--gulf-deep); }
+.lm-map__key--today::before { background: var(--sun); box-shadow: inset 0 0 0 2px var(--ink); }
+.lm-map__key--approx::before { background: var(--shallow); }
+.lm-map__popup { font: 400 .9375rem/1.4 var(--font); color: var(--ink); }
+.lm-map__popup a { font-weight: 700; color: var(--gulf-deep); }
+.lm-map__today { color: var(--ink); font-weight: 600; }
 .lm-tonight { margin-top: 22px; padding: 18px 20px; border-radius: 12px; background: var(--ink); color: #fff; }
 .lm-tonight__h { font-size: 1.3rem; line-height: 1.2; letter-spacing: -.015em; }
 .lm-tonight__day { display: block; margin-top: 4px; font-size: 1rem; font-weight: 600; color: var(--shallow); }
@@ -1171,3 +1182,22 @@ mark.verify { background: var(--sun); color: var(--ink); padding: 0 4px; border-
 .lm-add h2 { font-size: 1.15rem; line-height: 1.3; }
 .lm__note { margin-top: 24px; max-width: 760px; font-size: .9375rem; color: var(--muted); }
 .lm-form__days div { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+
+/* --- «Где поесть» (/gde-poest/): карточки и фильтры — общие с «Живой музыкой» (lm-*), здесь только своё --- */
+.fd-occasions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.fd-occasion {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border-radius: 999px;
+  background: var(--mist); color: var(--gulf-deep); font-weight: 700; text-decoration: none;
+  transition: background-color .2s var(--ease), color .2s var(--ease); }
+.fd-occasion:hover { background: var(--shallow); color: var(--ink); }
+.fd-occasion.is-current { background: var(--gulf); color: #fff; }
+@media (max-width: 599px) {
+  .fd-occasions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px;
+    -webkit-mask-image: linear-gradient(to right, #000 88%, transparent); mask-image: linear-gradient(to right, #000 88%, transparent); }
+  .fd-occasions::-webkit-scrollbar { display: none; }
+  .fd-occasion { flex: none; }
+}
+.fd-card__price { font-weight: 700; color: var(--ink-2); letter-spacing: .02em; }
+.fd-card__text { color: var(--ink); line-height: 1.55; }
+.fd-card__occasions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px !important; }
+.fd-card__occasion { padding: 3px 10px; border-radius: 999px; background: var(--sun-soft); color: var(--ink); font-size: .875rem; font-weight: 600; }

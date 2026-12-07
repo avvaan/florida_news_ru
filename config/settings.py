@@ -84,6 +84,7 @@ INSTALLED_APPS = [
     "hubs",
     "kids",
     "livemusic",
+    "food",
     "immigration",
     "rest_framework",
     "rest_framework.authtoken",

@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% load static i18n %}
+{% block title %}{% translate "Где поесть во Флориде: рестораны и кафе для любого повода" %} — {{ site_name }}{% endblock %}
+{% block description %}{% translate "Рестораны и кафе Флориды с описанием на русском и украинском: где перекусить, позавтракать, провести деловую встречу или свидание, куда пойти с детьми или большой компанией." %}{% endblock %}
+{% block og %}{% translate "Где поесть во Флориде" as og_title %}{% translate "Рестораны и кафе для любого повода — с описанием и датой проверки." as og_description %}{% include "includes/og.html" with title=og_title|add:" — "|add:site_name description=og_description url=request.path %}{% endblock %}
+{% block alternates %}{% include "includes/alternates.html" with obj=uk_alternate %}{% endblock %}
+{% block robots %}{% if indexable %}{{ block.super }}{% else %}noindex, follow{% endif %}{% endblock %}
+{% block head %}<script type="application/ld+json">{{ breadcrumbs_ld|safe }}</script>{% if itemlist_ld %}
+  <script type="application/ld+json">{{ itemlist_ld|safe }}</script>{% endif %}{% endblock %}
+{% block content %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="{% translate "Навигация" %}">
+    {% for name, url in crumbs %}{% if not forloop.first %}<span aria-hidden="true">/</span>{% endif %}<a href="{{ url }}">{{ name }}</a>{% endfor %}
+  </nav>
+  <section class="story lm fd">
+    <h1 class="story__title">{% translate "Где поесть" %}</h1>
+    <p class="story__lede">{% translate "Рестораны и кафе по всей Флориде для любого повода: перекусить, позавтракать, деловая встреча, свидание, с детьми или большой компанией. У каждого места — описание и дата, когда мы проверяли информацию." %}</p>
+    <p class="dir__crosslink">{% url 'livemusic:list' as livemusic_url %}{% blocktranslate trimmed %}Где поужинать под живую музыку — в разделе <a href="{{ livemusic_url }}">«Живая музыка»</a>.{% endblocktranslate %}</p>
+
+    {% if total %}
+    <nav class="fd-occasions" aria-label="{% translate "Повод" %}">
+      <a class="fd-occasion{% if not f.occasion %} is-current{% endif %}" href="{{ chips.all_occasions }}" rel="nofollow">{% translate "Любой повод" %}</a>
+      {% for o in chips.occasions %}<a class="fd-occasion{% if o.current %} is-current{% endif %}" href="{{ o.url }}" rel="nofollow"{% if o.current %} aria-current="true"{% endif %}>{{ o.label }}</a>{% endfor %}
+    </nav>
+    {% if f.occasion %}<script>(function(){var c=document.querySelector(".fd-occasion.is-current");if(c)c.parentNode.scrollLeft=c.offsetLeft-c.parentNode.offsetLeft-16;})();</script>{% endif %}
+
+    <div class="lm__tools">
+      <button class="btn lm-near__btn" type="button" data-near hidden
+              data-units="{% translate "миля,мили,миль" %}" data-less="{% translate "меньше мили" %}"
+              data-approx="{% translate "до центра города" %}" data-busy="{% translate "Определяем, где вы…" %}"
+              data-denied="{% translate "Не удалось узнать, где вы. Список остался как был." %}"
+              data-done="{% translate "Список отсортирован по расстоянию от вас." %}">
+        <svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>{% translate "Рядом со мной" %}
+      </button>
+      {% if points %}<button class="btn btn--ghost lm-map__open" type="button" data-lm-map aria-controls="lm-map" aria-expanded="false"
+              data-css="{% static 'vendor/leaflet/leaflet.css' %}" data-js="{% static 'vendor/leaflet/leaflet.js' %}"
+              data-approx="{% translate "центр города" %}" data-you="{% translate "Вы здесь" %}"
+              data-error="{% translate "Не удалось загрузить карту. Попробуйте обновить страницу." %}">
+        <svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>{% blocktranslate trimmed count n=points|length %}Показать на карте ({{ n }}){% plural %}Показать на карте ({{ n }}){% endblocktranslate %}
+      </button>{% endif %}
+      <a class="lm__add-link" href="#add">{% translate "Добавить ресторан" %} ↓</a>
+    </div>
+    <p class="lm-near__status" data-near-status role="status" aria-live="polite"></p>
+    {% if points %}
+    <div class="lm-map">
+      <div class="lm-map__box" id="lm-map" hidden></div>
+      <p class="lm-map__legend" data-lm-legend hidden>
+        <span class="lm-map__key">{% translate "точный адрес" %}</span>
+        <span class="lm-map__key lm-map__key--approx">{% translate "адреса нет — в центре города" %}</span>
+      </p>
+      {{ points|json_script:"lm-points" }}
+    </div>
+    {% endif %}
+
+    <div class="lm-filters">
+      {% if chips.regions|length > 1 or f.region %}
+      <nav class="lm-filters__row" aria-label="{% translate "Часть штата" %}">
+        <span class="lm-filters__label">{% translate "Регион" %}</span>
+        <a class="chip{% if not f.region %} is-current{% endif %}" href="{{ chips.all_regions }}" rel="nofollow">{% translate "вся Флорида" %}</a>
+        {% for c in chips.regions %}<a class="chip{% if c.current %} is-current{% endif %}" href="{{ c.url }}" rel="nofollow"{% if c.current %} aria-current="true"{% endif %}>{{ c.label }}</a>{% endfor %}
+      </nav>
+      {% endif %}
+      {% if chips.cities|length > 1 or f.city %}
+      <nav class="lm-filters__row" aria-label="{% translate "Город" %}">
+        <span class="lm-filters__label">{% translate "Город" %}</span>
+        <a class="chip{% if not f.city %} is-current{% endif %}" href="{{ chips.all_cities }}" rel="nofollow">{% translate "все" %}</a>
+        {% for c in chips.cities %}<a class="chip{% if c.current %} is-current{% endif %}" href="{{ c.url }}" rel="nofollow"{% if c.current %} aria-current="true"{% endif %}>{{ c.label }}</a>{% endfor %}
+      </nav>
+      {% endif %}
+      {% if chips.cuisines|length > 1 or f.cuisine %}
+      <nav class="lm-filters__row" aria-label="{% translate "Кухня" %}">
+        <span class="lm-filters__label">{% translate "Кухня" %}</span>
+        <a class="chip{% if not f.cuisine %} is-current{% endif %}" href="{{ chips.all_cuisines }}" rel="nofollow">{% translate "любая" %}</a>
+        {% for c in chips.cuisines %}<a class="chip{% if c.current %} is-current{% endif %}" href="{{ c.url }}" rel="nofollow"{% if c.current %} aria-current="true"{% endif %}>{{ c.label }}</a>{% endfor %}
+      </nav>
+      {% endif %}
+      {% if chips.prices|length > 1 or f.price %}
+      <nav class="lm-filters__row" aria-label="{% translate "Цены" %}">
+        <span class="lm-filters__label">{% translate "Цены" %}</span>
+        <a class="chip{% if not f.price %} is-current{% endif %}" href="{{ chips.all_prices }}" rel="nofollow">{% translate "любые" %}</a>
+        {% for c in chips.prices %}<a class="chip{% if c.current %} is-current{% endif %}" href="{{ c.url }}" rel="nofollow"{% if c.current %} aria-current="true"{% endif %}>{{ c.label }}</a>{% endfor %}
+      </nav>
+      {% endif %}
+      <p class="lm-filters__row">
+        <a class="chip lm-chip--ru{% if chips.ru.current %} is-current{% endif %}" href="{{ chips.ru.url }}" rel="nofollow"{% if chips.ru.current %} aria-current="true"{% endif %}>{% translate "Говорят по-русски или по-украински" %}</a>
+        {% if not f.is_empty %}<a class="lm-filters__reset" href="{% url 'food:list' %}">{% translate "Сбросить фильтры" %}</a>{% endif %}
+      </p>
+    </div>
+    {% endif %}
+
+    {% if items %}
+    <h2 class="lm__h">{% blocktranslate trimmed count n=items|length %}{{ n }} место{% plural %}{{ n }} мест{% endblocktranslate %}{% if f.occasion %} · {% for o in chips.occasions %}{% if o.current %}{{ o.label|lower }}{% endif %}{% endfor %}{% endif %}</h2>
+    <ul class="lm__cards" data-near-list>
+      {% for r in items %}{% include "food/_card.html" %}{% endfor %}
+    </ul>
+    {% elif total %}
+    <div class="dir__empty lm__empty" role="status">
+      <p><b>{% translate "По этим условиям мест пока нет." %}</b> {% translate "Попробуйте убрать часть фильтров или выбрать другой город." %}</p>
+      <p><a class="btn btn--ghost" href="{% url 'food:list' %}">{% translate "Сбросить фильтры" %}</a></p>
+    </div>
+    {% else %}
+    <div class="dir__empty lm__empty" role="status">
+      <p><b>{% translate "Раздел только начинает наполняться." %}</b> {% translate "Мы публикуем рестораны после проверки. Знаете хорошее место или работаете в нём — расскажите нам." %}</p>
+    </div>
+    {% endif %}
+
+    <aside class="dir__suggest lm-add" id="add" aria-labelledby="add-h">
+      <h2 id="add-h">{% translate "Добавить ресторан" %}</h2>
+      <p>{% translate "Бесплатно — для владельцев и для гостей. Расскажите, чем хорошо место и для какого повода оно подходит; редакция проверит данные и опубликует карточку." %}</p>
+      <p class="dir__suggest-actions"><a class="btn" href="{% url 'food:submit' %}">{% translate "Добавить ресторан" %}</a></p>
+    </aside>
+
+    <aside class="lm__note">
+      <p>{% blocktranslate trimmed with stale=stale_days %}Описания пишет редакция своими словами по сайтам ресторанов и проверенным источникам; у каждой карточки есть дата проверки и ссылка на источник. Если информацию не проверяли больше {{ stale }} дней, на карточке появляется предупреждение. Заметили ошибку — нажмите «Сообщить об ошибке» на карточке.{% endblocktranslate %}</p>
+    </aside>
+  </section>
+</div>
+{% if total %}<script defer src="{% static 'js/livemusic-near.js' %}"></script>{% endif %}
+{% if points %}<script defer src="{% static 'js/livemusic-map.js' %}"></script>{% endif %}
+{% endblock %}
