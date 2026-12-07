@@ -4,6 +4,7 @@ from datetime import timedelta
 from urllib.parse import urlencode
 
 from django.conf import settings
+from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -18,6 +19,7 @@ from .forms import ReportForm, RestaurantSubmitForm
 from .models import OCCASIONS, STALE_DAYS, Cuisine, Price, Restaurant, RestaurantReport
 
 MAX_SUBMISSIONS_PER_IP_PER_DAY = 5
+PER_PAGE = 60  # карточек на странице; страницы со 2-й — noindex (любой параметр в адресе), карта — по всей выборке
 MAX_REPORTS_PER_IP_PER_DAY = 10
 
 
@@ -83,15 +85,17 @@ def restaurant_list(request):
     f = filters.parse(request.GET)
     visible = list(Restaurant.objects.visible(on).select_related("city"))
     items = list(filters.find(f, on))
+    page_obj = Paginator(items, PER_PAGE).get_page(request.GET.get("page") or 1)
     state = seo.page_state(on)
     crumbs = seo.breadcrumbs()
     return render(request, "food/list.html", {
-        "f": f, "items": items, "total": len(visible), "today": on, "stale_days": STALE_DAYS,
-        "chips": chip_rows(f, visible), "points": map_points(items),
+        "f": f, "items": page_obj.object_list, "count": len(items), "page_obj": page_obj, "total": len(visible),
+        "today": on, "stale_days": STALE_DAYS, "chips": chip_rows(f, visible), "points": map_points(items),
         "indexable": seo.is_indexable(state, current_language(), request.GET),
         "uk_alternate": {"has_uk": state["uk"]},
         "crumbs": crumbs[:1], "breadcrumbs_ld": seo.dumps(seo.breadcrumbs_jsonld(crumbs)),
-        "itemlist_ld": seo.dumps(seo.itemlist_jsonld(_("Где поесть во Флориде"), items)) if items and f.is_empty else "",
+        "itemlist_ld": seo.dumps(seo.itemlist_jsonld(_("Где поесть во Флориде"), page_obj.object_list))
+        if items and f.is_empty and page_obj.number == 1 else "",
     })
 
 

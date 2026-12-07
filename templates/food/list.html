@@ -89,10 +89,17 @@
     {% endif %}
 
     {% if items %}
-    <h2 class="lm__h">{% blocktranslate trimmed count n=items|length %}{{ n }} место{% plural %}{{ n }} мест{% endblocktranslate %}{% if f.occasion %} · {% for o in chips.occasions %}{% if o.current %}{{ o.label|lower }}{% endif %}{% endfor %}{% endif %}</h2>
+    <h2 class="lm__h">{% blocktranslate trimmed count n=count %}{{ n }} место{% plural %}{{ n }} мест{% endblocktranslate %}{% if f.occasion %} · {% for o in chips.occasions %}{% if o.current %}{{ o.label|lower }}{% endif %}{% endfor %}{% endif %}</h2>
     <ul class="lm__cards" data-near-list>
       {% for r in items %}{% include "food/_card.html" %}{% endfor %}
     </ul>
+    {% if page_obj.has_other_pages %}
+    <nav class="pager" aria-label="{% translate "Страницы" %}">
+      {% if page_obj.has_previous %}<a class="btn btn--ghost" href="{% if page_obj.previous_page_number == 1 %}{% querystring page=None %}{% else %}{% querystring page=page_obj.previous_page_number %}{% endif %}" rel="prev">← {% translate "Назад" %}</a>{% endif %}
+      <span class="pager__num">{% blocktranslate trimmed with n=page_obj.number total=page_obj.paginator.num_pages %}Страница {{ n }} из {{ total }}{% endblocktranslate %}</span>
+      {% if page_obj.has_next %}<a class="btn btn--ghost" href="{% querystring page=page_obj.next_page_number %}" rel="next">{% translate "Дальше" %} →</a>{% endif %}
+    </nav>
+    {% endif %}
     {% elif total %}
     <div class="dir__empty lm__empty" role="status">
       <p><b>{% translate "По этим условиям мест пока нет." %}</b> {% translate "Попробуйте убрать часть фильтров или выбрать другой город." %}</p>

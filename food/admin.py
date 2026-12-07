@@ -60,7 +60,7 @@ def _set_status(status, label):
 
 @admin.action(description="Отметить «проверено сегодня»")
 def mark_verified(modeladmin, request, queryset):
-    n = queryset.update(last_verified_at=models.today(), updated_at=timezone.now())
+    n = queryset.update(last_verified_at=models.today(), verified_by=Restaurant.VerifiedBy.EDITOR, updated_at=timezone.now())
     modeladmin.message_user(request, f"Проверено сегодня: {n}", messages.SUCCESS)
 
 
@@ -82,7 +82,7 @@ class RestaurantAdmin(admin.ModelAdmin):
                                           ("for_kids", "for_group", "for_party"))}),
         ("Где и когда", {"fields": ("city", "address", ("lat", "lng"), "hours_text")}),
         ("Ссылки и телефон", {"fields": ("website", "instagram", "facebook", "phone")}),
-        ("Проверка", {"fields": ("source_url", "last_verified_at", "editor_note"),
+        ("Проверка", {"fields": ("source_url", ("last_verified_at", "verified_by"), "editor_note"),
                       "description": f"Проверено больше {STALE_DAYS} дней назад — на карточке пометка «информация могла "
                                      f"устареть»; больше {HIDE_DAYS} — ресторан скрыт с сайта."}),
         ("Заявка с сайта", {"classes": ("collapse",),
@@ -112,7 +112,7 @@ class SubmissionAdmin(RestaurantAdmin):
     list_filter = ("status", "submitter_role", "city")
 
     def get_queryset(self, request):
-        qs = super().get_queryset(request).filter(origin=Restaurant.Origin.FORM)
+        qs = super().get_queryset(request).filter(origin=Restaurant.Origin.FORM)  # находки бота публикуются сразу
         return qs if "status__exact" in request.GET else qs.filter(status=Restaurant.Status.DRAFT)
 
 
