@@ -6,10 +6,11 @@ from core.i18n import for_language, language_field
 
 
 class AdBannerQuerySet(models.QuerySet):
-    def running(self, slot: str, region=None):
-        """Что показывать сейчас на странице: место, даты, город и язык текущей страницы."""
+    def running(self, slot, region=None):
+        """Что показывать сейчас на странице: место (одно или несколько), даты, город и язык текущей страницы."""
         now = timezone.now()
-        qs = self.filter(for_language(), slot=slot, is_active=True).filter(
+        slots = [slot] if isinstance(slot, str) else list(slot)
+        qs = self.filter(for_language(), slot__in=slots, is_active=True).filter(
             Q(starts_at__isnull=True) | Q(starts_at__lte=now),
             Q(ends_at__isnull=True) | Q(ends_at__gte=now),
         )

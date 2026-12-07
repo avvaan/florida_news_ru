@@ -15,6 +15,18 @@ def ld(html: str) -> dict:
             re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S))}
 
 
+def all_pages(client, url: str) -> str:
+    """Рубрика выводится по страницам (directory.views.PER_PAGE): HTML всех страниц подряд, по ссылкам «Дальше»."""
+    html, page = "", 1
+    while True:
+        joiner = "&" if "?" in url else "?"
+        part = client.get(url if page == 1 else f"{url}{joiner}page={page}").content.decode()
+        html += part
+        if 'rel="next"' not in part:
+            return html
+        page += 1
+
+
 def test_seeded_categories_and_st_nina_church():
     assert Category.objects.filter(kind="links").count() == 9
     assert Category.objects.filter(kind="business").count() == 21
@@ -86,11 +98,13 @@ def test_category_region_filter(client):
     doctors = Listing.objects.active().filter(category__slug="vrachi")
     html = client.get("/links/vrachi/").content.decode()
     assert f"Все ({doctors.count()})" in html and "Другие города" in html
+    html = all_pages(client, "/links/vrachi/")
     assert html.index("Джексонвилл") < html.index("Палметто")  # регионы раньше «других городов»
     other = client.get("/links/vrachi/?region=other").content.decode()  # фильтр без своей страницы — noindex
-    assert other.count('class="dir__card"') == doctors.filter(region=None).count() > 1
+    assert all_pages(client, "/links/vrachi/?region=other").count('class="dir__card"') == doctors.filter(
+        region=None).count() > 1
     assert 'content="noindex, follow"' in other
-    tampa = client.get("/links/vrachi/tampa/").content.decode()  # у региона — своя страница
+    tampa = all_pages(client, "/links/vrachi/tampa/")  # у региона — своя страница
     assert tampa.count('class="dir__card"') == doctors.filter(region__slug="tampa").count() > 1
     produkty = client.get("/links/produkty/").content.decode()
     assert "Romashka" not in produkty and "Kalinka" in produkty  # Ромашка ждёт проверки, Калинку проверили
@@ -102,7 +116,7 @@ def test_wayside_family_dental(client):
     item = Listing.objects.get(name__startswith="Wayside Family Dental")
     assert item.category.slug == "stomatologi" and item.is_recommended and item.is_active
     assert item.phone == "(407) 732-4570" and item.region.slug == "orlando"
-    html = client.get("/links/stomatologi/").content.decode()
+    html = all_pages(client, "/links/stomatologi/")
     assert html.index("Wayside Family Dental") < html.index("Tetri") and "Рекомендуем" in html
 
 
@@ -177,7 +191,7 @@ def test_batch9_russian_speaking_doctors(client):
     assert gaukhman.region.slug == "miami"
     assert batch.get(name__startswith="Alla Fine").pk != batch.get(name__startswith="Alexander S. Fine").pk
     assert batch.filter(region=None, city="Пенсакола").count() == 3  # дальние места — без региона
-    html = client.get("/links/vrachi/").content.decode()
+    html = all_pages(client, "/links/vrachi/")
     assert "Kandinov" in html and "Mighell" not in html  # скрытые не показываются
     assert "уточните при записи" in html
 
@@ -199,14 +213,14 @@ def test_doctors_filter_by_specialty(client):
     assert not doctors.filter(specialty="").exists()  # всем врачам из таблиц направление угадано
     kids = doctors.filter(specialty="kids")
     html = client.get("/links/vrachi/?spec=kids").content.decode()
-    assert html.count('class="dir__card"') == kids.count() > 5
+    assert all_pages(client, "/links/vrachi/?spec=kids").count('class="dir__card"') == kids.count() > 5
     assert 'content="noindex, follow"' in html
     assert f'Детские врачи <span class="ads__n">{kids.count()}</span>' in html
     both = client.get("/links/vrachi/?spec=kids&region=miami").content.decode()
     assert both.count('class="dir__card"') == kids.filter(region__slug="miami").count() > 0
     assert "Все направления" in client.get("/links/vrachi/").content.decode()
     assert "Все направления" not in client.get("/links/produkty/").content.decode()  # у бизнесов направлений нет
-    assert client.get("/links/vrachi/?spec=xxx").content.decode().count('class="dir__card"') == doctors.count()
+    assert all_pages(client, "/links/vrachi/?spec=xxx").count('class="dir__card"') == doctors.count()
     uk = client.get("/uk/links/vrachi/").content.decode()
     assert "Дитячі лікарі" in uk and "Усі напрями" in uk
 
@@ -226,7 +240,7 @@ def test_krasota_research_batch(client):
         assert item.editor_note == row["note"], row["name"]
     banya = beauty.get(name__startswith="BeachBanya")
     assert banya.phone == "(954) 921-7333" and banya.region.slug == "miami"
-    html = client.get("/links/krasota/").content.decode()
+    html = all_pages(client, "/links/krasota/")
     assert "BeachBanya" in html and "Eurotouch Esthetics" in html
     hidden = [row["name"] for row in rows if not row["active"]]
     assert hidden == ["Marusya Beauty Salon — салон красоты"]  # скрыт только закрывшийся бизнес

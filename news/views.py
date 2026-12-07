@@ -23,8 +23,17 @@ PER_PAGE = 20
 TAG_MIN_ARTICLES = 3
 
 
+# Поля, которых карточки в лентах не показывают: полный текст и служебное. Лента без них легче в разы.
+CARD_DEFER = ("body", "body_uk", "for_you", "for_you_uk", "verification")
+
+
 def published():
     return Article.objects.published().select_related("region", "topic")
+
+
+def cards():
+    """Опубликованные заметки для лент и блоков: без полного текста (карточке он не нужен)."""
+    return published().defer(*CARD_DEFER)
 
 
 def active_alerts():
@@ -36,22 +45,25 @@ def active_alerts():
 
 
 def ads_for(region=None) -> dict:
-    return {
-        slot: AdBanner.objects.running(slot, region).first()
-        for slot in (AdBanner.Slot.TOP, AdBanner.Slot.SIDEBAR, AdBanner.Slot.INFEED)
-    }
+    """Баннер на каждое место страницы — одним запросом: в каждом месте первый по приоритету, среди равных случайный."""
+    slots = (AdBanner.Slot.TOP, AdBanner.Slot.SIDEBAR, AdBanner.Slot.INFEED)
+    found = dict.fromkeys(slots)
+    for banner in AdBanner.objects.running(slots, region):
+        if found[banner.slot] is None:
+            found[banner.slot] = banner
+    return found
 
 
 def urgent_strip():
     """Плашка «Срочно»: только пока не истёк срок (expires_at — окончание предупреждения NWS или +6 часов)."""
     now = timezone.now()
-    return published().filter(is_urgent=True).filter(
+    return cards().filter(is_urgent=True).filter(
         Q(expires_at__gt=now) | Q(expires_at__isnull=True, published_at__gte=now - timedelta(hours=6))
     )[:4]
 
 
 def _filtered(region=None, topic=None):
-    qs = published()
+    qs = cards()
     if topic is None:
         qs = qs.exclude(topic__slug=BUSINESS)  # у бизнеса своя страница /business/
     if region and not region.is_statewide:
@@ -90,8 +102,10 @@ def random_classified():
 
 def front(request, region=None, topic=None, template="news/front.html", extra=None):
     """Главная и страницы регионов/тем: одна и та же лента с фильтрами."""
-    region = region or Region.objects.filter(slug=request.GET.get("region")).first()
-    topic = topic or Topic.objects.exclude(slug__in=HIDDEN_IN_NAV).filter(slug=request.GET.get("topic")).first()
+    if region is None and (slug := request.GET.get("region")):
+        region = Region.objects.filter(slug=slug).first()
+    if topic is None and (slug := request.GET.get("topic")):
+        topic = Topic.objects.exclude(slug__in=HIDDEN_IN_NAV).filter(slug=slug).first()
     qs = _filtered(region, topic)
 
     page_number = request.GET.get("page") or 1
@@ -146,7 +160,7 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
         "ads": ads_for(region),
         "is_home": region is None and topic is None and first_page,
         "guides": Guide.objects.featured(),
-        "business_latest": list(published().filter(topic__slug=BUSINESS)[:4]) if region is None and topic is None else [],
+        "business_latest": list(cards().filter(topic__slug=BUSINESS)[:4]) if region is None and topic is None else [],
         "guide_sections": Guide.objects.by_section() if region is None and topic is None and first_page else [],
         **(extra or {}),
     }

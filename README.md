@@ -374,7 +374,9 @@ luckyladybloom) в Docker Compose за Cloudflare Tunnel. Проект compose �
 `/home/deploy/florida`, пользователь `deploy`.
 
 - `docker-compose.yml` — три сервиса, все с `restart: unless-stopped` (поднимаются и после перезагрузки):
-  - `web` — сайт из `Dockerfile` (Python 3.12, gunicorn 2×4, статика собрана в образ). При каждом старте
+  - `web` — сайт из `Dockerfile` (Python 3.12, gunicorn 6 процессов × 4 потока, статика собрана в образ;
+    число процессов — `WEB_CONCURRENCY` и `GUNICORN_THREADS` в `deploy/.env.prod`, подробности —
+    `deploy/gunicorn.conf.py`). При каждом старте
     `deploy/entrypoint.sh` делает то же, что `build.sh` на Render: `migrate`, `import_guides` и `import_places`.
     Проверка здоровья — `deploy/healthcheck.py` (`/healthz` с хостом сайта и `X-Forwarded-Proto: https`);
   - `db` — PostgreSQL 18 (та же версия, что была на Render), данные в томе `florida_pgdata`;
