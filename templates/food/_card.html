@@ -21,7 +21,7 @@
   </p>
   {% endif %}
   <p class="lm-card__verified">
-    {% if r.last_verified_at.year == today.year %}{% firstof r.last_verified_at|date:"j E" as vdate %}{% else %}{% firstof r.last_verified_at|date:"j E Y" as vdate %}{% endif %}{% blocktranslate trimmed with date=vdate %}Проверено {{ date }}{% endblocktranslate %}{% if r.source_url %} · <a href="{{ r.source_url }}" target="_blank" rel="noopener nofollow">{% translate "источник" %}</a>{% endif %}
+    {% if r.last_verified_at.year == today.year %}{% firstof r.last_verified_at|date:"j E" as vdate %}{% else %}{% firstof r.last_verified_at|date:"j E Y" as vdate %}{% endif %}{% if r.verified_by == "bot" %}{% blocktranslate trimmed with date=vdate %}Сверено с сайтом ресторана {{ date }}{% endblocktranslate %}{% else %}{% blocktranslate trimmed with date=vdate %}Проверено {{ date }}{% endblocktranslate %}{% endif %}{% if r.source_url %} · <a href="{{ r.source_url }}" target="_blank" rel="noopener nofollow">{% translate "источник" %}</a>{% endif %}
     · <a href="{{ r.get_report_url }}" rel="nofollow">{% translate "Сообщить об ошибке" %}</a>
   </p>
 </li>

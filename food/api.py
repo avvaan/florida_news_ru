@@ -33,9 +33,9 @@ class RestaurantSerializer(serializers.ModelSerializer):
         model = Restaurant
         fields = ["id", "slug", "status", "name", "cuisine", "price", "speaks_ru_uk", "description", "occasions",
                   "hours_text", "city", "address", "lat", "lng", "phone", "website", "instagram", "facebook",
-                  "source_url", "last_verified_at", "is_fresh", "is_visible", "editor_note", "description_uk",
+                  "source_url", "last_verified_at", "verified_by", "is_fresh", "is_visible", "editor_note", "description_uk",
                   "hours_text_uk", "origin", "created_at", "updated_at", "page_url"]
-        read_only_fields = ["status", "last_verified_at", "origin", "created_at", "updated_at"]
+        read_only_fields = ["status", "last_verified_at", "verified_by", "origin", "created_at", "updated_at"]
         extra_kwargs = {"slug": {"required": False},
                         "status": {"help_text": "Меняется действиями publish / unpublish / archive"},
                         "last_verified_at": {"help_text": "Меняется действием verify"},
@@ -146,7 +146,8 @@ class RestaurantViewSet(viewsets.ModelViewSet):
         params.is_valid(raise_exception=True)
         item = self.get_object()
         item.last_verified_at = params.validated_data.get("date") or models.today()
-        fields = ["last_verified_at", "updated_at"]
+        item.verified_by = Restaurant.VerifiedBy.EDITOR
+        fields = ["last_verified_at", "verified_by", "updated_at"]
         if url := params.validated_data.get("source_url"):
             item.source_url = url
             fields.append("source_url")

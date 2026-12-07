@@ -98,6 +98,11 @@ class Restaurant(Translatable):
         FORM = "form", "форма на сайте"
         IMPORT = "import", "импорт CSV"
         API = "api", "API (помощник)"
+        BOT = "bot", "бот (поиск и сайт ресторана)"
+
+    class VerifiedBy(models.TextChoices):
+        EDITOR = "editor", "редакция"
+        BOT = "bot", "бот: сверено с сайтом ресторана"
 
     class Role(models.TextChoices):
         OWNER = "owner", _("владелец или сотрудник ресторана")
@@ -139,6 +144,7 @@ class Restaurant(Translatable):
     source_url = models.URLField("источник", max_length=500, blank=True,
                                  help_text="Где данные можно перепроверить: сайт ресторана или его страница")
     last_verified_at = models.DateField("проверено", null=True, blank=True, db_index=True)
+    verified_by = models.CharField("кто проверил", max_length=8, choices=VerifiedBy.choices, default=VerifiedBy.EDITOR)
     status = models.CharField("статус", max_length=10, choices=Status.choices, default=Status.DRAFT, db_index=True)
 
     origin = models.CharField("откуда", max_length=8, choices=Origin.choices, default=Origin.ADMIN)
