@@ -227,6 +227,10 @@ AI_TRANSLATE_BUDGET_PER_DAY = os.environ.get("AI_TRANSLATE_BUDGET_PER_DAY", "1.0
 # Бот «Живой музыки» (livemusic_collect, раз в день утром): сколько долларов в день он может потратить
 # на чтение сайтов заведений ИИ и поиск новых мест в Perplexity.
 LIVEMUSIC_BUDGET_PER_DAY = os.environ.get("LIVEMUSIC_BUDGET_PER_DAY", "0.50")
+# Поиск новых мест: "anthropic" — веб-поиск Claude (по умолчанию), "perplexity"; второй — запасной, если есть ключ.
+LIVEMUSIC_SEARCH_PROVIDER = os.environ.get("LIVEMUSIC_SEARCH_PROVIDER", "anthropic").strip().lower()
+# Модель для веб-поиска Claude: дешёвая, как у проверки дублей. Поменять — через env.
+LIVEMUSIC_SEARCH_MODEL = os.environ.get("LIVEMUSIC_SEARCH_MODEL", "claude-haiku-5-5")
 # Проверка картинок из форм (афиши, фото бизнесов): нужна модель со зрением — Claude через ключ Anthropic.
 # Без ключа картинки из форм не публикуются, текст проверяется как обычно.
 AI_VISION_MODEL = os.environ.get("AI_VISION_MODEL") or ("claude-haiku-5-5" if ANTHROPIC_API_KEY else "")

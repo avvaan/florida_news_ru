@@ -11,8 +11,8 @@
    - Текст страницы не изменился с прошлой совпавшей проверки — подтверждаем без ИИ.
    Instagram и Facebook бот не читает (их правила запрещают сбор данных, страницы закрыты от ботов):
    такие заведения он только перечисляет в отчёте — их сверяет редакция.
-2. Поиск новых мест: каждый день несколько запросов в Perplexity (города по очереди и отдельно —
-   места с песнями на русском и украинском). Найденное — черновики (origin=bot) с источником;
+2. Поиск новых мест: каждый день несколько поисковых запросов (города по очереди и отдельно — места
+   с песнями на русском и украинском) через веб-поиск Claude, запасной — Perplexity (LIVEMUSIC_SEARCH_PROVIDER). Найденное — черновики (origin=bot) с источником;
    публикует только редактор после проверки.
 
 Расходы: строка в «Расходах на ИИ» (задача «живая музыка: сбор расписаний»), не больше
@@ -47,7 +47,7 @@ from .models import DAY_CODES, DAYS, City, Genre, Kind, ScheduleCheck, Venue
 log = logging.getLogger(__name__)
 
 MAX_CHECKS_PER_RUN = 60          # заведений за один утренний проход
-SEARCH_QUERIES_PER_RUN = 2       # запросов в Perplexity на поиск новых мест
+SEARCH_QUERIES_PER_RUN = 2       # поисковых запросов на новые места за проход
 MAX_NEW_PER_QUERY = 8            # черновиков из одного поискового запроса
 PAGE_CHARS = 12_000              # столько текста страницы получает ИИ (вокруг слов про музыку)
 SOCIAL_HOSTS = ("instagram.com", "facebook.com", "fb.com", "fb.me", "tiktok.com", "x.com", "twitter.com")
@@ -346,7 +346,7 @@ def check_known(report: Report, on: date, limit: int = MAX_CHECKS_PER_RUN, say=p
             say(f"! {venue.name}: {exc}")
 
 
-# --- Поиск новых мест (Perplexity) -------------------------------------------
+# --- Поиск новых мест (веб-поиск Claude или Perplexity) ------------------------
 
 DISCOVER_INSTRUCTIONS = """Ты помогаешь редакции русскоязычного сайта о Флориде собрать список ресторанов, баров, \
 кафе и пивоварен, где живая музыка играет РЕГУЛЯРНО (каждую неделю), а не разовыми концертами. Ищи на сайтах \
@@ -377,7 +377,18 @@ def search_queries(on: date) -> list[str]:
     return [queries[(start + n) % len(queries)] for n in range(min(SEARCH_QUERIES_PER_RUN, len(queries)))]
 
 
-def search_venues(query: str) -> list[dict]:
+def parse_venues(text: str) -> list[dict]:
+    match = re.search(r"\{.*\}", text or "", re.S)
+    if not match:
+        return []
+    try:
+        venues = json.loads(match.group(0)).get("venues") or []
+    except (ValueError, AttributeError):
+        return []
+    return [v for v in venues if isinstance(v, dict)]
+
+
+def search_perplexity(query: str) -> list[dict]:
     from social.collectors import CollectorError, response_text, search_raw
 
     try:
@@ -386,16 +397,67 @@ def search_venues(query: str) -> list[dict]:
                           tool={"type": "web_search"}, key_name="PERPLEXITY_API_KEY",
                           purpose=AICall.Purpose.LIVEMUSIC)
     except CollectorError as exc:
-        raise BotError(str(exc)) from exc
-    text = response_text(data)
-    match = re.search(r"\{.*\}", text, re.S)
-    if not match:
-        return []
+        raise BotError(f"Perplexity: {exc}") from exc
+    return parse_venues(response_text(data))
+
+
+WEB_SEARCH_USD = Decimal("0.01")  # веб-поиск Claude: $10 за 1000 поисков сверх токенов (сверьте с тарифами)
+CLAUDE_SEARCH_TOOL = {
+    "type": "web_search_20250305", "name": "web_search", "max_uses": 5,
+    "user_location": {"type": "approximate", "city": "Orlando", "region": "Florida", "country": "US",
+                      "timezone": "America/New_York"},
+}
+
+
+def search_claude(query: str) -> list[dict]:
+    """Поиск через встроенный веб-поиск Claude (ключ Anthropic). Стоимость — токены плюс поиски."""
+    import anthropic
+
+    from pipeline.ai import AIError, estimate_cost, get_client
+
+    model = settings.LIVEMUSIC_SEARCH_MODEL
+    call = AICall(purpose=AICall.Purpose.LIVEMUSIC, model=model)
     try:
-        venues = json.loads(match.group(0)).get("venues") or []
-    except (ValueError, AttributeError):
-        return []
-    return [v for v in venues if isinstance(v, dict)]
+        response = get_client("anthropic").messages.create(
+            model=model, max_tokens=8000, system=DISCOVER_INSTRUCTIONS, tools=[CLAUDE_SEARCH_TOOL],
+            messages=[{"role": "user", "content": query}],
+        )
+    except (anthropic.APIError, AIError) as exc:
+        call.success, call.error = False, f"{type(exc).__name__}: {exc}"[:2000]
+        call.save()
+        raise BotError(f"Claude: {exc}") from exc
+    usage = response.usage
+    searches = getattr(getattr(usage, "server_tool_use", None), "web_search_requests", 0) or 0
+    call.input_tokens = usage.input_tokens or 0
+    call.output_tokens = usage.output_tokens or 0
+    call.cache_read_tokens = getattr(usage, "cache_read_input_tokens", 0) or 0
+    call.cache_write_tokens = getattr(usage, "cache_creation_input_tokens", 0) or 0
+    call.cost_usd = estimate_cost(model, call.input_tokens, call.output_tokens, call.cache_read_tokens,
+                                  call.cache_write_tokens) + WEB_SEARCH_USD * searches
+    call.request_id = getattr(response, "id", "") or ""
+    if response.stop_reason == "refusal":
+        call.success, call.error = False, "refusal"
+    call.save()
+    return parse_venues("\n".join(block.text for block in response.content if block.type == "text"))
+
+
+def search_providers() -> list[tuple[str, object]]:
+    """Порядок поисковиков: заданный в LIVEMUSIC_SEARCH_PROVIDER первым, второй — запасной (если есть ключ)."""
+    available = {"anthropic": (bool(settings.ANTHROPIC_API_KEY), search_claude),
+                 "perplexity": (bool(settings.PERPLEXITY_API_KEY), search_perplexity)}
+    first = settings.LIVEMUSIC_SEARCH_PROVIDER if settings.LIVEMUSIC_SEARCH_PROVIDER in available else "anthropic"
+    order = [first, *(name for name in available if name != first)]
+    return [(name, available[name][1]) for name in order if available[name][0]]
+
+
+def search_venues(query: str) -> list[dict]:
+    errors = []
+    for name, searcher in search_providers():
+        try:
+            return searcher(query)
+        except BotError as exc:
+            errors.append(str(exc)[:200])
+    raise BotError("; ".join(errors) or "нет ключа ни Anthropic, ни Perplexity")
 
 
 def _url(value) -> str:
@@ -454,8 +516,8 @@ def venue_from_search(raw: dict, query: str, on: date) -> Venue | None:
 
 
 def discover(report: Report, on: date, say=print) -> None:
-    if not settings.PERPLEXITY_API_KEY:
-        report.notes.append("поиск новых мест пропущен: не задан PERPLEXITY_API_KEY")
+    if not search_providers():
+        report.notes.append("поиск новых мест пропущен: не задан ни ANTHROPIC_API_KEY, ни PERPLEXITY_API_KEY")
         return
     for query in search_queries(on):
         if not budget_left():
