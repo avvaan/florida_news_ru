@@ -140,12 +140,19 @@ def is_social(url: str) -> bool:
     return any(host == h or host.endswith("." + h) for h in SOCIAL_HOSTS)
 
 
+def host(url: str) -> str:
+    return url.split("://", 1)[-1].split("/", 1)[0].lower().removeprefix("www.")
+
+
 def read_url(venue: Venue) -> str:
-    """Страница, которую бот читает: источник расписания, если это не соцсеть, иначе сайт заведения."""
-    for url in (venue.source_url, venue.website):
-        if url and not is_social(url):
-            return url
-    return ""
+    """Страница, которую бот читает: источник расписания на сайте заведения, иначе сам сайт заведения.
+
+    Источник на чужом сайте (путеводитель, афиша, найденные поиском) читаем, только если у заведения
+    нет своего сайта: расписание сверяем с первоисточником. Соцсети не читаем.
+    """
+    source, website = venue.source_url, venue.website
+    candidates = [source, website] if not website or (source and host(source) == host(website)) else [website, source]
+    return next((url for url in candidates if url and not is_social(url)), "")
 
 
 def fetch_page(url: str, session: requests.Session, robots) -> str:
@@ -196,7 +203,7 @@ def ask_schedule(venue: Venue, url: str, text: str) -> FoundSchedule:
 
     user = f"Заведение: {venue.name} ({venue.city.name_en if venue.city_id else 'Florida'}).\nСтраница: {url}\n\n{text}"
     return ask(purpose=AICall.Purpose.LIVEMUSIC, model=settings.AI_CLASSIFIER_MODEL, system=EXTRACT_SYSTEM, user=user,
-               output=FoundSchedule, max_tokens=800)
+               output=FoundSchedule, max_tokens=2500)
 
 
 def parse_time(value: str) -> time | None:
@@ -339,7 +346,7 @@ def check_known(report: Report, on: date, limit: int = MAX_CHECKS_PER_RUN, say=p
             if check_venue(venue, session, robots, report, on) is not None:
                 done += 1
         except Exception as exc:  # noqa: BLE001 — ошибка ИИ на одном заведении не роняет проход
-            log.exception("livemusic: проверка %s", venue)
+            log.warning("livemusic: проверка %s: %s", venue, exc)
             ScheduleCheck.objects.create(venue=venue, url=read_url(venue), result=ScheduleCheck.Result.FAILED,
                                          note=f"ошибка: {exc}"[:1000])
             report.failed.append(venue)
