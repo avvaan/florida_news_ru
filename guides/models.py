@@ -18,9 +18,13 @@ class GuideQuerySet(models.QuerySet):
     def published(self):
         return self.filter(status=Guide.Status.PUBLISHED, published_at__isnull=False)
 
+    def cards(self):
+        """Опубликованные гайды для списков и блоков: без текста (гайд — до 6000 слов, в списке нужен заголовок)."""
+        return self.published().defer("body", "body_uk", "brief", "review_notes")
+
     def by_section(self) -> list[dict]:
         """Опубликованные гайды по разделам в порядке разделов: [{"slug", "name", "guides"}]."""
-        guides = list(self.published().order_by("order", "title"))
+        guides = list(self.cards().order_by("order", "title"))
         sections = []
         for value, label in Guide.Section.choices:
             if items := [g for g in guides if g.section == value]:
@@ -32,7 +36,7 @@ class GuideQuerySet(models.QuerySet):
     def featured(self, limit: int = 8) -> list:
         """Блок «Полезное»: первый гайд каждого раздела в порядке разделов, затем остальные по алфавиту."""
         sections = [value for value, _ in Guide.Section.choices]
-        guides = sorted(self.published(), key=lambda g: (
+        guides = sorted(self.cards(), key=lambda g: (
             g.order != 1, sections.index(g.section) if g.section in sections else len(sections), g.order, g.title,
         ))
         return guides[:limit]
@@ -43,7 +47,7 @@ class GuideQuerySet(models.QuerySet):
         Порядок перемешивается заново на каждый круг, а внутри круга гайды не повторяются —
         пока не покажут все, вчерашний сегодня не выпадет. День считается по времени Флориды.
         """
-        guides = sorted(self.published().exclude(cover=""), key=lambda g: g.pk)
+        guides = sorted(self.cards().exclude(cover=""), key=lambda g: g.pk)
         if not guides:
             return None
         day_number = (day or timezone.localdate()).toordinal()

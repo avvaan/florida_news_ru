@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.http import HttpResponsePermanentRedirect, HttpResponseRedirect
+from django.middleware.gzip import GZipMiddleware
 from django.urls import Resolver404, resolve, translate_url
 from django.utils import translation
 from django.utils.cache import patch_vary_headers
@@ -83,3 +84,27 @@ class PreferredLanguageMiddleware:
         if BOT_RE.search(request.META.get("HTTP_USER_AGENT", "")):
             return False
         return browser_prefers_uk(request.META.get("HTTP_ACCEPT_LANGUAGE", ""))
+
+
+# Что имеет смысл сжимать: текст. JPEG, PNG, WebP, шрифты и архивы уже сжаты — второй раз только тратит процессор.
+COMPRESSIBLE_TYPES = ("text/", "application/json", "application/ld+json", "application/xml",
+                      "application/rss+xml", "application/atom+xml", "application/javascript",
+                      "application/manifest+json", "image/svg+xml")
+
+
+class TextGZipMiddleware(GZipMiddleware):
+    """GZipMiddleware Django, но только для текстовых ответов.
+
+    Страница уходит в Cloudflare сжатой: канал от домашнего сервера узкий, а HTML сжимается в 5–8 раз.
+    Посетителю Cloudflare отдаёт её сжатой и дальше (gzip как есть или пережатую в brotli).
+    Статика сюда не доходит — её отдаёт WhiteNoise (стоит выше в MIDDLEWARE), уже сжатой при сборке.
+    А /media/ (картинки рекламы, фото авторов; их отдаёт сам Django) — картинки: их не трогаем.
+    Защита от BREACH — та же, что в Django: случайные байты в заголовке gzip, CSRF-токен маскируется заново
+    на каждый ответ.
+    """
+
+    def process_response(self, request, response):
+        content_type = response.get("Content-Type", "").split(";", 1)[0].strip().lower()
+        if not content_type.startswith(COMPRESSIBLE_TYPES):
+            return response
+        return super().process_response(request, response)

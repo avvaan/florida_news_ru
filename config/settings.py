@@ -99,6 +99,9 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "core.middleware.CanonicalHostMiddleware",  # florida-ru.com, www, *.onrender.com → 301 на tutflorida.com
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    # Сжатие HTML/XML/JSON до отправки в Cloudflare: канал домашнего сервера узкий. Ниже WhiteNoise — статику
+    # тот отдаёт сам, уже сжатой при сборке, и сюда она не доходит. Выше всех, кто меняет ответ: сжимает готовый.
+    "core.middleware.TextGZipMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.locale.LocaleMiddleware",  # /uk/… — украинская версия, без префикса — русская
     "core.middleware.PreferredLanguageMiddleware",  # украинский браузер → та же страница на /uk/
@@ -135,6 +138,19 @@ DATABASES = {
         default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
         conn_max_age=600,
     )
+}
+
+# Кэш — таблица django_cache в той же базе (создаёт миграция core 0021). Он общий для всех процессов
+# gunicorn и для команд, запущенных через docker compose exec/run: на нём держатся лимиты (показы контактов
+# и правки объявлений, сигналы статистики), редкие задачи («не чаще раза в час») и кэш sitemap. Кэш в памяти
+# процесса (по умолчанию в Django) тут не годится: у каждого из шести процессов он свой, и лимит
+# «10 в час» превращался бы в «до 60 в час». Redis не нужен: записей мало, база рядом.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "django_cache",
+        "OPTIONS": {"MAX_ENTRIES": 20000},
+    }
 }
 
 AUTH_PASSWORD_VALIDATORS = [

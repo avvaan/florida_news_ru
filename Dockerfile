@@ -27,8 +27,6 @@ USER app
 EXPOSE 8000
 
 ENTRYPOINT ["/bin/sh", "/app/deploy/entrypoint.sh"]
-CMD ["gunicorn", "config.wsgi:application", \
-     "--bind", "0.0.0.0:8000", \
-     "--workers", "2", "--threads", "4", "--timeout", "60", \
-     "--max-requests", "1000", "--max-requests-jitter", "100", \
-     "--worker-tmp-dir", "/dev/shm"]
+# Число процессов и потоков — WEB_CONCURRENCY и GUNICORN_THREADS в deploy/.env.prod
+# (по умолчанию 6 × 4); почему столько — в deploy/gunicorn.conf.py.
+CMD ["gunicorn", "config.wsgi:application", "-c", "deploy/gunicorn.conf.py"]

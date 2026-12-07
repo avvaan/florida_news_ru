@@ -4,6 +4,7 @@ from collections import Counter
 from datetime import timedelta
 
 from django.conf import settings
+from django.core.paginator import Paginator
 from django.db.models import Avg, Count
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -79,6 +80,9 @@ def specialty_filter(listings, current: str):
 # Страница «категория + регион» (/links/stomatologi/miami/) открыта для поиска, если в ней не меньше стольких мест;
 # реже — noindex: тонкие страницы тянут сайт вниз.
 MIN_REGION_PAGE = 3
+# Карточек на странице рубрики. 40 карточек — около 110 КБ HTML (карточка — около 2,2 КБ), а вся рубрика «Врачи»
+# на одной странице весила 520 КБ. Страницы 2+ — noindex, follow (docs/SEO_RULES.md), фильтры сохраняются.
+PER_PAGE = 40
 
 
 def region_pages(category, listings) -> list:
@@ -90,6 +94,8 @@ def region_pages(category, listings) -> list:
 def directory_category(request, slug, region=None):
     category = get_object_or_404(Category, slug=slug)
     all_listings = list(Listing.objects.active().filter(category=category).select_related("region"))
+    for item in all_listings:  # адрес карточки строится от рубрики: без этого — по запросу на каждую
+        item.category = category
     regions = sorted({item.region for item in all_listings if item.region}, key=lambda r: r.order)
     has_other = any(item.region is None for item in all_listings)
     region_page = None
@@ -115,8 +121,9 @@ def directory_category(request, slug, region=None):
         listings = sort_by_distance(listings, near)
     else:
         near = ""
-    attach_guides(listings)
-    attach_ratings(listings)
+    page = Paginator(listings, PER_PAGE).get_page(request.GET.get("page") or 1)
+    attach_guides(page.object_list)
+    attach_ratings(page.object_list)
     others = Category.objects.filter(kind=category.kind).exclude(pk=category.pk)
     if region_page:  # соседние категории в том же регионе — только те, где есть страница региона
         counts = Counter(Listing.objects.active().filter(category__kind=Category.Kind.BUSINESS, region=region_page)
@@ -126,7 +133,8 @@ def directory_category(request, slug, region=None):
     return render(request, "directory/category.html", {
         "region_page": region_page, "region_slugs_with_page": with_page,
         "region_indexable": bool(region_page and len(listings) >= MIN_REGION_PAGE),
-        "category": category, "listings": listings, "others": others, "total": len(all_listings),
+        "category": category, "listings": page.object_list, "found": len(listings), "page_obj": page,
+        "others": others, "total": len(all_listings),
         "regions": regions if len(regions) + has_other > 1 else [], "has_other": has_other, "current_region": current,
         "specialties": specialties, "current_spec": current_spec,
         "near": near,
