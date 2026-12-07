@@ -6,6 +6,7 @@
 from datetime import date, time, timedelta
 from decimal import Decimal
 from io import StringIO
+from types import SimpleNamespace
 
 import pytest
 from django.contrib.auth.models import User
@@ -32,6 +33,8 @@ JAZZ_PAGE = b"""<html><head><script>var x = 'live music';</script></head><body>
 def on_friday(monkeypatch, settings):
     monkeypatch.setattr(models, "today", lambda: FRIDAY)
     settings.PERPLEXITY_API_KEY = "test-key"
+    settings.ANTHROPIC_API_KEY = ""  # по умолчанию — поиск через Perplexity-заглушку; Claude — в своих тестах
+    settings.LIVEMUSIC_SEARCH_PROVIDER = "anthropic"
     settings.LIVEMUSIC_BUDGET_PER_DAY = "0.50"
 
 
@@ -269,10 +272,50 @@ def test_discovery_rotates_queries_and_includes_ru_uk():
     assert any("українськими" in q for q in queries)
 
 
-def test_discovery_needs_key(perplexity, settings):
+def test_discovery_needs_a_key(perplexity, settings):
     settings.PERPLEXITY_API_KEY = ""
     report = collector.run(check=False, say=lambda *_: None)
-    assert not perplexity and "PERPLEXITY_API_KEY" in report.notes[0]
+    assert not perplexity and "ANTHROPIC_API_KEY" in report.notes[0]
+
+
+class FakeClaude:
+    """Клиент Anthropic: ответ веб-поиска Claude с текстом-JSON и счётчиком поисков в usage."""
+
+    def __init__(self, text=SEARCH_RESULT["output_text"], searches=3):
+        self.calls, self.text, self.searches = [], text, searches
+        self.messages = self
+
+    def create(self, **kw):
+        self.calls.append(kw)
+        usage = SimpleNamespace(input_tokens=20_000, output_tokens=800, cache_read_input_tokens=0,
+                                cache_creation_input_tokens=0,
+                                server_tool_use=SimpleNamespace(web_search_requests=self.searches))
+        return SimpleNamespace(id="msg_test", stop_reason="end_turn", usage=usage,
+                               content=[SimpleNamespace(type="server_tool_use"),
+                                        SimpleNamespace(type="text", text=self.text)])
+
+
+def test_discovery_via_claude_web_search_logs_cost(monkeypatch, settings, perplexity):
+    settings.ANTHROPIC_API_KEY = "test"
+    fake = FakeClaude()
+    monkeypatch.setattr("pipeline.ai.get_client", lambda provider=None: fake)
+    report = collector.run(check=False, say=lambda *_: None)
+    assert {v.name for v in report.created} == {"New Jazz Spot", "Романс на озере", "Jazz Bar"} and not perplexity
+    request = fake.calls[0]
+    assert request["model"] == "claude-haiku-5-5" and request["tools"][0]["type"] == "web_search_20250305"
+    call = AICall.objects.filter(purpose=AICall.Purpose.LIVEMUSIC).order_by("pk").first()
+    # Haiku 5.5: 20k входа × $0.10/M + 800 выхода × $0.50/M + 3 поиска × $0.01
+    assert call.cost_usd == Decimal("0.0324") and call.success
+
+
+def test_claude_failure_falls_back_to_perplexity(monkeypatch, settings, perplexity):
+    settings.ANTHROPIC_API_KEY = "test"
+
+    def broken(query):
+        raise collector.BotError("Claude: 529 overloaded")
+    monkeypatch.setattr(collector, "search_claude", broken)
+    report = collector.run(check=False, say=lambda *_: None)
+    assert perplexity and "New Jazz Spot" in {v.name for v in report.created}
 
 
 def test_bot_drafts_in_admin_queue(client, perplexity):
