@@ -15,6 +15,7 @@
       <div>
         <h1 class="story__title">{% translate "Афиша: куда сходить" %}</h1>
         <p class="story__lede">{% translate "Концерты, спектакли, фестивали, детские праздники и встречи во Флориде, где говорят по-русски и по-украински." %}</p>
+        <p class="dir__crosslink">{% url 'livemusic:list' as livemusic_url %}{% blocktranslate trimmed %}Рестораны и бары, где живая музыка играет каждую неделю, — в разделе <a href="{{ livemusic_url }}">«Живая музыка»</a>.{% endblocktranslate %}</p>
       </div>
       <a class="btn btn--sun" href="{% url 'events:submit' %}">{% translate "Добавить событие" %}</a>
     </div>

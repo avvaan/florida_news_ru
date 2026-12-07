@@ -284,6 +284,34 @@ class KidsSitemap(SiteRootSitemap):
         return [{"loc": p.media.url, "title": item.name} for p in item.public_photos()]
 
 
+class LiveMusicSitemap(SiteRootSitemap):
+    """«Живая музыка»: страница раздела — только когда на ней достаточно заведений (livemusic.seo).
+
+    Украинский адрес — только когда все заведения на странице переведены. Своих страниц у заведений пока нет.
+    """
+
+    changefreq = "weekly"
+    priority = 0.5
+
+    def items(self):
+        from livemusic import seo
+
+        self._state = seo.page_state()
+        return ["list"] if self._state["ru"] else []
+
+    def get_languages_for_item(self, item):
+        return ["ru", "uk"] if self._state["uk"] else [settings.LANGUAGE_CODE]
+
+    def location(self, item):
+        return reverse("livemusic:list")
+
+    def lastmod(self, item):
+        from livemusic.models import Venue
+
+        latest = Venue.objects.visible().order_by("-updated_at").first()
+        return latest.updated_at if latest else None
+
+
 class AuthorSitemap(SiteRootSitemap):
     changefreq = "monthly"
     priority = 0.3
@@ -303,4 +331,4 @@ SITEMAPS = {"sections": SectionSitemap, "articles": ArticleSitemap, "guides": Gu
             "places": DestinationSitemap,
             "authors": AuthorSitemap, "legal": LegalSitemap,
             "directory": DirectorySitemap, "directory-regions": DirectoryRegionSitemap, "events": EventSitemap,
-            "classifieds": ClassifiedSitemap, "kids": KidsSitemap}
+            "classifieds": ClassifiedSitemap, "kids": KidsSitemap, "livemusic": LiveMusicSitemap}

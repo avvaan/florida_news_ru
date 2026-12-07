@@ -1,0 +1,31 @@
+{% load i18n %}{# Карточка заведения. Координаты — для «Рядом со мной» (static/js/livemusic-near.js): считаются только в браузере. #}
+<li class="dir__card lm-card" id="{{ v.anchor }}"{% with p=v.point %}{% if p %} data-lat="{{ p.0|stringformat:".5f" }}" data-lng="{{ p.1|stringformat:".5f" }}"{% if not v.point_is_exact %} data-approx="1"{% endif %}{% endif %}{% endwith %}>
+  <p class="lm-card__meta"><span class="lm-card__kind">{{ v.kind_label }}</span>{% if v.city %} · <svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>{{ v.city.tr.name }}{% endif %}<span class="lm-card__dist" data-near-dist hidden></span></p>
+  <h3 class="dir__card-h lm-card__h">{{ v.name }}</h3>
+  {% if v.ru_uk_music or not v.is_fresh %}<p class="dir__badges lm-card__badges">
+    {% if v.ru_uk_music %}<span class="dir__badge">{% translate "Песни на русском и украинском" %}</span>{% endif %}
+    {% if not v.is_fresh %}<span class="dir__badge lm-badge--stale">{% blocktranslate trimmed count n=v.verified_days_ago %}Расписание могло измениться: проверяли {{ n }} день назад{% plural %}Расписание могло измениться: проверяли {{ n }} дней назад{% endblocktranslate %}</span>{% endif %}
+  </p>{% endif %}
+  <dl class="dir__facts lm-card__facts">
+    <div><dt>{% translate "Когда" %}</dt><dd>
+      {% if v.days_text or v.starts_at %}<b>{{ v.days_text|capfirst }}{% if v.days_text and v.starts_at %}, {% endif %}{% if v.starts_at %}{% blocktranslate trimmed with time=v.starts_at|time:"H:i" %}с {{ time }}{% endblocktranslate %}{% endif %}</b>{% endif %}
+      {% if v.schedule_text %}{% if v.days_text or v.starts_at %}<br>{% endif %}{{ v.tr.schedule_text|linebreaksbr }}{% elif not v.days_text and not v.starts_at %}{% translate "не указано" %}{% endif %}
+    </dd></div>
+    <div><dt>{% translate "Жанр" %}</dt><dd>{{ v.genre_label|default:_("не указано") }}</dd></div>
+    {% if v.cover_text %}<div><dt>{% translate "Вход" %}</dt><dd>{{ v.tr.cover_text }}</dd></div>{% endif %}
+    <div><dt>{% translate "Адрес" %}</dt><dd>{% if v.route_url %}<a href="{{ v.route_url }}" target="_blank" rel="noopener nofollow">{% if v.address %}{{ v.address }}{% else %}{% translate "Маршрут" %}{% endif %}</a>{% elif v.city %}{{ v.city.tr.name }}{% else %}{% translate "не указано" %}{% endif %}</dd></div>
+  </dl>
+  {% if v.description %}<p class="lm-card__text">{{ v.tr.description }}</p>{% endif %}
+  {% if v.website or v.instagram or v.facebook or v.phone %}
+  <p class="lm-card__links">
+    {% if v.website %}<a href="{{ v.website }}" target="_blank" rel="noopener nofollow">{% blocktranslate trimmed with domain=v.domain %}Сайт: {{ domain }}{% endblocktranslate %}</a>{% endif %}
+    {% if v.instagram %}<a href="{{ v.instagram }}" target="_blank" rel="noopener nofollow">Instagram</a>{% endif %}
+    {% if v.facebook %}<a href="{{ v.facebook }}" target="_blank" rel="noopener nofollow">Facebook</a>{% endif %}
+    {% if v.phone %}<a href="{{ v.phone_href }}">{{ v.phone }}</a>{% endif %}
+  </p>
+  {% endif %}
+  <p class="lm-card__verified">
+    {% if v.last_verified_at.year == today.year %}{% blocktranslate trimmed with date=v.last_verified_at|date:"j E" %}Проверено {{ date }}{% endblocktranslate %}{% else %}{% blocktranslate trimmed with date=v.last_verified_at|date:"j E Y" %}Проверено {{ date }}{% endblocktranslate %}{% endif %}{% if v.source_url %} · <a href="{{ v.source_url }}" target="_blank" rel="noopener nofollow">{% translate "источник расписания" %}</a>{% endif %}
+    · <a href="{{ v.get_report_url }}" rel="nofollow">{% translate "Сообщить об ошибке" %}</a>
+  </p>
+</li>
