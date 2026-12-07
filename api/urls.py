@@ -3,6 +3,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.routers import DefaultRouter
 
 from immigration import api as immigration_api
+from livemusic import api as livemusic_api
 
 from . import content_views as cv
 from . import views
@@ -29,6 +30,7 @@ router.register("tags", cv.TagViewSet, basename="tag")
 router.register("authors", cv.AuthorViewSet, basename="author")
 router.register("signal-sources", cv.SignalSourceViewSet, basename="signal-source")
 router.register("hints", cv.HintViewSet, basename="hint")
+router.register("livemusic/venues", livemusic_api.VenueViewSet, basename="venue")
 
 urlpatterns = [
     path("v1/settings/", views.SettingsView.as_view(), name="api-settings"),

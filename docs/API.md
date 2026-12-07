@@ -153,6 +153,53 @@ POST /api/v1/articles/
 `add_photo_urls` (ссылки), до 5. От API объявление сразу публикуется на 30 дней.
 Фильтры: `?status=…&category=…&active=1&q=…`.
 
+## Живая музыка — `/livemusic/venues/`
+
+Рестораны, бары и кафе Центральной Флориды, где живая музыка играет регулярно (разовые концерты — в афише,
+`/events/`). Страница на сайте — `/zhivaya-muzyka/`; своих страниц у заведений пока нет, `page_url` ведёт
+к карточке в списке.
+
+| Действие | Запрос |
+|---|---|
+| Список | `GET /livemusic/venues/?status=published&city=orlando&q=jazz` |
+| Пора проверить (не проверялось больше 30 дней или ни разу) | `GET /livemusic/venues/?due=1` |
+| Добавить (черновик) | `POST /livemusic/venues/` |
+| Изменить | `PATCH /livemusic/venues/{id}/` |
+| Отметить «расписание проверено» | `POST /livemusic/venues/{id}/verify/` `{"date": "2026-12-03", "source_url": "https://…"}` (оба поля необязательны; без даты — сегодня) |
+| Опубликовать | `POST /livemusic/venues/{id}/publish/` |
+| Снять (в черновики) / в архив | `POST /livemusic/venues/{id}/unpublish/`, `…/archive/` |
+| Удалить | `DELETE /livemusic/venues/{id}/` |
+
+Поля: `name`, `kind` (`restoran`, `bar`, `kafe`, `pivovarnya`, `lounge`, `drugoe`), `genre` (`dzhaz`, `blyuz`,
+`rok`, `kavery`, `latino`, `akustika`, `kantri`, `fortepiano`, `raznoe`, `drugoe`; `""` — не указано),
+`ru_uk_music` (бывает музыка на русском или украинском), `days` (список: `mon` … `sun`; `[]` — неизвестно),
+`starts_at` (ЧЧ:ММ, если в разные дни по-разному — пусто), `schedule_text` (расписание свободным текстом:
+«пт–сб с 19:00, по воскресеньям бранч с гитаристом»), `cover_text` (плата за вход, только если известна),
+`description`, `city` (slug: `orlando`, `kissimmee`, `winter-park`… — список в админке «Живая музыка → Города»),
+`address`, `lat`, `lng`, `phone`, `website`, `instagram`, `facebook`, `source_url` (где расписание можно
+перепроверить), `editor_note` (видно только редакции). Украинская версия: `schedule_text_uk`, `description_uk`,
+`cover_text_uk` — не прислали, переведёт ИИ.
+
+Только для чтения: `status` (`draft` у новой записи — меняется действиями), `last_verified_at` (меняется
+действием `verify`), `is_fresh` (проверено не больше 30 дней назад), `is_visible` (видно на сайте), `origin`.
+
+Правила свежести (пороги — `STALE_DAYS` и `HIDE_DAYS` в `livemusic/models.py`):
+- проверено больше 30 дней назад — на карточке пометка «расписание могло измениться», в блок «Сегодня вечером»
+  заведение не попадает;
+- больше 90 дней или ни разу — заведение не видно на сайте; `publish` такую запись не публикует (`400`):
+  сначала `verify`.
+
+Еженедельный проход помощника: `GET /livemusic/venues/?due=1&status=published` → сверить расписание с
+`source_url` → `PATCH` изменившиеся поля → `POST …/verify/`. Заведение закрылось или музыки больше нет —
+`POST …/archive/`. Не выдумывайте: неизвестное оставляйте пустым, на сайте будет «не указано».
+
+```json
+POST /api/v1/livemusic/venues/
+{"name": "…", "kind": "bar", "genre": "dzhaz", "city": "orlando", "address": "…",
+ "days": ["fri", "sat"], "starts_at": "19:00", "schedule_text": "Пт и сб с 19:00 — джазовое трио",
+ "website": "https://…", "source_url": "https://…/music"}
+```
+
 ## Комментарии и отзывы — `/comments/`
 
 `GET /comments/?status=pending&article=12&listing=5&reported=1`. Ответ от редакции:
@@ -180,7 +227,8 @@ POST /api/v1/articles/
 
 ## Правила для агента
 
-1. Перед созданием проверьте дубль: `GET /articles/?q=…`, `GET /events/?q=…`, `GET /directory/listings/?q=…`.
+1. Перед созданием проверьте дубль: `GET /articles/?q=…`, `GET /events/?q=…`, `GET /directory/listings/?q=…`,
+   `GET /livemusic/venues/?q=…`.
 2. Новости пишите своими словами, со ссылкой на первоисточник в `sources`.
 3. У чужих фото и видео всегда указывайте `credit`; не берите фото с водяными знаками фотостоков.
 4. Платное размещение в справочнике — только с `is_partner: true`.
