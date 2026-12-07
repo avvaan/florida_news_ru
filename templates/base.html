@@ -25,6 +25,7 @@
   {% endif %}
   {% block head %}{% endblock %}
   <script defer src="{% static 'js/lang.js' %}"></script>
+  <script defer src="{% static 'js/nav.js' %}"></script>
   {% block stats %}<script defer src="{% static 'js/hit.js' %}"></script>{% endblock %}{# счётчик: сигнал из браузера, см. stats/tracking.py #}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -65,13 +66,30 @@
       {% for t in nav_topics %}
       <li><a class="topics__link{% if topic and topic.pk == t.pk %} is-current{% endif %}" href="{{ t.get_absolute_url }}"{% if topic and topic.pk == t.pk %} aria-current="page"{% endif %}>{{ t.tr.short_name }}</a></li>
       {% endfor %}
-      <li><a class="topics__link topics__link--section" href="{% url 'guides:list' %}">{% translate "Гайды" %}</a></li>
-      <li><a class="topics__link topics__link--section{% if places_section %} is-current{% endif %}" href="{% url 'places:list' %}"{% if places_section %} aria-current="page"{% endif %}>{% translate "Что посетить" %}</a></li>
-      <li><a class="topics__link topics__link--section" href="{% url 'events:list' %}">{% translate "Афиша" %}</a></li>
-      {% with lm_now=request.resolver_match.app_name %}<li><a class="topics__link topics__link--section{% if lm_now == "livemusic" %} is-current{% endif %}" href="{% url 'livemusic:list' %}"{% if lm_now == "livemusic" %} aria-current="page"{% endif %}>{% translate "Живая музыка" %}</a></li>{% endwith %}
-      <li><a class="topics__link topics__link--section" href="{% url 'classifieds:index' %}">{% translate "Объявления" %}</a></li>
-      {% with kids_now=request.resolver_match.app_name %}<li><a class="topics__link topics__link--section{% if kids_now == "kids" %} is-current{% endif %}" href="{% url 'kids:list' %}"{% if kids_now == "kids" %} aria-current="page"{% endif %}>{% translate "Детям" %}</a></li>{% endwith %}
-      <li><a class="topics__link topics__link--section" href="{% url 'directory:index' %}">{% translate "Справочник" %}</a></li>
+      {% with app=request.resolver_match.app_name %}
+      {# Разделы — двумя выпадающими группами: <details> работает без JavaScript, static/js/nav.js закрывает лишнее. #}
+      <li class="topics__group">
+        <details class="topics__menu">
+          <summary class="topics__link topics__link--section{% if app == "events" or app == "livemusic" or places_section %} is-current{% endif %}">{% translate "Куда сходить" %}</summary>
+          <ul class="topics__panel">
+            <li><a class="topics__item{% if app == "events" %} is-current{% endif %}" href="{% url 'events:list' %}"{% if app == "events" %} aria-current="page"{% endif %}><span class="topics__item-h">{% translate "Афиша" %}</span><span class="topics__item-d">{% translate "концерты, фестивали, праздники" %}</span></a></li>
+            <li><a class="topics__item{% if app == "livemusic" %} is-current{% endif %}" href="{% url 'livemusic:list' %}"{% if app == "livemusic" %} aria-current="page"{% endif %}><span class="topics__item-h">{% translate "Живая музыка" %}</span><span class="topics__item-d">{% translate "рестораны и бары, где играют каждую неделю" %}</span></a></li>
+            <li><a class="topics__item{% if places_section %} is-current{% endif %}" href="{% url 'places:list' %}"{% if places_section %} aria-current="page"{% endif %}><span class="topics__item-h">{% translate "Что посетить" %}</span><span class="topics__item-d">{% translate "пляжи, парки и города Флориды" %}</span></a></li>
+          </ul>
+        </details>
+      </li>
+      <li class="topics__group">
+        <details class="topics__menu">
+          <summary class="topics__link topics__link--section{% if app == "guides" or app == "directory" or app == "classifieds" or app == "kids" %} is-current{% endif %}">{% translate "Полезное" %}</summary>
+          <ul class="topics__panel">
+            <li><a class="topics__item{% if app == "guides" %} is-current{% endif %}" href="{% url 'guides:list' %}"{% if app == "guides" %} aria-current="page"{% endif %}><span class="topics__item-h">{% translate "Гайды" %}</span><span class="topics__item-d">{% translate "документы, жильё, машина, ураганы" %}</span></a></li>
+            <li><a class="topics__item{% if app == "directory" %} is-current{% endif %}" href="{% url 'directory:index' %}"{% if app == "directory" %} aria-current="page"{% endif %}><span class="topics__item-h">{% translate "Справочник" %}</span><span class="topics__item-d">{% translate "врачи, юристы и бизнесы" %}</span></a></li>
+            <li><a class="topics__item{% if app == "classifieds" %} is-current{% endif %}" href="{% url 'classifieds:index' %}"{% if app == "classifieds" %} aria-current="page"{% endif %}><span class="topics__item-h">{% translate "Объявления" %}</span><span class="topics__item-d">{% translate "работа, жильё, услуги" %}</span></a></li>
+            <li><a class="topics__item{% if app == "kids" %} is-current{% endif %}" href="{% url 'kids:list' %}"{% if app == "kids" %} aria-current="page"{% endif %}><span class="topics__item-h">{% translate "Детям" %}</span><span class="topics__item-d">{% translate "кружки и секции" %}</span></a></li>
+          </ul>
+        </details>
+      </li>
+      {% endwith %}
     </ul>
   </nav>
 </header>

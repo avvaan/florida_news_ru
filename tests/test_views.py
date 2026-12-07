@@ -171,8 +171,10 @@ def test_merged_topics_share_pages(client):
         assert resp.status_code == 301 and resp["Location"] == new, old
     nav = client.get("/").content.decode().split('aria-label="Темы"')[1].split("</nav>")[0]
     assert ">ЧП<" in nav and ">Деньги и бизнес<" in nav and ">Афиша<" in nav and ">Справочник<" in nav
-    for gone in (">Происшествия<", ">Деньги<", ">Бизнес<", ">Куда сходить<", ">Ссылки и бизнесы<"):
+    for gone in (">Происшествия<", ">Деньги<", ">Бизнес<", ">Ссылки и бизнесы<", 'href="/topic/events/"'):
         assert gone not in nav, gone
+    # «Куда сходить» — теперь только заголовок группы разделов (Афиша, Живая музыка, Что посетить), не рубрика
+    assert nav.count(">Куда сходить<") == 1 and 'section">Куда сходить</summary>' in nav
     assert nav.count('href="/afisha/"') == 1
 
 

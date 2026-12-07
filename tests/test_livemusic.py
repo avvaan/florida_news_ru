@@ -597,6 +597,18 @@ def test_menu_footer_and_afisha_links(client):
     assert 'href="/uk/zhivaya-muzyka/"' in page(client, "/uk/")
 
 
+def test_top_menu_groups_sections(client):
+    html = page(client, "/")
+    nav = re.search(r'<nav class="topics".*?</nav>', html, re.S).group(0)
+    assert nav.count('class="topics__menu"') == 2 and ">Куда сходить<" in nav and ">Полезное<" in nav
+    for url in ("/afisha/", "/zhivaya-muzyka/", "/chto-posetit/", "/guides/", "/links/", "/obyavleniya/", "/deti/"):
+        assert f'href="{url}"' in nav, url
+    nav = re.search(r'<nav class="topics".*?</nav>', page(client, "/zhivaya-muzyka/"), re.S).group(0)
+    assert re.search(r'topics__link--section is-current">Куда сходить', nav)  # раздел внутри группы — группа подсвечена
+    assert 'href="/zhivaya-muzyka/" aria-current="page"' in nav
+    assert "js/nav.js" in html
+
+
 def test_no_adblock_trigger_class_names():
     """Блокировщики рекламы прячут блоки с классами ad-/ads/banner: в разделе таких нет."""
     from django.conf import settings

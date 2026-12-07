@@ -144,8 +144,9 @@ def test_pages_in_both_languages(content_dir, client):
     assert "Тестовый парк" in listing and "Майами и юго-восток" in listing and '/uk/chto-posetit/"' in listing
     assert "Тестовий парк" in client.get("/uk/chto-posetit/").content.decode()
     home = client.get("/").content.decode()
-    assert 'href="/chto-posetit/">Что посетить</a>' in home
-    assert 'href="/uk/chto-posetit/">Що відвідати</a>' in client.get("/uk/").content.decode()
+    # ссылка в верхнем меню — в группе «Куда сходить»
+    assert 'href="/chto-posetit/"><span class="topics__item-h">Что посетить</span>' in home
+    assert 'href="/uk/chto-posetit/"><span class="topics__item-h">Що відвідати</span>' in client.get("/uk/").content.decode()
 
 
 def test_draft_is_hidden_and_404(content_dir, client):
