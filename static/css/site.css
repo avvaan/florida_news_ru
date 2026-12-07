@@ -151,7 +151,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .topics__menu[open] > summary.is-current { border-bottom-color: var(--gulf); }
 .topics__panel {
   position: absolute; z-index: 20; left: 0; right: 0; top: 100%; display: grid; gap: 2px; padding: 8px var(--gutter);
-  background: var(--paper); border: 1px solid var(--line); border-top: 3px solid var(--gulf); border-radius: 0 0 var(--radius) var(--radius); }
+  background: var(--paper); border: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); }
 .topics__item {
   display: grid; gap: 1px; min-height: 44px; padding: 8px 12px; border-radius: 6px; text-decoration: none; }
 .topics__item:hover, .topics__item:focus-visible { background: var(--mist); }
