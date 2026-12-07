@@ -193,6 +193,18 @@ def test_social_only_venue_left_for_editor(web, ai):
     assert report.manual == [venue] and not session.calls and not venue.checks.exists()
 
 
+def test_reads_own_site_rather_than_third_party_source():
+    venue = Venue(name="X", source_url="https://guide.example.org/best-bars", website="https://www.xbar.example.com/")
+    assert collector.read_url(venue) == "https://www.xbar.example.com/"
+    venue.source_url = "https://xbar.example.com/live-music"
+    assert collector.read_url(venue) == "https://xbar.example.com/live-music"
+    venue.website = ""
+    venue.source_url = "https://guide.example.org/best-bars"
+    assert collector.read_url(venue) == "https://guide.example.org/best-bars"
+    venue.source_url, venue.website = "https://instagram.com/x", "https://www.facebook.com/x"
+    assert collector.read_url(venue) == ""
+
+
 def test_drafts_checked_but_not_confirmed_archived_skipped(web, ai):
     draft = make("Draft", status=Venue.Status.DRAFT, starts_at=time(19, 0), verified_days_ago=200)
     make("Old", status=Venue.Status.ARCHIVED, source_url="https://old.example.com/")
