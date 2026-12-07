@@ -34,10 +34,10 @@ class VenueSerializer(serializers.ModelSerializer):
         model = Venue
         fields = ["id", "slug", "status", "name", "kind", "genre", "ru_uk_music", "description", "days", "starts_at",
                   "schedule_text", "cover_text", "city", "address", "lat", "lng", "phone", "website", "instagram",
-                  "facebook", "source_url", "last_verified_at", "is_fresh", "is_visible", "editor_note",
+                  "facebook", "source_url", "last_verified_at", "verified_by", "is_fresh", "is_visible", "editor_note",
                   "schedule_text_uk", "description_uk", "cover_text_uk", "origin", "created_at", "updated_at",
                   "page_url"]
-        read_only_fields = ["status", "last_verified_at", "origin", "created_at", "updated_at"]
+        read_only_fields = ["status", "last_verified_at", "verified_by", "origin", "created_at", "updated_at"]
         extra_kwargs = {
             "slug": {"required": False},
             "status": {"help_text": "Меняется действиями publish / unpublish / archive"},
@@ -148,7 +148,8 @@ class VenueViewSet(viewsets.ModelViewSet):
         params.is_valid(raise_exception=True)
         venue = self.get_object()
         venue.last_verified_at = params.validated_data.get("date") or models.today()
-        fields = ["last_verified_at", "updated_at"]
+        venue.verified_by = Venue.VerifiedBy.EDITOR
+        fields = ["last_verified_at", "verified_by", "updated_at"]
         if url := params.validated_data.get("source_url"):
             venue.source_url = url
             fields.append("source_url")

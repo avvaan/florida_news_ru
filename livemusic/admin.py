@@ -6,7 +6,8 @@ from django.utils.html import format_html
 from core.i18n import uk_fieldset
 
 from . import models
-from .models import HIDE_DAYS, STALE_DAYS, City, Submission, Venue, VenueReport
+from .collector import apply_check
+from .models import HIDE_DAYS, STALE_DAYS, City, ScheduleCheck, Submission, Venue, VenueReport
 
 
 class FreshnessFilter(admin.SimpleListFilter):
@@ -26,6 +27,16 @@ class FreshnessFilter(admin.SimpleListFilter):
         if self.value() == "due":
             return queryset.due(HIDE_DAYS)
         return queryset
+
+
+class ScheduleCheckInline(admin.TabularInline):
+    model = ScheduleCheck
+    extra = 0
+    max_num = 0
+    can_delete = False
+    fields = ("created_at", "method", "result", "status", "found", "evidence", "url")
+    readonly_fields = fields
+    verbose_name_plural = "проверки бота"
 
 
 class VenueReportInline(admin.TabularInline):
@@ -61,7 +72,7 @@ def _set_status(status, label):
 
 @admin.action(description="Отметить «проверено сегодня»")
 def mark_verified(modeladmin, request, queryset):
-    n = queryset.update(last_verified_at=models.today(), updated_at=timezone.now())
+    n = queryset.update(last_verified_at=models.today(), verified_by=Venue.VerifiedBy.EDITOR, updated_at=timezone.now())
     modeladmin.message_user(request, f"Проверено сегодня: {n}", messages.SUCCESS)
 
 
@@ -75,7 +86,7 @@ VENUE_FIELDSETS = (
     }),
     ("Где", {"fields": ("city", "address", ("lat", "lng"))}),
     ("Ссылки и телефон", {"fields": ("website", "instagram", "facebook", "phone")}),
-    ("Проверка", {"fields": ("source_url", "last_verified_at", "editor_note"),
+    ("Проверка", {"fields": ("source_url", ("last_verified_at", "verified_by"), "editor_note"),
                   "description": f"Проверено больше {STALE_DAYS} дней назад — на карточке пометка «расписание могло "
                                  f"измениться»; больше {HIDE_DAYS} — заведение скрыто с сайта."}),
     ("Заявка с сайта", {"classes": ("collapse",),
@@ -94,7 +105,7 @@ class VenueAdmin(admin.ModelAdmin):
     actions = [mark_verified, _set_status(Venue.Status.PUBLISHED, "Опубликовать"),
                _set_status(Venue.Status.DRAFT, "В черновики"), _set_status(Venue.Status.ARCHIVED, "В архив")]
     readonly_fields = ("origin", "created_at", "updated_at", "submitter_role", "submitter_name", "submitter_email")
-    inlines = [VenueReportInline]
+    inlines = [VenueReportInline, ScheduleCheckInline]
     fieldsets = VENUE_FIELDSETS
 
     def get_queryset(self, request):
@@ -125,13 +136,13 @@ class VenueAdmin(admin.ModelAdmin):
 
 @admin.register(Submission)
 class SubmissionAdmin(VenueAdmin):
-    """Очередь заявок с сайта: черновики из формы «Добавить заведение»."""
+    """Очередь новых мест: черновики из формы «Добавить заведение» и находки бота."""
 
-    list_display = ("name", "kind", "city", "submitter_role", "submitter_name", "created_at", "status")
-    list_filter = ("status", "submitter_role", "city")
+    list_display = ("name", "kind", "city", "origin", "submitter_role", "submitter_name", "created_at", "status")
+    list_filter = ("status", "origin", "submitter_role", "city")
 
     def get_queryset(self, request):
-        qs = super().get_queryset(request).filter(origin=Venue.Origin.FORM)
+        qs = super().get_queryset(request).filter(origin__in=[Venue.Origin.FORM, Venue.Origin.BOT])
         # По умолчанию — только неразобранные (черновики); фильтр «статус» показывает и остальные.
         return qs if "status__exact" in request.GET else qs.filter(status=Venue.Status.DRAFT)
 
@@ -147,6 +158,50 @@ class CityAdmin(admin.ModelAdmin):
     @admin.display(description="опубликовано заведений")
     def n_venues(self, obj):
         return obj.venues.filter(status=Venue.Status.PUBLISHED).count()
+
+
+@admin.action(description="Применить найденное к карточке и отметить «проверено сегодня»")
+def apply_found(modeladmin, request, queryset):
+    n = 0
+    for check in queryset.select_related("venue").filter(result__in=[ScheduleCheck.Result.CHANGED,
+                                                                      ScheduleCheck.Result.NEW]):
+        apply_check(check)
+        n += 1
+    modeladmin.message_user(request, f"Применено: {n}. Опубликовать заведение — в списке заведений.", messages.SUCCESS)
+
+
+@admin.action(description="Отклонить (карточку не менять)")
+def dismiss_found(modeladmin, request, queryset):
+    n = queryset.update(status=ScheduleCheck.Status.DISMISSED)
+    modeladmin.message_user(request, f"Отклонено: {n}", messages.SUCCESS)
+
+
+@admin.register(ScheduleCheck)
+class ScheduleCheckAdmin(admin.ModelAdmin):
+    """Что бот прочитал на сайтах заведений и нашёл поиском. «Ждёт редакцию» — расхождения и новые места."""
+
+    list_display = ("venue", "created_at", "method", "result", "status", "found_short", "page_link")
+    list_filter = ("status", "result", "method")
+    search_fields = ("venue__name", "note", "evidence")
+    actions = [apply_found, dismiss_found]
+    readonly_fields = ("venue", "created_at", "method", "url", "result", "found", "evidence", "page_hash", "note")
+    fields = ("venue", "created_at", "method", "url", "result", "status", "found", "evidence", "note", "page_hash")
+
+    def has_add_permission(self, request):
+        return False
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("venue")
+
+    @admin.display(description="что нашёл")
+    def found_short(self, obj):
+        data = obj.found or {}
+        days = ", ".join(data.get("days") or []) or "—"
+        return f"{days} {data.get('starts_at') or ''} · {(data.get('schedule_text') or '')[:80]}"
+
+    @admin.display(description="")
+    def page_link(self, obj):
+        return format_html('<a href="{}" target="_blank" rel="noopener">страница</a>', obj.url) if obj.url else ""
 
 
 @admin.action(description="Отметить «разобрано»")

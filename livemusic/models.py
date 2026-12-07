@@ -143,6 +143,11 @@ class Venue(Translatable):
         FORM = "form", "форма на сайте"
         IMPORT = "import", "импорт CSV"
         API = "api", "API (помощник)"
+        BOT = "bot", "бот (поиск)"
+
+    class VerifiedBy(models.TextChoices):
+        EDITOR = "editor", "редакция"
+        BOT = "bot", "бот: сверено с сайтом заведения"
 
     class Role(models.TextChoices):
         OWNER = "owner", _("владелец или сотрудник заведения")
@@ -188,6 +193,9 @@ class Venue(Translatable):
     source_url = models.URLField("источник расписания", max_length=500, blank=True,
                                  help_text="Где расписание можно перепроверить: сайт заведения или его соцсеть")
     last_verified_at = models.DateField("проверено", null=True, blank=True, db_index=True)
+    verified_by = models.CharField("кто проверил", max_length=8, choices=VerifiedBy.choices, default=VerifiedBy.EDITOR,
+                                   help_text="Бот ставит «сверено с сайтом», только если расписание на сайте заведения "
+                                             "совпало с карточкой")
     status = models.CharField("статус", max_length=10, choices=Status.choices, default=Status.DRAFT, db_index=True)
 
     origin = models.CharField("откуда", max_length=8, choices=Origin.choices, default=Origin.ADMIN)
@@ -345,6 +353,46 @@ class Submission(Venue):
         proxy = True
         verbose_name = "заявка с сайта"
         verbose_name_plural = "заявки с сайта (живая музыка)"
+
+
+class ScheduleCheck(models.Model):
+    """Запись бота (livemusic_collect): что он прочитал на сайте заведения или нашёл поиском."""
+
+    class Method(models.TextChoices):
+        SITE = "site", "сайт заведения"
+        SEARCH = "search", "поиск (Perplexity)"
+
+    class Result(models.TextChoices):
+        SAME = "same", "совпадает — дата проверки обновлена"
+        CHANGED = "changed", "на сайте другое расписание"
+        NO_INFO = "no_info", "расписания музыки на странице не нашли"
+        FAILED = "failed", "не удалось прочитать"
+        NEW = "new", "новое место — черновик"
+
+    class Status(models.TextChoices):
+        NEW = "new", "ждёт редакцию"
+        APPLIED = "applied", "применено"
+        DISMISSED = "dismissed", "отклонено"
+        INFO = "info", "для сведения"
+
+    venue = models.ForeignKey(Venue, verbose_name="заведение", on_delete=models.CASCADE, related_name="checks")
+    created_at = models.DateTimeField("когда", default=timezone.now, db_index=True)
+    method = models.CharField("как", max_length=8, choices=Method.choices, default=Method.SITE)
+    url = models.URLField("страница", max_length=500, blank=True)
+    result = models.CharField("результат", max_length=8, choices=Result.choices, db_index=True)
+    found = models.JSONField("что нашёл бот", default=dict, blank=True)
+    evidence = models.TextField("цитата со страницы", blank=True)
+    page_hash = models.CharField("хэш текста страницы", max_length=40, blank=True)
+    note = models.TextField("пояснение", blank=True)
+    status = models.CharField("статус", max_length=10, choices=Status.choices, default=Status.INFO, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "проверка бота"
+        verbose_name_plural = "проверки бота (живая музыка)"
+
+    def __str__(self):
+        return f"{self.venue} · {self.get_result_display()}"
 
 
 class VenueReport(models.Model):

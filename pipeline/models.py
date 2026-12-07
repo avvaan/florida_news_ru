@@ -37,6 +37,7 @@ class AICall(models.Model):
         TRANSLATE = "translate", "перевод на украинский"
         IMMIGRATION_TRIAGE = "imm_triage", "иммиграционный помощник: разбор вопроса"
         IMMIGRATION_ANSWER = "imm_answer", "иммиграционный помощник: ответ"
+        LIVEMUSIC = "livemusic", "живая музыка: сбор расписаний"
 
     created_at = models.DateTimeField("время", default=timezone.now, db_index=True)
     purpose = models.CharField("задача", max_length=20, choices=Purpose.choices)
