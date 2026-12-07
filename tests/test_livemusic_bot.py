@@ -243,7 +243,7 @@ SEARCH_RESULT = {"output_text": """{"venues": [
  {"name": "Романс на озере", "city": "Kissimmee", "kind": "restaurant", "genre": "mixed", "days": ["sat"],
   "russian_or_ukrainian_songs": true, "source_url": "https://www.facebook.com/romance-lake"},
  {"name": "No Source Bar", "city": "Orlando", "kind": "bar"},
- {"name": "Far Away Pub", "city": "Miami", "kind": "pub", "source_url": "https://far.example.com/"},
+ {"name": "Far Away Pub", "city": "Atlanta", "kind": "pub", "source_url": "https://far.example.com/"},
  {"name": "Jazz Bar", "city": "Orlando", "kind": "bar", "source_url": "https://jazz.example.com/music"}
 ]}"""}
 
@@ -282,6 +282,11 @@ def test_discovery_rotates_queries_and_includes_ru_uk():
         queries.update(collector.search_queries(FRIDAY + timedelta(days=n)))
     assert any("Kissimmee" in q for q in queries) and any("русском" in q for q in queries)
     assert any("українськими" in q for q in queries)
+    everything = set()
+    for n in range(80):
+        everything.update(collector.search_queries(FRIDAY + timedelta(days=n)))
+    assert any("Miami" in q for q in everything) and any("Pensacola" in q for q in everything)
+    assert any("Санни-Айлс" in q for q in everything)
 
 
 def test_discovery_needs_a_key(perplexity, settings):

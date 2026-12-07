@@ -1,4 +1,4 @@
-"""«Живая музыка»: рестораны, бары и кафе Центральной Флориды, где музыка играет регулярно.
+"""«Живая музыка»: рестораны, бары и кафе по всей Флориде, где музыка играет регулярно.
 
 Разовые концерты и фестивали — в «Афише» (events). Здесь — места с постоянной программой
 («по пятницам и субботам с 19:00 джазовое трио»).
@@ -52,6 +52,7 @@ class Genre(models.TextChoices):
     ACOUSTIC = "akustika", _("Акустика")
     COUNTRY = "kantri", _("Кантри")
     PIANO = "fortepiano", _("Фортепиано")
+    FOLK = "folk", _("Фолк и этническая")
     MIXED = "raznoe", _("Разные жанры")
     OTHER = "drugoe", _("Другое")
 
@@ -70,8 +71,17 @@ DAYS = [
 DAY_CODES = [code for code, _f, _s, _l in DAYS]
 DAY_FIELDS = {code: field for code, field, _s, _l in DAYS}
 
+class Region(models.TextChoices):
+    """Части штата — для фильтра на странице и порядка городов. Значение пригодится для будущих адресов."""
+
+    SOUTH = "yug", _("Южная Флорида")
+    CENTRAL = "tsentr", _("Центральная Флорида")
+    WEST = "zapad", _("Тампа и западное побережье")
+    NORTH = "sever", _("Северная Флорида")
+
+
 # Адреса внутри /zhivaya-muzyka/, которые не могут стать адресом города (страницы городов появятся позже).
-RESERVED_SLUGS = {"dobavit", "mesto", *Genre.values}
+RESERVED_SLUGS = {"dobavit", "mesto", *Genre.values, *Region.values}
 
 
 def day_code(value: date) -> str:
@@ -86,6 +96,8 @@ class City(Translatable):
     name_locative = models.CharField("где? (в Орландо)", max_length=80,
                                      help_text="Для заголовков будущих страниц городов: «Живая музыка в Орландо»")
     slug = models.SlugField("адрес (латиница)", max_length=60, unique=True)
+    region = models.CharField("часть штата", max_length=8, choices=Region.choices, default=Region.CENTRAL,
+                              db_index=True)
     lat = models.FloatField("широта", null=True, blank=True)
     lng = models.FloatField("долгота", null=True, blank=True)
     order = models.PositiveSmallIntegerField("порядок", default=0)

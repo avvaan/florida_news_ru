@@ -274,6 +274,10 @@ if pricing_json := os.environ.get("AI_PRICING_JSON"):
 PERPLEXITY_API_KEY = os.environ.get("PERPLEXITY_API_KEY", "")
 PERPLEXITY_API_URL = os.environ.get("PERPLEXITY_API_URL", "https://api.perplexity.ai/v1/responses")
 PERPLEXITY_MODEL = os.environ.get("PERPLEXITY_MODEL", "perplexity/sonar")
+# Поиск по сети для сигналов: "anthropic" — веб-поиск Claude (по умолчанию: API Perplexity без оплаченных
+# кредитов отвечает 403), "perplexity"; второй — запасной, если есть ключ.
+SIGNALS_SEARCH_PROVIDER = os.environ.get("SIGNALS_SEARCH_PROVIDER", "anthropic").strip().lower()
+SIGNALS_SEARCH_MODEL = os.environ.get("SIGNALS_SEARCH_MODEL", "claude-haiku-5-5")
 XAI_API_KEY = os.environ.get("XAI_API_KEY", "")
 XAI_API_URL = os.environ.get("XAI_API_URL", "https://api.x.ai/v1/responses")
 XAI_MODEL = os.environ.get("XAI_MODEL", "grok-4.7")

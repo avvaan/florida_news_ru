@@ -1,6 +1,6 @@
 """Фильтры списка: город, день недели, жанр и «песни на русском и украинском» — в строке запроса.
 
-Фильтры — обычные ссылки (?city=orlando&day=fri&genre=dzhaz&ru=1), без JavaScript. Неверные значения
+Фильтры — обычные ссылки (?region=yug&city=miami&day=fri&genre=dzhaz&ru=1), без JavaScript. Неверные значения
 молча отбрасываются. Любой фильтр делает страницу вариантом с noindex (см. seo.is_indexable).
 """
 
@@ -11,11 +11,12 @@ from datetime import date, time
 
 from django.db.models import QuerySet
 
-from .models import DAY_CODES, STALE_DAYS, City, Genre, Venue, day_code
+from .models import DAY_CODES, STALE_DAYS, City, Genre, Region, Venue, day_code
 
 
 @dataclass
 class Filters:
+    region: str = ""
     city: City | None = None
     day: str = ""
     genre: str = ""
@@ -24,6 +25,8 @@ class Filters:
     @property
     def params(self) -> dict:
         out = {}
+        if self.region:
+            out["region"] = self.region
         if self.city:
             out["city"] = self.city.slug
         if self.day:
@@ -41,8 +44,12 @@ class Filters:
 
 def parse(params) -> Filters:
     f = Filters()
+    if (region := params.get("region") or "") in Region.values:
+        f.region = region
     if slug := params.get("city"):
         f.city = City.objects.filter(is_active=True, slug=slug).first()
+        if f.city and f.region and f.city.region != f.region:  # город из другой части штата — регион по городу
+            f.region = f.city.region
     if (day := params.get("day") or "") in DAY_CODES:
         f.day = day
     if (genre := params.get("genre") or "") in Genre.values:
@@ -53,6 +60,8 @@ def parse(params) -> Filters:
 
 def apply(queryset: QuerySet, f: Filters) -> QuerySet:
     qs = queryset
+    if f.region:
+        qs = qs.filter(city__region=f.region)
     if f.city:
         qs = qs.filter(city=f.city)
     if f.day:
@@ -72,7 +81,7 @@ def find(f: Filters, on: date | None = None) -> QuerySet:
 def tonight(f: Filters, on: date) -> list[Venue]:
     """«Сегодня вечером»: по расписанию играют в этот день недели, проверка свежая (≤ STALE_DAYS).
 
-    Фильтры города, жанра и языка действуют и здесь; день — всегда сегодняшний. Сначала — с известным
+    Фильтры части штата, города, жанра и языка действуют и здесь; день — всегда сегодняшний. Сначала — с известным
     временем начала, по времени.
     """
     qs = Venue.objects.visible(on).verified_since(STALE_DAYS, on).plays_on(day_code(on)).select_related("city")

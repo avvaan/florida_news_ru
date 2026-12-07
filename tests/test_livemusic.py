@@ -81,17 +81,21 @@ def catalog():
 # --- модель ---
 
 def test_seeded_cities_own_directory():
-    assert City.objects.count() == 15
+    assert City.objects.count() == 49  # вся Флорида: 22 в Центральной, 11 на юге, 7 на западе, 9 на севере
+    miami = city("miami")
+    assert miami.region == "yug" and miami.name_uk == "Маямі" and miami.name_locative == "в Майами"
+    assert city("tampa").region == "zapad" and city("pensacola").region == "sever" and city("orlando").region == "tsentr"
     kissimmee = city("kissimmee")
     assert kissimmee.name_locative == "в Киссимми" and kissimmee.name_uk == "Кіссіммі" and not kissimmee.uk_outdated
     from kids.models import City as KidsCity
 
-    City.objects.create(name="Коко-Бич", name_en="Cocoa Beach", name_locative="в Коко-Бич", slug="cocoa-beach")
-    assert not KidsCity.objects.filter(slug="cocoa-beach").exists()  # в «Детям» новый город не появился
+    City.objects.create(name="Тест-Бич", name_en="Test Beach", name_locative="в Тест-Бич", slug="test-beach")
+    assert not KidsCity.objects.filter(slug="test-beach").exists()  # в «Детям» новый город не появился
+    assert not KidsCity.objects.filter(slug="miami").exists()
 
 
 def test_city_slug_cannot_take_service_address():
-    for slug in ("dobavit", "mesto", "dzhaz"):
+    for slug in ("dobavit", "mesto", "dzhaz", "yug"):
         with pytest.raises(ValidationError):
             City(name="X", name_en="X", name_locative="в X", slug=slug).full_clean()
 
@@ -217,6 +221,27 @@ def test_filter_links_on_page(client, catalog):
     assert cards(html) == ["Romance Kissimmee"]
     html = page(client, "/zhivaya-muzyka/?genre=kantri&city=orlando")
     assert "По этим условиям мест пока нет" in html and not cards(html)
+
+
+def test_region_filter_and_city_chips(client, catalog):
+    make("Miami Jazz", city_slug="miami", genre=Genre.JAZZ)
+    make("Tampa Rock", city_slug="tampa", genre=Genre.ROCK)
+    html = page(client)
+    assert ">Южная Флорида</a>" in html and ">Тампа и западное побережье</a>" in html and ">вся Флорида</a>" in html
+    html = page(client, "/zhivaya-muzyka/?region=yug")
+    assert cards(html) == ["Miami Jazz"] and ">Майами</a>" in html and ">Киссимми</a>" not in html
+    assert "Miami Jazz" in tonight_block(html) and "Jazz Orlando" not in tonight_block(html)
+    # город из другой части штата побеждает регион
+    assert cards(page(client, "/zhivaya-muzyka/?region=yug&city=tampa")) == ["Tampa Rock"]
+    assert robots(html) == "noindex, follow"
+
+
+def test_submit_form_groups_cities_by_region():
+    from livemusic.forms import VenueSubmitForm
+
+    groups = dict(choice for choice in VenueSubmitForm().fields["city_choice"].choices if isinstance(choice[1], list))
+    assert {"Южная Флорида", "Центральная Флорида", "Тампа и западное побережье", "Северная Флорида"} <= set(map(str, groups))
+    assert ("miami", "Майами") in groups[next(k for k in groups if str(k) == "Южная Флорида")]
 
 
 def test_only_present_cities_and_genres_offered(client, catalog):
@@ -382,6 +407,23 @@ def test_import_reports_bad_rows_and_dry_run():
     out = StringIO()
     call_command("import_venues", str(FIXTURES / "livemusic_sample.csv"), "--dry-run", stdout=out)
     assert "создано: 5" in out.getvalue() and Venue.objects.count() == 1
+
+
+def test_import_research_columns_genres_and_chain_branches():
+    csv = ("name,venue_type,city,website,instagram,days,genres,music_ru_uk,cover_charge,note\n"
+           "Test Yard (Sanford),restaurant,Sanford,https://yard.example.com/,,\"fri,sat\",acoustic,,,\n"
+           "Test Yard (Mount Dora),restaurant,Mount Dora,https://yard.example.com/,,\"fri,sat\",\"rock,piano\",,,\n"
+           "Test Irish Pub,wine bar,Miami,https://irish.example.com/,,sun,\"folk,world\",да,$10,СОМНИТЕЛЬНО: проверить\n"
+           "Test Food Park,food park,Orlando,https://park.example.com/,,,,,,\n")
+    report = import_csv(StringIO(csv))
+    assert len(report.created) == 4 and not report.errors, report.errors
+    sanford, dora = Venue.objects.get(city__slug="sanford"), Venue.objects.get(city__slug="mount-dora")
+    assert sanford.genre == Genre.ACOUSTIC and dora.genre == Genre.MIXED  # филиал сети — отдельная запись
+    pub = Venue.objects.get(name="Test Irish Pub")
+    assert pub.kind == Kind.BAR and pub.genre == Genre.FOLK and pub.ru_uk_music and pub.cover_text == "$10"
+    assert pub.editor_note == "СОМНИТЕЛЬНО: проверить" and pub.city.region == "yug"
+    assert Venue.objects.get(name="Test Food Park").kind == Kind.OTHER
+    assert not import_csv(StringIO(csv)).created  # повторный импорт — без дублей
 
 
 def test_parse_days_ranges():

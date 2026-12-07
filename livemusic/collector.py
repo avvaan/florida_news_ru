@@ -47,7 +47,7 @@ from .models import DAY_CODES, DAYS, City, Genre, Kind, ScheduleCheck, Venue
 log = logging.getLogger(__name__)
 
 MAX_CHECKS_PER_RUN = 60          # заведений за один утренний проход
-SEARCH_QUERIES_PER_RUN = 2       # поисковых запросов на новые места за проход
+SEARCH_QUERIES_PER_RUN = 3       # поисковых запросов на новые места за проход (≈ $0.03 каждый)
 MAX_NEW_PER_QUERY = 8            # черновиков из одного поискового запроса
 PAGE_CHARS = 12_000              # столько текста страницы получает ИИ (вокруг слов про музыку)
 SOCIAL_HOSTS = ("instagram.com", "facebook.com", "fb.com", "fb.me", "tiktok.com", "x.com", "twitter.com")
@@ -192,7 +192,7 @@ EXTRACT_SYSTEM = """Ты помогаешь редакции сайта TutFlori
 - days — коды дней: mon, tue, wed, thu, fri, sat, sun. «Weekends» — sat и sun. «Every night» — все семь.
 - starts_at — обычное время начала в формате ЧЧ:ММ (24 часа), если оно одно для всех дней; иначе пусто.
 - schedule_text — по-русски, одна-две строки: «Пт и сб с 19:00 — джазовое трио».
-- genre — один код: dzhaz, blyuz, rok, kavery, latino, akustika, kantri, fortepiano, raznoe, drugoe; не ясно — пусто.
+- genre — один код: dzhaz, blyuz, rok, kavery, latino, akustika, kantri, fortepiano, folk, raznoe, drugoe; не ясно — пусто.
 - evidence — ДОСЛОВНАЯ цитата со страницы на языке страницы (до 300 знаков), из которой видно расписание.
   Без цитаты ответ не принимается.
 - Если регулярного расписания живой музыки нет — has_live_music=false и пустые поля."""
@@ -361,7 +361,7 @@ DISCOVER_INSTRUCTIONS = """Ты помогаешь редакции русско
 расписание. Не выдумывай: если не знаешь дни, время, жанр или адрес — оставь поле пустым.
 Верни только JSON без пояснений и без markdown:
 {"venues": [{"name": "...", "city": "Orlando", "address": "...", "kind": "restaurant|bar|cafe|brewery|lounge|other",
-"genre": "jazz|blues|rock|covers|latin|acoustic|country|piano|mixed|other|", "days": ["fri", "sat"],
+"genre": "jazz|blues|rock|covers|latin|acoustic|country|piano|folk|mixed|other|", "days": ["fri", "sat"],
 "starts_at": "19:00", "schedule": "...", "russian_or_ukrainian_songs": false, "website": "https://...",
 "instagram": "https://...", "facebook": "https://...", "source_url": "https://..."}]}"""
 
@@ -369,15 +369,20 @@ KIND_ALIASES = {"restaurant": Kind.RESTAURANT, "bar": Kind.BAR, "pub": Kind.BAR,
                 "coffee": Kind.CAFE, "brewery": Kind.BREWERY, "taproom": Kind.BREWERY, "lounge": Kind.LOUNGE}
 GENRE_ALIASES = {"jazz": Genre.JAZZ, "blues": Genre.BLUES, "rock": Genre.ROCK, "covers": Genre.COVERS,
                  "pop": Genre.COVERS, "latin": Genre.LATIN, "acoustic": Genre.ACOUSTIC, "country": Genre.COUNTRY,
-                 "piano": Genre.PIANO, "mixed": Genre.MIXED, "other": Genre.OTHER}
+                 "piano": Genre.PIANO, "folk": Genre.FOLK, "world": Genre.FOLK, "mixed": Genre.MIXED,
+                 "other": Genre.OTHER}
 
 
 def search_queries(on: date) -> list[str]:
     """Запросы по очереди: каждый город и отдельно — песни на русском и украинском. Каждый день — следующие."""
     cities = list(City.objects.filter(is_active=True).values_list("name_en", flat=True))
     queries = [f"bars and restaurants with regular weekly live music in {city}, Florida" for city in cities]
-    queries += ["рестораны с живой музыкой и песнями на русском языке в Орландо, Киссимми и Центральной Флориде",
-                "ресторани з живою музикою та українськими піснями в Орландо і Центральній Флориді"]
+    # Русско- и украиноязычные места — по частям штата, где живёт аудитория сайта.
+    queries += ["рестораны с живой музыкой и песнями на русском языке в Майами, Санни-Айлс-Бич, Авентуре и Халландейле",
+                "рестораны с живой музыкой и песнями на русском языке в Орландо, Киссимми и Центральной Флориде",
+                "рестораны с живой музыкой и песнями на русском языке в Тампе, Сент-Питерсберге и Сарасоте",
+                "рестораны с живой музыкой и песнями на русском языке в Джексонвилле",
+                "ресторани з живою музикою та українськими піснями у Флориді: Маямі, Орландо, Тампа"]
     if not queries:
         return []
     start = (on.toordinal() * SEARCH_QUERIES_PER_RUN) % len(queries)
@@ -408,44 +413,16 @@ def search_perplexity(query: str) -> list[dict]:
     return parse_venues(response_text(data))
 
 
-WEB_SEARCH_USD = Decimal("0.01")  # веб-поиск Claude: $10 за 1000 поисков сверх токенов (сверьте с тарифами)
-CLAUDE_SEARCH_TOOL = {
-    "type": "web_search_20250305", "name": "web_search", "max_uses": 5,
-    "user_location": {"type": "approximate", "city": "Orlando", "region": "Florida", "country": "US",
-                      "timezone": "America/New_York"},
-}
-
-
 def search_claude(query: str) -> list[dict]:
     """Поиск через встроенный веб-поиск Claude (ключ Anthropic). Стоимость — токены плюс поиски."""
-    import anthropic
+    from social.collectors import CollectorError, search_claude_raw
 
-    from pipeline.ai import AIError, estimate_cost, get_client
-
-    model = settings.LIVEMUSIC_SEARCH_MODEL
-    call = AICall(purpose=AICall.Purpose.LIVEMUSIC, model=model)
     try:
-        response = get_client("anthropic").messages.create(
-            model=model, max_tokens=8000, system=DISCOVER_INSTRUCTIONS, tools=[CLAUDE_SEARCH_TOOL],
-            messages=[{"role": "user", "content": query}],
-        )
-    except (anthropic.APIError, AIError) as exc:
-        call.success, call.error = False, f"{type(exc).__name__}: {exc}"[:2000]
-        call.save()
-        raise BotError(f"Claude: {exc}") from exc
-    usage = response.usage
-    searches = getattr(getattr(usage, "server_tool_use", None), "web_search_requests", 0) or 0
-    call.input_tokens = usage.input_tokens or 0
-    call.output_tokens = usage.output_tokens or 0
-    call.cache_read_tokens = getattr(usage, "cache_read_input_tokens", 0) or 0
-    call.cache_write_tokens = getattr(usage, "cache_creation_input_tokens", 0) or 0
-    call.cost_usd = estimate_cost(model, call.input_tokens, call.output_tokens, call.cache_read_tokens,
-                                  call.cache_write_tokens) + WEB_SEARCH_USD * searches
-    call.request_id = getattr(response, "id", "") or ""
-    if response.stop_reason == "refusal":
-        call.success, call.error = False, "refusal"
-    call.save()
-    return parse_venues("\n".join(block.text for block in response.content if block.type == "text"))
+        data = search_claude_raw(instructions=DISCOVER_INSTRUCTIONS, query=query, model=settings.LIVEMUSIC_SEARCH_MODEL,
+                                 purpose=AICall.Purpose.LIVEMUSIC)
+    except CollectorError as exc:
+        raise BotError(str(exc)) from exc
+    return parse_venues(data["output_text"])
 
 
 def search_providers() -> list[tuple[str, object]]:
