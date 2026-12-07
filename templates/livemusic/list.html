@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load static i18n %}
-{% block title %}{% translate "Живая музыка в ресторанах и барах Орландо и Центральной Флориды" %} — {{ site_name }}{% endblock %}
-{% block description %}{% translate "Где в Центральной Флориде играет живая музыка каждую неделю: джаз, рок, акустика, песни на русском и украинском. Дни и время, жанр, плата за вход и дата проверки расписания." %}{% endblock %}
-{% block og %}{% translate "Живая музыка в ресторанах и барах Центральной Флориды" as og_title %}{% translate "Где играют вживую каждую неделю — с датой проверки расписания." as og_description %}{% include "includes/og.html" with title=og_title|add:" — "|add:site_name description=og_description url=request.path %}{% endblock %}
+{% block title %}{% translate "Живая музыка в ресторанах и барах Флориды: Майами, Орландо, Тампа" %} — {{ site_name }}{% endblock %}
+{% block description %}{% translate "Где во Флориде живая музыка играет каждую неделю: джаз, рок, акустика, песни на русском и украинском. Майами, Орландо, Тампа, Джексонвилл и другие города: дни и время, жанр, плата за вход и дата проверки расписания." %}{% endblock %}
+{% block og %}{% translate "Живая музыка в ресторанах и барах Флориды" as og_title %}{% translate "Где играют вживую каждую неделю — с датой проверки расписания." as og_description %}{% include "includes/og.html" with title=og_title|add:" — "|add:site_name description=og_description url=request.path %}{% endblock %}
 {% block alternates %}{% include "includes/alternates.html" with obj=uk_alternate %}{% endblock %}
 {% block robots %}{% if indexable %}{{ block.super }}{% else %}noindex, follow{% endif %}{% endblock %}
 {% block head %}<script type="application/ld+json">{{ breadcrumbs_ld|safe }}</script>{% if itemlist_ld %}
@@ -14,7 +14,7 @@
   </nav>
   <section class="story lm">
     <h1 class="story__title">{% translate "Живая музыка в ресторанах и барах" %}</h1>
-    <p class="story__lede">{% translate "Рестораны, бары и кафе Центральной Флориды, где вживую играют каждую неделю. У каждого места — дата проверки расписания и ссылка, где его можно перепроверить." %}</p>
+    <p class="story__lede">{% translate "Рестораны, бары и кафе по всей Флориде, где вживую играют каждую неделю. У каждого места — дата проверки расписания и ссылка, где его можно перепроверить." %}</p>
     <p class="dir__crosslink">{% url 'events:list' as afisha_url %}{% blocktranslate trimmed %}Разовые концерты и фестивали — в <a href="{{ afisha_url }}">Афише</a>.{% endblocktranslate %}</p>
 
     {% if total %}
@@ -53,6 +53,13 @@
 
     {% if total %}
     <div class="lm-filters">
+      {% if chips.regions|length > 1 or f.region %}
+      <nav class="lm-filters__row" aria-label="{% translate "Часть штата" %}">
+        <span class="lm-filters__label">{% translate "Регион" %}</span>
+        <a class="chip{% if not f.region %} is-current{% endif %}" href="{{ chips.all_regions }}" rel="nofollow">{% translate "вся Флорида" %}</a>
+        {% for r in chips.regions %}<a class="chip{% if r.current %} is-current{% endif %}" href="{{ r.url }}" rel="nofollow"{% if r.current %} aria-current="true"{% endif %}>{{ r.label }}</a>{% endfor %}
+      </nav>
+      {% endif %}
       {% if chips.cities|length > 1 or f.city %}
       <nav class="lm-filters__row" aria-label="{% translate "Город" %}">
         <span class="lm-filters__label">{% translate "Город" %}</span>

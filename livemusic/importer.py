@@ -1,7 +1,9 @@
-"""Импорт заведений с живой музыкой из CSV. Колонки — см. COLUMNS, несколько значений — через «;».
+"""Импорт заведений с живой музыкой из CSV. Колонки — см. COLUMNS (и их другие названия в COLUMN_ALIASES),
+несколько значений — через «;» или «,».
 
 Повторный запуск того же файла ничего не дублирует: запись ищется по slug, затем по сайту, затем по Instagram
-(без протокола, www и слеша в конце), а если их нет — по названию в том же городе. Пустая ячейка не стирает уже
+(без протокола, www и слеша в конце; филиал сети в другом городе — отдельная запись), а если их нет — по
+названию в том же городе. Пустая ячейка не стирает уже
 заполненное поле. Новые записи всегда черновики: публикует только редактор (колонки status нет). У найденных
 записей статус не меняется. Никакого скачивания с сайтов и из соцсетей: только то, что в файле.
 """
@@ -27,6 +29,17 @@ URLS = ["website", "instagram", "facebook", "source_url"]
 COLUMNS = ["name", "slug", "kind", "genre", "city", "address", "lat", "lng", "days", "starts_at", "schedule_text",
            "cover_text", "ru_uk_music", "description", "phone", "website", "instagram", "facebook", "source_url",
            "last_verified_at", "editor_note"]
+
+# Другие названия колонок (как в выгрузках ресёрча) → наши.
+COLUMN_ALIASES = {"venue_type": "kind", "type": "kind", "genres": "genre", "music_ru_uk": "ru_uk_music",
+                  "cover_charge": "cover_text", "cover": "cover_text", "note": "editor_note", "notes": "editor_note",
+                  "schedule": "schedule_text", "start_time": "starts_at"}
+KIND_ALIASES = {"restaurant": "restoran", "bar": "bar", "pub": "bar", "wine bar": "bar", "cocktail bar": "bar",
+                "cafe": "kafe", "café": "kafe", "coffee shop": "kafe", "brewery": "pivovarnya", "taproom": "pivovarnya",
+                "lounge": "lounge", "food park": "drugoe", "food hall": "drugoe", "other": "drugoe"}
+GENRE_ALIASES = {"jazz": "dzhaz", "blues": "blyuz", "rock": "rok", "covers": "kavery", "pop": "kavery",
+                 "latin": "latino", "acoustic": "akustika", "country": "kantri", "piano": "fortepiano", "folk": "folk",
+                 "world": "folk", "mixed": "raznoe", "other": "drugoe"}
 
 DAY_ALIASES = {
     **{code: code for code in DAY_CODES},
@@ -60,12 +73,27 @@ def normalize_url(url: str) -> str:
     return value.rstrip("/")
 
 
-def _choice(value: str, choices, what: str) -> str:
+def _choice(value: str, choices, what: str, aliases: dict | None = None) -> str:
     key = value.strip().lower()
+    if aliases and key in aliases:
+        return aliases[key]
     for code, label in choices:
         if key in (code, str(label).lower()):
             return code
     raise RowError(f"{what}: непонятное значение «{value}» (можно: {', '.join(code for code, _l in choices)})")
+
+
+def _genre(value: str) -> str:
+    """Один жанр — он; несколько разных («rock,piano») — «разные жанры»: в карточке один основной жанр."""
+    codes = []
+    for part in re.split(r"[;,/]+", value):
+        if part.strip():
+            code = _choice(part, Genre.choices, "genre", GENRE_ALIASES)
+            if code not in codes:
+                codes.append(code)
+    if not codes:
+        return ""
+    return codes[0] if len(codes) == 1 else Genre.MIXED
 
 
 def _city(value: str) -> City:
@@ -146,9 +174,9 @@ def parse_row(row: dict) -> dict:
     if row.get("slug"):
         values["slug"] = make_slug(row["slug"], 120)
     if row.get("kind"):
-        values["kind"] = _choice(row["kind"], Kind.choices, "kind")
+        values["kind"] = _choice(row["kind"], Kind.choices, "kind", KIND_ALIASES)
     if row.get("genre"):
-        values["genre"] = _choice(row["genre"], Genre.choices, "genre")
+        values["genre"] = _genre(row["genre"])
     if row.get("city"):
         values["city"] = _city(row["city"])
     for column in ("lat", "lng"):
@@ -173,11 +201,14 @@ def find_existing(values: dict) -> Venue | None:
     if slug := values.get("slug"):
         if venue := Venue.objects.filter(slug=slug).first():
             return venue
+    city = values.get("city")
     for name in ("website", "instagram"):
         if url := values.get(name):
             target = normalize_url(url)
             for venue in Venue.objects.exclude(**{name: ""}):
-                if normalize_url(getattr(venue, name)) == target:
+                # У сети общий сайт и Instagram: филиал в другом городе — отдельное заведение.
+                same_place = city is None or venue.city_id is None or venue.city_id == city.pk
+                if normalize_url(getattr(venue, name)) == target and same_place:
                     return venue
     if (name := values.get("name")) and not any(values.get(k) for k in ("slug", "website", "instagram")):
         return Venue.objects.filter(name__iexact=name, city=values.get("city")).first()
@@ -233,6 +264,8 @@ def import_csv(source, *, dry_run: bool = False) -> Report:
     header = text.split("\n", 1)[0]
     delimiter = ";" if header.count(";") > header.count(",") else ","  # Excel в русской локали сохраняет с «;»
     reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
+    reader.fieldnames = [COLUMN_ALIASES.get((name or "").strip().lower(), (name or "").strip())
+                         for name in reader.fieldnames or []]
     unknown = set(reader.fieldnames or []) - set(COLUMNS)
     if unknown:
         raise ValueError(f"Неизвестные колонки: {', '.join(sorted(unknown))}. Допустимые: {', '.join(COLUMNS)}")

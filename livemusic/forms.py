@@ -1,7 +1,7 @@
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
-from .models import DAYS, City, Genre, Kind, Venue, VenueReport
+from .models import DAYS, City, Genre, Kind, Region, Venue, VenueReport
 
 OTHER_CITY = "other"
 CONTACT_FIELDS = ("website", "instagram", "facebook", "phone")
@@ -80,8 +80,11 @@ class VenueSubmitForm(forms.ModelForm):
         self.fields["schedule_text"].required = True
         self.fields["kind"].choices = [("", _("— выберите —")), *Kind.choices]
         self.fields["genre"].choices = [("", _("не указано")), *Genre.choices]
-        cities = [(c.slug, c.loc("name")) for c in City.objects.filter(is_active=True)]
-        self.fields["city_choice"].choices = [("", _("— выберите —")), *cities, (OTHER_CITY, _("Другой город"))]
+        cities = list(City.objects.filter(is_active=True))
+        groups = [(label, [(c.slug, c.loc("name")) for c in cities if c.region == value])
+                  for value, label in Region.choices]
+        self.fields["city_choice"].choices = [("", _("— выберите —")), *[g for g in groups if g[1]],
+                                              (OTHER_CITY, _("Другой город"))]
 
     def clean_schedule_text(self):
         text = self.cleaned_data["schedule_text"].strip()

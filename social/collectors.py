@@ -1,4 +1,4 @@
-"""Сборщики сигналов: Perplexity (поиск по сети), Grok (поиск по X), публичные Telegram-каналы.
+"""Сборщики сигналов: поиск по сети (веб-поиск Claude или Perplexity), Grok (поиск по X), публичные Telegram-каналы.
 
 Сигнал — подсказка «об этом говорят», а не факт. Текст храним коротким и только для
 сопоставления с сюжетами: на сайт он не попадает и автору заметок не передаётся.
@@ -207,10 +207,78 @@ def search_raw(*, api_url: str, api_key: str, model: str, instructions: str, que
     return data
 
 
+# Веб-поиск Claude (ключ Anthropic): $10 за 1000 поисков сверх токенов — сверьте с тарифами.
+CLAUDE_WEB_SEARCH_USD = Decimal("0.01")
+
+
+def search_claude_raw(*, instructions: str, query: str, model: str, purpose: str = AICall.Purpose.SIGNALS,
+                      max_uses: int = 5) -> dict:
+    """Запрос к Claude со встроенным веб-поиском. Ответ — в том же виде, что у Responses API
+    ({"output_text", "search_results"}), чтобы разбирать его теми же функциями, что Perplexity.
+    Каждый вызов — строка в «Расходах на ИИ»: токены по таблице цен плюс плата за каждый поиск."""
+    import anthropic
+
+    from pipeline.ai import AIError, get_client
+
+    call = AICall(purpose=purpose, model=model)
+    tool = {"type": "web_search_20250305", "name": "web_search", "max_uses": max_uses,
+            "user_location": {"type": "approximate", "region": "Florida", "country": "US",
+                              "timezone": "America/New_York"}}
+    try:
+        response = get_client("anthropic").messages.create(
+            model=model, max_tokens=8000, system=instructions, tools=[tool],
+            messages=[{"role": "user", "content": query}],
+        )
+    except (anthropic.APIError, AIError) as exc:
+        call.success, call.error = False, f"{type(exc).__name__}: {exc}"[:1000]
+        call.save()
+        raise CollectorError(f"Claude: {exc}") from exc
+    usage = response.usage
+    searches = getattr(getattr(usage, "server_tool_use", None), "web_search_requests", 0) or 0
+    call.input_tokens = usage.input_tokens or 0
+    call.output_tokens = usage.output_tokens or 0
+    call.cache_read_tokens = getattr(usage, "cache_read_input_tokens", 0) or 0
+    call.cache_write_tokens = getattr(usage, "cache_creation_input_tokens", 0) or 0
+    call.cost_usd = estimate_cost(model, call.input_tokens, call.output_tokens, call.cache_read_tokens,
+                                  call.cache_write_tokens) + CLAUDE_WEB_SEARCH_USD * searches
+    call.request_id = getattr(response, "id", "") or ""
+    if response.stop_reason == "refusal":
+        call.success, call.error = False, "refusal"
+    call.save()
+    texts, results = [], []
+    for block in response.content:
+        if block.type == "text":
+            texts.append(block.text)
+        elif block.type == "web_search_tool_result" and isinstance(getattr(block, "content", None), list):
+            results += [{"url": r.url, "title": getattr(r, "title", "") or "", "date": getattr(r, "page_age", "") or ""}
+                        for r in block.content if getattr(r, "url", "")]
+    return {"output_text": "\n".join(texts), "search_results": results}
+
+
 def search_perplexity(query: str) -> list[Item]:
-    return search(api_url=settings.PERPLEXITY_API_URL, api_key=settings.PERPLEXITY_API_KEY,
-                  model=settings.PERPLEXITY_MODEL, instructions=SEARCH_INSTRUCTIONS, query=query,
-                  tool={"type": "web_search"}, key_name="PERPLEXITY_API_KEY")
+    """Поиск по сети для сигналов: веб-поиск Claude, запасной — Perplexity (SIGNALS_SEARCH_PROVIDER).
+
+    API Perplexity работает только с оплаченными кредитами; без них он отвечает 403.
+    """
+    providers = {
+        "anthropic": (settings.ANTHROPIC_API_KEY, lambda: to_items(search_claude_raw(
+            instructions=SEARCH_INSTRUCTIONS, query=query, model=settings.SIGNALS_SEARCH_MODEL))),
+        "perplexity": (settings.PERPLEXITY_API_KEY, lambda: search(
+            api_url=settings.PERPLEXITY_API_URL, api_key=settings.PERPLEXITY_API_KEY,
+            model=settings.PERPLEXITY_MODEL, instructions=SEARCH_INSTRUCTIONS, query=query,
+            tool={"type": "web_search"}, key_name="PERPLEXITY_API_KEY")),
+    }
+    first = settings.SIGNALS_SEARCH_PROVIDER if settings.SIGNALS_SEARCH_PROVIDER in providers else "anthropic"
+    errors = []
+    for name in [first, *(n for n in providers if n != first)]:
+        key, run = providers[name]
+        if not key:
+            continue
+        try:
+            return run()
+        except CollectorError as exc:
+            errors.append(str(exc)[:300])
+    raise CollectorError("; ".join(errors) or "не задан ни ANTHROPIC_API_KEY, ни PERPLEXITY_API_KEY")
 
 
 def search_grok(query: str) -> list[Item]:

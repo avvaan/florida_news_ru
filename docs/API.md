@@ -155,7 +155,7 @@ POST /api/v1/articles/
 
 ## Живая музыка — `/livemusic/venues/`
 
-Рестораны, бары и кафе Центральной Флориды, где живая музыка играет регулярно (разовые концерты — в афише,
+Рестораны, бары и кафе по всей Флориде, где живая музыка играет регулярно (разовые концерты — в афише,
 `/events/`). Страница на сайте — `/zhivaya-muzyka/`; своих страниц у заведений пока нет, `page_url` ведёт
 к карточке в списке.
 
@@ -171,11 +171,12 @@ POST /api/v1/articles/
 | Удалить | `DELETE /livemusic/venues/{id}/` |
 
 Поля: `name`, `kind` (`restoran`, `bar`, `kafe`, `pivovarnya`, `lounge`, `drugoe`), `genre` (`dzhaz`, `blyuz`,
-`rok`, `kavery`, `latino`, `akustika`, `kantri`, `fortepiano`, `raznoe`, `drugoe`; `""` — не указано),
+`rok`, `kavery`, `latino`, `akustika`, `kantri`, `fortepiano`, `folk`, `raznoe`, `drugoe`; `""` — не указано),
 `ru_uk_music` (бывает музыка на русском или украинском), `days` (список: `mon` … `sun`; `[]` — неизвестно),
 `starts_at` (ЧЧ:ММ, если в разные дни по-разному — пусто), `schedule_text` (расписание свободным текстом:
 «пт–сб с 19:00, по воскресеньям бранч с гитаристом»), `cover_text` (плата за вход, только если известна),
-`description`, `city` (slug: `orlando`, `kissimmee`, `winter-park`… — список в админке «Живая музыка → Города»),
+`description`, `city` (slug: `miami`, `orlando`, `tampa`, `jacksonville`, `kissimmee`… — 49 городов по всему штату,
+список в админке «Живая музыка → Города»),
 `address`, `lat`, `lng`, `phone`, `website`, `instagram`, `facebook`, `source_url` (где расписание можно
 перепроверить), `editor_note` (видно только редакции). Украинская версия: `schedule_text_uk`, `description_uk`,
 `cover_text_uk` — не прислали, переведёт ИИ.

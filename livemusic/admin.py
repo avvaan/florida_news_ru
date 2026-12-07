@@ -100,7 +100,7 @@ VENUE_FIELDSETS = (
 class VenueAdmin(admin.ModelAdmin):
     list_display = ("name", "kind", "genre", "city", "status", "last_verified_at", "freshness", "ru_uk_music",
                     "origin", "n_reports", "view_link")
-    list_filter = ("status", FreshnessFilter, "city", "kind", "genre", "ru_uk_music", "origin")
+    list_filter = ("status", FreshnessFilter, "city__region", "city", "kind", "genre", "ru_uk_music", "origin")
     search_fields = ("name", "address", "website", "instagram", "facebook", "schedule_text", "editor_note")
     actions = [mark_verified, _set_status(Venue.Status.PUBLISHED, "Опубликовать"),
                _set_status(Venue.Status.DRAFT, "В черновики"), _set_status(Venue.Status.ARCHIVED, "В архив")]
@@ -149,10 +149,12 @@ class SubmissionAdmin(VenueAdmin):
 
 @admin.register(City)
 class CityAdmin(admin.ModelAdmin):
-    list_display = ("name", "name_en", "slug", "n_venues", "order", "is_active")
+    list_display = ("name", "name_en", "slug", "region", "n_venues", "order", "is_active")
     list_editable = ("order", "is_active")
+    list_filter = ("region", "is_active")
     prepopulated_fields = {"slug": ("name_en",)}
-    fieldsets = ((None, {"fields": ("name", "name_en", "name_locative", "slug", ("lat", "lng"), "order", "is_active")}),
+    fieldsets = ((None, {"fields": ("name", "name_en", "name_locative", "slug", "region", ("lat", "lng"), "order",
+                                    "is_active")}),
                  uk_fieldset(City))
 
     @admin.display(description="опубликовано заведений")

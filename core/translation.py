@@ -100,7 +100,7 @@ def _targets() -> list[Target]:
                "esa_note — примечание о стипендиях. Названия программ (PEP, FES-UA, FES-EO, FTC, Step Up For "
                "Students) и суммы в долларах не переводить и не менять"),
         Target(MusicCity, lambda: MusicCity.objects.all(),
-               "города Центральной Флориды: name — название, name_locative — «где?» (в Лонгвуде → у Лонгвуді)"),
+               "города Флориды: name — название, name_locative — «где?» (в Майами → у Маямі)"),
         Target(Venue, lambda: Venue.objects.published(),
                "рестораны и бары с живой музыкой: schedule_text — расписание музыки, description — описание, "
                "cover_text — плата за вход. Дни, время, суммы в долларах, названия заведений, групп и музыкантов "
