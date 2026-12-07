@@ -8,7 +8,7 @@ class SignalSource(models.Model):
     """Откуда берём сигналы: поисковый запрос к Perplexity или Grok либо публичный Telegram-канал."""
 
     class Kind(models.TextChoices):
-        PERPLEXITY = "perplexity", "Поиск по сети (Claude, запасной — Perplexity)"
+        PERPLEXITY = "perplexity", "Поиск по сети (DeepSeek, запасные — Claude и Perplexity)"
         GROK = "grok", "Grok (поиск по X)"
         TELEGRAM = "telegram", "Telegram-канал"
 

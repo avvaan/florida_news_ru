@@ -33,8 +33,9 @@ JAZZ_PAGE = b"""<html><head><script>var x = 'live music';</script></head><body>
 def on_friday(monkeypatch, settings):
     monkeypatch.setattr(models, "today", lambda: FRIDAY)
     settings.PERPLEXITY_API_KEY = "test-key"
-    settings.ANTHROPIC_API_KEY = ""  # по умолчанию — поиск через Perplexity-заглушку; Claude — в своих тестах
-    settings.LIVEMUSIC_SEARCH_PROVIDER = "anthropic"
+    settings.ANTHROPIC_API_KEY = ""  # по умолчанию — поиск через Perplexity-заглушку; DeepSeek и Claude — в своих
+    settings.DEEPSEEK_API_KEY = ""
+    settings.LIVEMUSIC_SEARCH_PROVIDER = "deepseek"
     settings.LIVEMUSIC_BUDGET_PER_DAY = "0.50"
 
 
@@ -292,7 +293,7 @@ def test_discovery_rotates_queries_and_includes_ru_uk():
 def test_discovery_needs_a_key(perplexity, settings):
     settings.PERPLEXITY_API_KEY = ""
     report = collector.run(check=False, say=lambda *_: None)
-    assert not perplexity and "ANTHROPIC_API_KEY" in report.notes[0]
+    assert not perplexity and "нет ключа" in report.notes[0]
 
 
 class FakeClaude:
@@ -325,12 +326,38 @@ def test_discovery_via_claude_web_search_logs_cost(monkeypatch, settings, perple
     assert call.cost_usd == Decimal("0.0324") and call.success
 
 
+def test_discovery_via_deepseek_flash_search(monkeypatch, settings, perplexity):
+    from types import SimpleNamespace as NS
+
+    settings.DEEPSEEK_API_KEY, settings.ANTHROPIC_API_KEY = "dk", "test"
+
+    class FakeDeepSeek:
+        def __init__(self):
+            self.chat, self.calls = NS(completions=self), []
+
+        def create(self, **kw):
+            self.calls.append(kw)
+            usage = NS(prompt_tokens=8_000, completion_tokens=900, prompt_cache_hit_tokens=0,
+                       prompt_cache_miss_tokens=8_000)
+            return NS(id="ds", usage=usage, choices=[NS(finish_reason="stop", message=NS(
+                content=SEARCH_RESULT["output_text"], annotations=None, server_tool_calls=[]))])
+    fake = FakeDeepSeek()
+    monkeypatch.setattr("pipeline.ai.get_client", lambda provider=None: fake)
+    report = collector.run(check=False, say=lambda *_: None)
+    assert "New Jazz Spot" in {v.name for v in report.created} and not perplexity
+    assert fake.calls[0]["tools"] == [{"type": "deepseek_web_search"}] and fake.calls[0]["model"] == "deepseek-flash"
+    call = AICall.objects.filter(purpose=AICall.Purpose.LIVEMUSIC).first()
+    assert call.model == "deepseek-flash" and call.cost_usd == Decimal("0.003480")  # 8k × 0.30/M + 900 × 1.20/M
+
+
 def test_claude_failure_falls_back_to_perplexity(monkeypatch, settings, perplexity):
+    from social.collectors import CollectorError
+
     settings.ANTHROPIC_API_KEY = "test"
 
-    def broken(query):
-        raise collector.BotError("Claude: 529 overloaded")
-    monkeypatch.setattr(collector, "search_claude", broken)
+    def broken(**kw):
+        raise CollectorError("Claude: 529 overloaded")
+    monkeypatch.setattr("social.collectors.search_claude_raw", broken)
     report = collector.run(check=False, say=lambda *_: None)
     assert perplexity and "New Jazz Spot" in {v.name for v in report.created}
 
