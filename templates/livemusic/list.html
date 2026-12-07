@@ -26,9 +26,26 @@
               data-done="{% translate "Список отсортирован по расстоянию от вас." %}">
         <svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>{% translate "Рядом со мной" %}
       </button>
+      {% if points %}<button class="btn btn--ghost lm-map__open" type="button" data-lm-map aria-controls="lm-map" aria-expanded="false"
+              data-css="{% static 'vendor/leaflet/leaflet.css' %}" data-js="{% static 'vendor/leaflet/leaflet.js' %}"
+              data-approx="{% translate "центр города" %}" data-today="{% translate "Играют сегодня" %}" data-from="{% translate "начало в" %}" data-you="{% translate "Вы здесь" %}"
+              data-error="{% translate "Не удалось загрузить карту. Попробуйте обновить страницу." %}">
+        <svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>{% blocktranslate trimmed count n=points|length %}Показать на карте ({{ n }}){% plural %}Показать на карте ({{ n }}){% endblocktranslate %}
+      </button>{% endif %}
       <a class="lm__add-link" href="#add">{% translate "Добавить заведение" %} ↓</a>
     </div>
     <p class="lm-near__status" data-near-status role="status" aria-live="polite"></p>
+    {% if points %}
+    <div class="lm-map">
+      <div class="lm-map__box" id="lm-map" hidden></div>
+      <p class="lm-map__legend" data-lm-legend hidden>
+        <span class="lm-map__key lm-map__key--today">{% translate "играют сегодня" %}</span>
+        <span class="lm-map__key">{% translate "точный адрес" %}</span>
+        <span class="lm-map__key lm-map__key--approx">{% translate "адреса нет — в центре города" %}</span>
+      </p>
+      {{ points|json_script:"lm-points" }}
+    </div>
+    {% endif %}
     {% endif %}
 
     {% if total and not f.day %}
@@ -115,4 +132,5 @@
   </section>
 </div>
 {% if total %}<script defer src="{% static 'js/livemusic-near.js' %}"></script>{% endif %}
+{% if points %}<script defer src="{% static 'js/livemusic-map.js' %}"></script>{% endif %}
 {% endblock %}

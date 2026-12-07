@@ -323,6 +323,35 @@ def test_card_shows_facts_and_unknowns(client, catalog):
     assert "Жанр</dt><dd>не указано" in card and "Вход" not in card
 
 
+def map_points(html: str) -> list[dict]:
+    match = re.search(r'<script id="lm-points" type="application/json">(.*?)</script>', html, re.S)
+    return json.loads(match.group(1)) if match else []
+
+
+def test_map_points_follow_filters_and_mark_today(client, catalog):
+    html = page(client)
+    points = {p["name"]: p for p in map_points(html)}
+    assert set(points) == {"Jazz Orlando", "Romance Kissimmee", "Rock Winter Park", "Piano Orlando"}
+    jazz = points["Jazz Orlando"]
+    assert jazz["exact"] and (jazz["lat"], jazz["lng"]) == (28.54, -81.38) and jazz["url"] == "#v-jazz-orlando-orlando"
+    assert jazz["today"] and jazz["today_time"] == "19:00" and jazz["when"] == "Пт, сб, с 19:00"
+    rock = points["Rock Winter Park"]
+    assert not rock["exact"] and (rock["lat"], rock["lng"]) == (city("winter-park").lat, city("winter-park").lng)
+    assert not rock["today"]  # по воскресеньям
+    assert "Показать на карте (4)" in html and "js/livemusic-map.js" in html and "vendor/leaflet/leaflet.js" in html
+    assert {p["name"] for p in map_points(page(client, "/zhivaya-muzyka/?city=kissimmee"))} == {"Romance Kissimmee"}
+    assert "leaflet" not in page(client, "/zhivaya-muzyka/?genre=kantri")  # пустой список — без карты
+
+
+def test_map_tiles_get_site_origin_as_referer():
+    """Сайт отдаёт Referrer-Policy: same-origin, а OSM без Referer тайлы блокирует — обе карты сообщают адрес сайта."""
+    from django.conf import settings
+
+    for name in ("livemusic-map.js", "kids-map.js"):
+        script = (settings.BASE_DIR / "static" / "js" / name).read_text(encoding="utf-8")
+        assert 'referrerPolicy: "strict-origin-when-cross-origin"' in script, name
+
+
 def test_near_me_script_only_with_venues(client, catalog):
     html = page(client)
     assert "js/livemusic-near.js" in html and "data-near hidden" in html and "data-near-list" in html

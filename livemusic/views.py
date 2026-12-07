@@ -62,6 +62,24 @@ def chip_rows(f: filters.Filters, venues) -> dict:
     }
 
 
+def map_points(venues, tonight) -> list[dict]:
+    """Метки карты: места из текущего списка с координатами (свои или центр города, с пометкой «примерно»)."""
+    today_times = {v.pk: v.time_today for v in tonight}  # сегодня играют — время именно сегодня (из текста)
+    points = []
+    for v in venues:
+        if not (point := v.point):
+            continue
+        when = v.days_text
+        if v.starts_at:
+            when = f"{when}, {_('с %(time)s') % {'time': v.starts_at.strftime('%H:%M')}}" if when else \
+                _("с %(time)s") % {"time": v.starts_at.strftime("%H:%M")}
+        points.append({"lat": round(point[0], 5), "lng": round(point[1], 5), "name": v.name, "url": f"#{v.anchor}",
+                       "city": v.city.loc("name") if v.city_id else "", "exact": v.point_is_exact,
+                       "when": when[:1].upper() + when[1:] if when else "", "today": v.pk in today_times,
+                       "today_time": today_times[v.pk].strftime("%H:%M") if today_times.get(v.pk) else ""})
+    return points
+
+
 def venue_list(request):
     on = models.today()
     f = filters.parse(request.GET)
@@ -73,7 +91,7 @@ def venue_list(request):
     context = {
         "f": f, "venues": venues, "tonight": tonight, "total": len(visible), "today": on,
         "today_label": next(label for code, _f, _s, label in DAYS if code == day_code(on)),
-        "chips": chip_rows(f, visible), "stale_days": STALE_DAYS,
+        "chips": chip_rows(f, visible), "stale_days": STALE_DAYS, "points": map_points(venues, tonight),
         "indexable": seo.is_indexable(state, current_language(), request.GET),
         "uk_alternate": {"has_uk": state["uk"]},
         "crumbs": crumbs[:1], "breadcrumbs_ld": seo.dumps(seo.breadcrumbs_jsonld(crumbs)),

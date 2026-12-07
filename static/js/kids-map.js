@@ -38,6 +38,9 @@
     map = L.map(box, { scrollWheelZoom: false });
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 18,
+      // Сайт отдаёт Referrer-Policy: same-origin, а тайлы OSM без Referer блокирует («Access blocked»):
+      // для тайлов сообщаем только адрес сайта, без страницы (правила OSM: operations.osmfoundation.org/policies/tiles).
+      referrerPolicy: "strict-origin-when-cross-origin",
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
     }).addTo(map);
     var bounds = [];

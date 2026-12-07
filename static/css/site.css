@@ -1122,6 +1122,16 @@ mark.verify { background: var(--sun); color: var(--ink); padding: 0 4px; border-
 .lm-near__btn[aria-pressed="true"] { background: var(--gulf-deep); }
 .lm-near__status { margin-top: 8px; min-height: 1.4em; font-size: .875rem; color: var(--ink-2); }
 .lm-near__status:empty { display: none; }
+.lm-map__open { display: inline-flex; align-items: center; gap: 6px; }
+.lm-map__box { height: min(62vh, 480px); margin-top: 14px; border-radius: 12px; border: 1px solid var(--line); overflow: hidden; }
+.lm-map__legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: .875rem; color: var(--muted); }
+.lm-map__key { display: inline-flex; align-items: center; gap: 6px; }
+.lm-map__key::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--gulf); box-shadow: inset 0 0 0 2px var(--gulf-deep); }
+.lm-map__key--today::before { background: var(--sun); box-shadow: inset 0 0 0 2px var(--ink); }
+.lm-map__key--approx::before { background: var(--shallow); }
+.lm-map__popup { font: 400 .9375rem/1.4 var(--font); color: var(--ink); }
+.lm-map__popup a { font-weight: 700; color: var(--gulf-deep); }
+.lm-map__today { color: var(--ink); font-weight: 600; }
 .lm-tonight { margin-top: 22px; padding: 18px 20px; border-radius: 12px; background: var(--ink); color: #fff; }
 .lm-tonight__h { font-size: 1.3rem; line-height: 1.2; letter-spacing: -.015em; }
 .lm-tonight__day { display: block; margin-top: 4px; font-size: 1rem; font-weight: 600; color: var(--shallow); }

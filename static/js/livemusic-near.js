@@ -54,6 +54,9 @@
     say(button.dataset.busy);
     navigator.geolocation.getCurrentPosition(function (pos) {
       sortLists(pos.coords.latitude, pos.coords.longitude);
+      // карта (livemusic-map.js) покажет точку «Вы здесь» — тоже только в браузере
+      document.dispatchEvent(new CustomEvent("livemusic:located",
+        { detail: { lat: pos.coords.latitude, lng: pos.coords.longitude } }));
       button.disabled = false;
       button.setAttribute("aria-pressed", "true");
       say(button.dataset.done);
