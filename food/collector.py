@@ -93,7 +93,8 @@ EXTRACT_SYSTEM = f"""Ты — редактор раздела «Где поес�
 - speaks_ru_uk: true только если на странице прямо сказано, что говорят по-русски или по-украински;
 - description: 2–3 предложения по-русски СВОИМИ СЛОВАМИ (не перевод и не цитата): что за место, чем известно, что
   попробовать, для какого повода. Без рекламных превосходных степеней («лучший», «легендарный») и без того,
-  чего нет в тексте."""
+  чего нет в тексте. Не пиши о том, чего на странице нет («меню не указано» и т. п.): если о еде на странице
+  почти ничего нет — верни пустое описание."""
 
 
 class SiteFacts(BaseModel):
@@ -168,11 +169,64 @@ def queries_for(cities) -> list[tuple[str, str, City | None]]:
 
 def _city(value, fallback: City | None, by_name: dict) -> City | None:
     key = re.sub(r",?\s*(fl|florida)$", "", (value or "").strip().lower()).strip() if isinstance(value, str) else ""
-    return by_name.get(key) or (fallback if not key else None)
+    return by_name.get(key.replace(".", "")) or (fallback if not key else None)
 
 
 def site_key(url: str) -> str:
     return normalize_url(url)
+
+
+def host_key(url: str) -> str:
+    """Сайт без страницы: у сети и у ресторана с несколькими страницами — один ключ (в пределах города)."""
+    return normalize_url(url).split("/", 1)[0]
+
+
+# Пригороды и районы → ближайший город справочника (адрес на сайте ресторана часто называет именно пригород).
+SUBURBS = {
+    "lake buena vista": "orlando", "dr phillips": "orlando", "doctor phillips": "orlando", "college park": "orlando",
+    "doral": "miami", "coral gables": "miami", "north miami": "miami", "north miami beach": "miami",
+    "miami gardens": "miami", "hialeah": "miami", "kendall": "miami", "key biscayne": "miami",
+    "bal harbour": "miami-beach", "surfside": "miami-beach", "bay harbor islands": "miami-beach",
+    "dania beach": "hollywood", "pembroke pines": "hollywood", "miramar": "hollywood",
+    "wilton manors": "fort-lauderdale", "pompano beach": "fort-lauderdale", "lauderdale-by-the-sea": "fort-lauderdale",
+    "deerfield beach": "boca-raton", "boynton beach": "delray-beach", "jupiter": "west-palm-beach",
+    "palm beach": "west-palm-beach", "palm beach gardens": "west-palm-beach", "lake worth": "west-palm-beach",
+    "lake worth beach": "west-palm-beach", "st pete beach": "st-petersburg", "treasure island": "st-petersburg",
+    "dunedin": "clearwater", "largo": "clearwater", "clearwater beach": "clearwater", "brandon": "tampa",
+    "temple terrace": "tampa", "ponte vedra beach": "jacksonville-beach", "ponte vedra": "jacksonville-beach",
+    "atlantic beach": "jacksonville-beach", "neptune beach": "jacksonville-beach", "fernandina beach": "jacksonville",
+    "bonita springs": "naples", "cape coral": "fort-myers", "estero": "fort-myers", "fort myers beach": "fort-myers",
+    "siesta key": "sarasota", "lakewood ranch": "sarasota", "bradenton": "sarasota", "longboat key": "sarasota",
+    "miramar beach": "destin", "santa rosa beach": "destin", "fort walton beach": "destin", "gulf breeze": "pensacola",
+    "pensacola beach": "pensacola", "ormond beach": "daytona-beach", "new smyrna beach": "daytona-beach",
+    "cocoa": "cocoa-beach", "satellite beach": "melbourne", "palm bay": "melbourne", "st augustine beach": "st-augustine",
+    "heathrow": "lake-mary", "casselberry": "casselberry", "baldwin park": "orlando", "thornton park": "orlando",
+}
+
+
+def city_lookup(cities) -> dict:
+    """Ключи для поиска города: slug, русское и английское название (и без точек: St. Petersburg), пригороды."""
+    by_slug = {c.slug: c for c in cities}
+    out = {}
+    for c in cities:
+        for key in (c.slug, c.name.lower(), c.name_en.lower()):
+            out[key] = out[key.replace(".", "")] = c
+    for suburb, slug in SUBURBS.items():
+        if slug in by_slug:
+            out.setdefault(suburb, by_slug[slug])
+    return out
+
+
+ADDRESS_CITY = re.compile(r",\s*([A-Za-z][A-Za-z .'-]+?),?\s+(?:FL|Florida)\b", re.I)
+WEAK_DESCRIPTION = re.compile(r"нет на странице|на странице нет|не указан|не указыва|информации .{0,20}нет", re.I)
+
+
+def address_city(address: str, by_name: dict) -> City | None | bool:
+    """Город из адреса на сайте: City, None — адреса с городом нет, False — город Флориды не из справочника."""
+    match = ADDRESS_CITY.search(address or "")
+    if not match:
+        return None
+    return by_name.get(match.group(1).strip().lower().replace(".", ""), False)
 
 
 def search(query: str) -> list[dict]:
@@ -235,7 +289,7 @@ def verify(candidate: Candidate) -> tuple[SiteFacts | None, str]:
         return None, "названия нет в тексте страницы"
     if not (tokens(name) & tokens(candidate.name)) and normalize(name) != normalize(candidate.name):
         return None, f"на сайте другое название: {name}"
-    if len(facts.description.strip()) < 60:
+    if len(facts.description.strip()) < 60 or WEAK_DESCRIPTION.search(facts.description):
         return None, "не хватило фактов для описания"
     return facts, ""
 
@@ -267,13 +321,14 @@ def run(*, cities=None, budget: Decimal = Decimal("6"), workers: int = 6, limit:
     on = models.today()
     report = Report()
     all_cities = list(City.objects.filter(is_active=True))
-    by_name = {key: c for c in all_cities for key in (c.slug, c.name.lower(), c.name_en.lower())}
+    by_name = city_lookup(all_cities)
     targets = [c for c in all_cities if not cities or c.slug in cities]
-    known = {site_key(url): pk for pk, url in Restaurant.objects.exclude(website="").values_list("pk", "website")}
+    known = {(host_key(url), city_id): pk for pk, url, city_id in
+             Restaurant.objects.exclude(website="").values_list("pk", "website", "city_id")}
     known_names = {(n.lower(), c) for n, c in Restaurant.objects.values_list("name", "city_id")}
 
     # 1. Поиск — параллельно, но в пределах бюджета.
-    found: dict[str, Candidate] = {}  # по сайту: у сети один сайт — одна карточка (город — где нашли первым)
+    found: dict[tuple[str, int], Candidate] = {}  # сайт + город: одно место — одна карточка
     plan = queries_for(targets)
     for i in range(0, len(plan), 8):
         if not money_left(started, budget):
@@ -289,7 +344,7 @@ def run(*, cities=None, budget: Decimal = Decimal("6"), workers: int = 6, limit:
                 place = _city(raw.get("city"), city, by_name)
                 if not name or place is None or not website.startswith("http") or not is_own_site(website):
                     continue
-                key = site_key(website)
+                key = (host_key(website), place.pk)
                 if key in known or (name.lower(), place.pk) in known_names:
                     continue
                 cand = found.setdefault(key, Candidate(name=name, city=place, website=website[:500],
@@ -312,10 +367,16 @@ def run(*, cities=None, budget: Decimal = Decimal("6"), workers: int = 6, limit:
             if facts is None:
                 report.rejected.append((cand.name, reason))
                 continue
-            if site_key(cand.website) in known:
+            place = address_city(facts.address, by_name)
+            if place is False:
+                report.rejected.append((cand.name, "город по адресу на сайте — не из справочника"))
+                continue
+            if place is not None:
+                cand.city = place  # поиск мог ошибиться с городом — верим адресу на сайте ресторана
+            if (host_key(cand.website), cand.city.pk) in known:
                 continue
             item = save(cand, facts, on)
-            known[site_key(cand.website)] = item.pk
+            known[(host_key(cand.website), cand.city.pk)] = item.pk
             report.published.append(item)
         say(f"сверка: {min(i + len(batch), len(candidates))}/{len(candidates)}, опубликовано {len(report.published)}, "
             f"потрачено ${spent_by(since=started):.2f}")

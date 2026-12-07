@@ -94,6 +94,35 @@ def test_publishes_only_site_confirmed(fakes):
     assert len(fakes) == 6 + len(collector.SLAVIC_QUERIES)  # крупный город — все шесть поводов
 
 
+def test_city_from_site_address_and_dedupe(fakes, monkeypatch):
+    SEARCH["Miami"].append({"name": "Coastal Test", "city": "Miami", "website": "https://coastal.example.com/"})
+    SEARCH["Miami"].append({"name": "Casa Test", "city": "Miami", "website": "https://casatest.example.com/menu"})
+    SEARCH["Miami"].append({"name": "Weak Test", "city": "Miami", "website": "https://weak.example.com/"})
+    PAGES["https://coastal.example.com/"] = "Coastal Test — seafood on the water."
+    PAGES["https://weak.example.com/"] = "Weak Test"
+    FACTS["Coastal Test"] = SiteFacts(is_restaurant=True, name_on_page="Coastal Test", address="1 Bay Rd, Doral, FL 33178",
+                                      description="Ресторан морепродуктов у воды: устрицы, рыба на гриле и вид на залив.")
+    FACTS["Weak Test"] = SiteFacts(is_restaurant=True, name_on_page="Weak Test",
+                                   description="Ресторан в Майами. Подробностей о меню и кухне на странице нет совсем.")
+    try:
+        report = run()
+    finally:
+        del SEARCH["Miami"][-3:]
+    names = [r.name for r in report.published]
+    assert names.count("Casa Test") == 1 and "Coastal Test" in names and "Weak Test" not in names
+    assert Restaurant.objects.get(name="Coastal Test").city.slug == "miami"  # Doral → Майами
+    assert dict(report.rejected)["Weak Test"] == "не хватило фактов для описания"
+
+
+def test_address_city_outside_directory_rejected(fakes):
+    FACTS["Casa Test"] = FACTS["Casa Test"].model_copy(update={"address": "5 Main St, Key Largo, FL 33037"})
+    try:
+        report = run()
+    finally:
+        FACTS["Casa Test"] = FACTS["Casa Test"].model_copy(update={"address": ""})
+    assert not report.published and "не из справочника" in dict(report.rejected)["Casa Test"]
+
+
 def test_second_run_skips_known(fakes):
     run()
     again = run()
