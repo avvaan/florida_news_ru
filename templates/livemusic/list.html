@@ -38,9 +38,10 @@
       <ul class="lm-tonight__list" data-near-list>
         {% for v in tonight %}
         <li class="lm-tonight__item"{% with p=v.point %}{% if p %} data-lat="{{ p.0|stringformat:".5f" }}" data-lng="{{ p.1|stringformat:".5f" }}"{% if not v.point_is_exact %} data-approx="1"{% endif %}{% endif %}{% endwith %}>
-          <span class="lm-tonight__time">{% if v.starts_at %}{{ v.starts_at|time:"H:i" }}{% else %}—{% endif %}</span>
+          <span class="lm-tonight__time">{% if v.time_today %}{{ v.time_today|time:"H:i" }}{% else %}<span class="lm-tonight__notime">{% translate "время" %}<br>{% translate "уточнить" %}</span>{% endif %}</span>
           <span class="lm-tonight__what"><a href="#{{ v.anchor }}">{{ v.name }}</a>
-            <span class="lm-tonight__meta">{% if v.genre %}{{ v.genre_label }} · {% endif %}{% if v.city %}{{ v.city.tr.name }}{% endif %}{% if v.ru_uk_music %} · {% translate "песни на русском и украинском" %}{% endif %}<span class="lm-card__dist" data-near-dist hidden></span></span></span>
+            <span class="lm-tonight__meta">{% if v.genre %}{{ v.genre_label }} · {% endif %}{% if v.city %}{{ v.city.tr.name }}{% endif %}{% if v.ru_uk_music %} · {% translate "песни на русском и украинском" %}{% endif %}<span class="lm-card__dist" data-near-dist hidden></span></span>
+            {% if not v.time_today and v.schedule_text %}<span class="lm-tonight__sched">{{ v.tr.schedule_text|truncatechars:110 }}</span>{% endif %}</span>
         </li>
         {% endfor %}
       </ul>

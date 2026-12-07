@@ -52,6 +52,12 @@ SEARCH_QUERIES_PER_RUN = 3       # поисковых запросов на но
 MAX_NEW_PER_QUERY = 8            # черновиков из одного поискового запроса
 PAGE_CHARS = 12_000              # столько текста страницы получает ИИ (вокруг слов про музыку)
 SOCIAL_HOSTS = ("instagram.com", "facebook.com", "fb.com", "fb.me", "tiktok.com", "x.com", "twitter.com")
+# Чужие страницы о заведении (бронирование, отзывы, путеводители, афиши): это не сайт заведения, а боты туда часто
+# не пускают. Такие ссылки бот не читает и не принимает как «сайт» найденного места.
+AGGREGATOR_HOSTS = ("opentable.", "yelp.", "tripadvisor.", "newsbreak.", "eventbrite.", "allevents.", "bandsintown.",
+                    "songkick.", "visitsarasota.", "visitorlando.", "visitflorida.", "visittampabay.", "visitstpeteclearwater.",
+                    "fortmyers-sanibel.", "miamiandbeaches.", "visitjacksonville.", "google.", "linktr.ee",
+                    "doordash.", "ubereats.", "grubhub.", "toasttab.", "resy.", "sevenrooms.", "wanderlog.")
 MUSIC_WORDS = re.compile(
     r"live|music|band|jazz|blues|acoustic|guitar|piano|singer|dj\b|karaoke|trio|duo|entertain|"
     r"музык|живой|живая|группа|концерт|гитар|джаз|пианист|певиц|співа|гурт",
@@ -141,6 +147,15 @@ def is_social(url: str) -> bool:
     return any(host == h or host.endswith("." + h) for h in SOCIAL_HOSTS)
 
 
+def is_aggregator(url: str) -> bool:
+    host = url.split("://", 1)[-1].split("/", 1)[0].lower().removeprefix("www.")
+    return any(host.startswith(h) or f".{h}" in f".{host}" for h in AGGREGATOR_HOSTS)
+
+
+def is_own_site(url: str) -> bool:
+    return bool(url) and not is_social(url) and not is_aggregator(url)
+
+
 def host(url: str) -> str:
     return url.split("://", 1)[-1].split("/", 1)[0].lower().removeprefix("www.")
 
@@ -149,11 +164,11 @@ def read_url(venue: Venue) -> str:
     """Страница, которую бот читает: источник расписания на сайте заведения, иначе сам сайт заведения.
 
     Источник на чужом сайте (путеводитель, афиша, найденные поиском) читаем, только если у заведения
-    нет своего сайта: расписание сверяем с первоисточником. Соцсети не читаем.
+    нет своего сайта: расписание сверяем с первоисточником. Соцсети, бронирование и путеводители не читаем.
     """
     source, website = venue.source_url, venue.website
     candidates = [source, website] if not website or (source and host(source) == host(website)) else [website, source]
-    return next((url for url in candidates if url and not is_social(url)), "")
+    return next((url for url in candidates if is_own_site(url)), "")
 
 
 def fetch_page(url: str, session: requests.Session, robots) -> str:
@@ -307,16 +322,20 @@ def _confirm(venue: Venue, check: ScheduleCheck, report: Report, on: date) -> Sc
 def apply_check(check: ScheduleCheck, on: date | None = None) -> Venue:
     """Редактор принял находку бота: заполняем известные поля и отмечаем «проверено сегодня» от редакции."""
     venue, data = check.venue, check.found or {}
-    if data.get("days"):
+    # Ни разу не проверенная запись (находка поиска): всё, чего нет на сайте заведения, стираем — данные из поиска
+    # не выдаём за проверенные. У проверенной записи неизвестное с сайта оставляем как было.
+    strict = venue.last_verified_at is None
+    if data.get("days") or strict:
         for code, field_name, _short, _label in DAYS:
-            setattr(venue, field_name, code in data["days"])
-    if starts := parse_time(data.get("starts_at", "")):
+            setattr(venue, field_name, code in (data.get("days") or []))
+    starts = parse_time(data.get("starts_at", ""))
+    if starts or strict:
         venue.starts_at = starts
     for name in ("schedule_text", "cover_text"):
-        if data.get(name):
-            setattr(venue, name, data[name])
-    if data.get("genre") in Genre.values:
-        venue.genre = data["genre"]
+        if data.get(name) or strict:
+            setattr(venue, name, data.get(name) or "")
+    if data.get("genre") in Genre.values or strict:
+        venue.genre = data.get("genre") if data.get("genre") in Genre.values else ""
     if check.url and not venue.source_url:
         venue.source_url = check.url
     venue.last_verified_at, venue.verified_by = on or models.today(), Venue.VerifiedBy.EDITOR
@@ -358,8 +377,9 @@ def check_known(report: Report, on: date, limit: int = MAX_CHECKS_PER_RUN, say=p
 
 DISCOVER_INSTRUCTIONS = """Ты помогаешь редакции русскоязычного сайта о Флориде собрать список ресторанов, баров, \
 кафе и пивоварен, где живая музыка играет РЕГУЛЯРНО (каждую неделю), а не разовыми концертами. Ищи на сайтах \
-заведений, в местных путеводителях и афишах. Для каждого места укажи ссылку на страницу, где опубликовано \
-расписание. Не выдумывай: если не знаешь дни, время, жанр или адрес — оставь поле пустым.
+заведений, в местных путеводителях и афишах. Включай только места со своим сайтом: website — официальный сайт \
+заведения (не OpenTable, Yelp, TripAdvisor, путеводитель или соцсеть). Для каждого места укажи ссылку на страницу, \
+где опубликовано расписание. Не выдумывай: если не знаешь дни, время, жанр или адрес — оставь поле пустым.
 Верни только JSON без пояснений и без markdown:
 {"venues": [{"name": "...", "city": "Orlando", "address": "...", "kind": "restaurant|bar|cafe|brewery|lounge|other",
 "genre": "jazz|blues|rock|covers|latin|acoustic|country|piano|folk|mixed|other|", "days": ["fri", "sat"],
@@ -442,6 +462,8 @@ def venue_from_search(raw: dict, query: str, on: date) -> Venue | None:
         return None
     values = {"name": name, "city": city, "website": _url(raw.get("website")),
               "instagram": _url(raw.get("instagram")), "facebook": _url(raw.get("facebook"))}
+    if not is_own_site(values["website"]):
+        return None  # без своего сайта расписание не сверить: такие находки копились бы черновиками
     if values["instagram"] and "instagram.com" not in values["instagram"]:
         values["instagram"] = ""
     if values["facebook"] and "facebook.com" not in values["facebook"]:
