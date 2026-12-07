@@ -194,6 +194,20 @@ def test_social_only_venue_left_for_editor(web, ai):
     assert report.manual == [venue] and not session.calls and not venue.checks.exists()
 
 
+def test_apply_to_search_find_drops_fields_not_on_site(client):
+    venue = make("Search Find", status=Venue.Status.DRAFT, days=("tue", "wed", "thu", "fri", "sat"),
+                 starts_at=time(21, 0), genre="rok", cover_text="$10", schedule_text="из поиска")
+    venue.last_verified_at = None
+    venue.save()
+    check = ScheduleCheck.objects.create(venue=venue, url="https://jazz.example.com/music", result="changed",
+                                         status="new", found={"days": ["fri", "sat"], "starts_at": "", "genre": "",
+                                                              "cover_text": "", "schedule_text": "Пт и сб — группы"})
+    collector.apply_check(check)
+    venue.refresh_from_db()
+    assert venue.day_codes == ["fri", "sat"] and venue.starts_at is None and venue.genre == "" and venue.cover_text == ""
+    assert venue.schedule_text == "Пт и сб — группы" and venue.last_verified_at == FRIDAY
+
+
 def test_reads_own_site_rather_than_third_party_source():
     venue = Venue(name="X", source_url="https://guide.example.org/best-bars", website="https://www.xbar.example.com/")
     assert collector.read_url(venue) == "https://www.xbar.example.com/"
@@ -204,6 +218,8 @@ def test_reads_own_site_rather_than_third_party_source():
     assert collector.read_url(venue) == "https://guide.example.org/best-bars"
     venue.source_url, venue.website = "https://instagram.com/x", "https://www.facebook.com/x"
     assert collector.read_url(venue) == ""
+    venue.source_url, venue.website = "https://www.visitsarasota.com/listing/x", "https://www.opentable.com/r/x"
+    assert collector.read_url(venue) == ""  # путеводители и бронирование — не сайт заведения
 
 
 def test_drafts_checked_but_not_confirmed_archived_skipped(web, ai):
@@ -242,7 +258,10 @@ SEARCH_RESULT = {"output_text": """{"venues": [
   "starts_at": "20:00", "schedule": "Fri and Sat 8pm jazz", "website": "https://newjazz.example.com/",
   "source_url": "https://newjazz.example.com/events"},
  {"name": "Романс на озере", "city": "Kissimmee", "kind": "restaurant", "genre": "mixed", "days": ["sat"],
-  "russian_or_ukrainian_songs": true, "source_url": "https://www.facebook.com/romance-lake"},
+  "russian_or_ukrainian_songs": true, "website": "https://romance-lake.example.com/",
+  "source_url": "https://www.facebook.com/romance-lake"},
+ {"name": "Only OpenTable", "city": "Sarasota", "kind": "restaurant", "website": "https://www.opentable.com/r/x",
+  "source_url": "https://www.visitsarasota.com/x"},
  {"name": "No Source Bar", "city": "Orlando", "kind": "bar"},
  {"name": "Far Away Pub", "city": "Atlanta", "kind": "pub", "source_url": "https://far.example.com/"},
  {"name": "Jazz Bar", "city": "Orlando", "kind": "bar", "source_url": "https://jazz.example.com/music"}
@@ -265,7 +284,8 @@ def test_discovery_creates_drafts_only_and_dedupes(perplexity):
     make("Jazz Bar")  # уже есть — дубль не создаём
     report = collector.run(check=False, say=lambda *_: None)
     names = {v.name for v in report.created}
-    assert names == {"New Jazz Spot", "Романс на озере"}  # без источника и вне справочника городов — пропущены
+    # без источника, вне справочника городов и без своего сайта (Jazz Bar, OpenTable) — пропущены
+    assert names == {"New Jazz Spot", "Романс на озере"}
     spot = Venue.objects.get(name="New Jazz Spot")
     assert spot.status == "draft" and spot.origin == "bot" and spot.last_verified_at is None
     assert spot.day_codes == ["fri", "sat"] and spot.starts_at == time(20, 0) and spot.genre == "dzhaz"
@@ -318,7 +338,7 @@ def test_discovery_via_claude_web_search_logs_cost(monkeypatch, settings, perple
     fake = FakeClaude()
     monkeypatch.setattr("pipeline.ai.get_client", lambda provider=None: fake)
     report = collector.run(check=False, say=lambda *_: None)
-    assert {v.name for v in report.created} == {"New Jazz Spot", "Романс на озере", "Jazz Bar"} and not perplexity
+    assert {v.name for v in report.created} == {"New Jazz Spot", "Романс на озере"} and not perplexity
     request = fake.calls[0]
     assert request["model"] == "claude-haiku-5-5" and request["tools"][0]["type"] == "web_search_20250305"
     call = AICall.objects.filter(purpose=AICall.Purpose.LIVEMUSIC).order_by("pk").first()

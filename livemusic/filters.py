@@ -82,7 +82,12 @@ def tonight(f: Filters, on: date) -> list[Venue]:
     """«Сегодня вечером»: по расписанию играют в этот день недели, проверка свежая (≤ STALE_DAYS).
 
     Фильтры части штата, города, жанра и языка действуют и здесь; день — всегда сегодняшний. Сначала — с известным
-    временем начала, по времени.
+    временем начала сегодня (из текста расписания, schedule.start_on), по времени.
     """
-    qs = Venue.objects.visible(on).verified_since(STALE_DAYS, on).plays_on(day_code(on)).select_related("city")
-    return sorted(apply(qs, f), key=lambda v: (v.starts_at is None, v.starts_at or time.min, v.name.lower()))
+    from .schedule import start_on
+
+    code = day_code(on)
+    venues = list(apply(Venue.objects.visible(on).verified_since(STALE_DAYS, on).plays_on(code).select_related("city"), f))
+    for venue in venues:  # время начала именно сегодня: из текста расписания, иначе «обычно начинается»
+        venue.time_today = start_on(venue.schedule_text, code) or venue.starts_at
+    return sorted(venues, key=lambda v: (v.time_today is None, v.time_today or time.min, v.name.lower()))

@@ -1105,6 +1105,8 @@ mark.verify { background: var(--sun); color: var(--ink); padding: 0 4px; border-
 .lm-tonight__what a:hover { color: var(--sun); }
 .lm-tonight__meta { display: block; margin-top: 2px; font-size: .875rem; color: rgb(255 255 255 / .78); }
 .lm-tonight__meta .lm-card__dist { color: var(--sun); }
+.lm-tonight__notime { display: block; font-family: var(--font); font-weight: 600; font-size: .875rem; line-height: 1.15; color: rgb(255 255 255 / .62); }
+.lm-tonight__sched { display: block; margin-top: 4px; font-size: .875rem; color: rgb(255 255 255 / .86); }
 .lm-tonight__note, .lm-tonight__empty { margin-top: 10px; font-size: .875rem; color: rgb(255 255 255 / .78); max-width: 62ch; }
 .lm-tonight__empty { font-size: 1rem; color: #fff; }
 .lm-filters { margin-top: 22px; display: grid; gap: 10px; }

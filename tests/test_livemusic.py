@@ -71,9 +71,10 @@ def catalog():
     return {
         "jazz": make("Jazz Orlando", genre=Genre.JAZZ, starts_at=time(19, 0), lat=28.54, lng=-81.38),
         "romance": make("Romance Kissimmee", city_slug="kissimmee", genre=Genre.MIXED, ru_uk_music=True,
-                        days=("thu", "fri", "sat"), starts_at=time(18, 30)),
+                        days=("thu", "fri", "sat"), starts_at=time(18, 30), schedule_text="чт–сб с 18:30 — романсы"),
         "rock": make("Rock Winter Park", city_slug="winter-park", genre=Genre.ROCK, days=("sun",)),
-        "piano": make("Piano Orlando", genre=Genre.PIANO, days=("fri",), kind=Kind.LOUNGE),
+        "piano": make("Piano Orlando", genre=Genre.PIANO, days=("fri",), kind=Kind.LOUNGE,
+                      schedule_text="по пятницам пианист за роялем"),
         "draft": make("Draft Bar", status=Venue.Status.DRAFT, genre=Genre.JAZZ),
     }
 
@@ -259,6 +260,35 @@ def test_tonight_uses_florida_weekday(client, catalog):
     # сначала с известным временем (18:30, 19:00), потом без времени
     assert order == ["romance-kissimmee-kissimmee", "jazz-orlando-orlando", "piano-orlando-orlando"]
     assert "Rock Winter Park" not in block and "Draft Bar" not in block
+
+
+@pytest.mark.parametrize("text,day,want", [
+    ("живая музыка по пятницам и субботам, 18:30–21:30", "fri", "18:30"),
+    ("немецкая народная музыка: пт 18:00–21:00, сб 13:00–16:00 и 18:00–21:00, вс 13:00–16:00", "sun", "13:00"),
+    ("ирландские группы каждый вечер: пн–пт примерно с 16:30 до 22:45, сб–вс с 12:00", "sun", "12:00"),
+    ("ирландские группы каждый вечер: пн–пт примерно с 16:30 до 22:45, сб–вс с 12:00", "wed", "16:30"),
+    ("ср с 18:30 открытый микрофон; пт и сб живая музыка с 19:00; вс Aloha Sunday с живой музыкой", "sun", None),
+    ("живые группы по пятницам и субботам; открыто вт–сб с 18:00", "fri", None),  # часы работы — не музыка
+    ("живое фортепиано с понедельника по субботу; в отдельные вечера гости", "wed", None),
+    ("каждое воскресенье живая музыка на бранче, 11:00–14:00 (бранч с 10:00)", "sun", "11:00"),
+    ("за ужином играет аккордеонист, 18:30–21:30", "tue", "18:30"),  # дни не названы — время на любой день
+])
+def test_start_time_from_schedule_text(text, day, want):
+    from livemusic.schedule import start_on
+
+    got = start_on(text, day)
+    assert (got.strftime("%H:%M") if got else None) == want
+
+
+def test_tonight_shows_time_from_text_or_the_text(client):
+    make("Early Brunch", days=("fri",), schedule_text="по пятницам бранч с гитаристом, 11:00–14:00")
+    make("Late Band", days=("fri",), schedule_text="пт 21:00–00:00 рок-группа")
+    make("No Time", days=("fri",), schedule_text="по пятницам живые группы и диджеи")
+    block = tonight_block(page(client))
+    order = re.findall(r'<a href="#v-([a-z0-9-]+)">', block)
+    assert order == ["early-brunch-orlando", "late-band-orlando", "no-time-orlando"]
+    assert ">11:00<" in block and ">21:00<" in block and "время<br>уточнить" in block
+    assert "по пятницам живые группы и диджеи" in block
 
 
 def test_tonight_on_sunday_and_empty_day(client, catalog, monkeypatch):
