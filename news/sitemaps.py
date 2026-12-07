@@ -312,6 +312,31 @@ class LiveMusicSitemap(SiteRootSitemap):
         return latest.updated_at if latest else None
 
 
+class FoodSitemap(SiteRootSitemap):
+    """«Где поесть»: страница раздела — только когда на ней достаточно ресторанов (food.seo); /uk/ — когда всё переведено."""
+
+    changefreq = "weekly"
+    priority = 0.5
+
+    def items(self):
+        from food import seo
+
+        self._state = seo.page_state()
+        return ["list"] if self._state["ru"] else []
+
+    def get_languages_for_item(self, item):
+        return ["ru", "uk"] if self._state["uk"] else [settings.LANGUAGE_CODE]
+
+    def location(self, item):
+        return reverse("food:list")
+
+    def lastmod(self, item):
+        from food.models import Restaurant
+
+        latest = Restaurant.objects.visible().order_by("-updated_at").first()
+        return latest.updated_at if latest else None
+
+
 class AuthorSitemap(SiteRootSitemap):
     changefreq = "monthly"
     priority = 0.3
@@ -331,4 +356,5 @@ SITEMAPS = {"sections": SectionSitemap, "articles": ArticleSitemap, "guides": Gu
             "places": DestinationSitemap,
             "authors": AuthorSitemap, "legal": LegalSitemap,
             "directory": DirectorySitemap, "directory-regions": DirectoryRegionSitemap, "events": EventSitemap,
-            "classifieds": ClassifiedSitemap, "kids": KidsSitemap, "livemusic": LiveMusicSitemap}
+            "classifieds": ClassifiedSitemap, "kids": KidsSitemap, "livemusic": LiveMusicSitemap,
+            "food": FoodSitemap}
