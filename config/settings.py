@@ -224,6 +224,9 @@ IMMIGRATION_AI_MODEL = os.environ.get("IMMIGRATION_AI_MODEL") or AI_CLASSIFIER_M
 AI_TRANSLATOR_MODEL = os.environ.get("AI_TRANSLATOR_MODEL") or AI_CLASSIFIER_MODEL
 # Сколько долларов в день можно потратить на перевод (кроме срочного перевода свежих заметок).
 AI_TRANSLATE_BUDGET_PER_DAY = os.environ.get("AI_TRANSLATE_BUDGET_PER_DAY", "1.00")
+# Бот «Живой музыки» (livemusic_collect, раз в день утром): сколько долларов в день он может потратить
+# на чтение сайтов заведений ИИ и поиск новых мест в Perplexity.
+LIVEMUSIC_BUDGET_PER_DAY = os.environ.get("LIVEMUSIC_BUDGET_PER_DAY", "0.50")
 # Проверка картинок из форм (афиши, фото бизнесов): нужна модель со зрением — Claude через ключ Anthropic.
 # Без ключа картинки из форм не публикуются, текст проверяется как обычно.
 AI_VISION_MODEL = os.environ.get("AI_VISION_MODEL") or ("claude-haiku-5-5" if ANTHROPIC_API_KEY else "")

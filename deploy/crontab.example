@@ -20,3 +20,8 @@ PATH=/usr/local/bin:/usr/bin:/bin
 # USCIS/EOIR/Госдепа из списка immigration/sources.py, Federal Register за 90 дней, наши гайды и новости).
 # Изменившиеся страницы перенарезаются; заодно удаляется переписка старше срока хранения.
 41 9 * * 1 cd /home/deploy/florida && docker compose exec -T web python manage.py immigration_update >> "$HOME/florida-immigration.log" 2>&1
+
+# «Живая музыка»: бот каждое утро сверяет расписания с сайтами заведений и ищет новые места (livemusic/collector.py).
+# 12:23 UTC = 7:23 зимой / 8:23 летом по Флориде — после утреннего сбора новостей. Расход — не больше
+# LIVEMUSIC_BUDGET_PER_DAY ($0.50 по умолчанию); итог каждого утра — в ~/florida-livemusic.log.
+23 12 * * * cd /home/deploy/florida && docker compose exec -T web python manage.py livemusic_collect >> "$HOME/florida-livemusic.log" 2>&1
