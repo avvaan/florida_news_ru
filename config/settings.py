@@ -227,10 +227,9 @@ AI_TRANSLATE_BUDGET_PER_DAY = os.environ.get("AI_TRANSLATE_BUDGET_PER_DAY", "1.0
 # Бот «Живой музыки» (livemusic_collect, раз в день утром): сколько долларов в день он может потратить
 # на чтение сайтов заведений ИИ и поиск новых мест в Perplexity.
 LIVEMUSIC_BUDGET_PER_DAY = os.environ.get("LIVEMUSIC_BUDGET_PER_DAY", "0.50")
-# Поиск новых мест: "anthropic" — веб-поиск Claude (по умолчанию), "perplexity"; второй — запасной, если есть ключ.
-LIVEMUSIC_SEARCH_PROVIDER = os.environ.get("LIVEMUSIC_SEARCH_PROVIDER", "anthropic").strip().lower()
-# Модель для веб-поиска Claude: дешёвая, как у проверки дублей. Поменять — через env.
-LIVEMUSIC_SEARCH_MODEL = os.environ.get("LIVEMUSIC_SEARCH_MODEL", "claude-haiku-5-5")
+# Поиск новых мест: первый поисковик (см. SIGNALS_SEARCH_PROVIDER ниже): "deepseek" (по умолчанию), "anthropic",
+# "perplexity"; остальные — запасные.
+LIVEMUSIC_SEARCH_PROVIDER = os.environ.get("LIVEMUSIC_SEARCH_PROVIDER", "deepseek").strip().lower()
 # Проверка картинок из форм (афиши, фото бизнесов): нужна модель со зрением — Claude через ключ Anthropic.
 # Без ключа картинки из форм не публикуются, текст проверяется как обычно.
 AI_VISION_MODEL = os.environ.get("AI_VISION_MODEL") or ("claude-haiku-5-5" if ANTHROPIC_API_KEY else "")
@@ -274,10 +273,12 @@ if pricing_json := os.environ.get("AI_PRICING_JSON"):
 PERPLEXITY_API_KEY = os.environ.get("PERPLEXITY_API_KEY", "")
 PERPLEXITY_API_URL = os.environ.get("PERPLEXITY_API_URL", "https://api.perplexity.ai/v1/responses")
 PERPLEXITY_MODEL = os.environ.get("PERPLEXITY_MODEL", "perplexity/sonar")
-# Поиск по сети для сигналов: "anthropic" — веб-поиск Claude (по умолчанию: API Perplexity без оплаченных
-# кредитов отвечает 403), "perplexity"; второй — запасной, если есть ключ.
-SIGNALS_SEARCH_PROVIDER = os.environ.get("SIGNALS_SEARCH_PROVIDER", "anthropic").strip().lower()
-SIGNALS_SEARCH_MODEL = os.environ.get("SIGNALS_SEARCH_MODEL", "claude-haiku-5-5")
+# Поиск по сети (сигналы и бот «Живой музыки»): "deepseek" — встроенный веб-поиск DeepSeek Flash (по умолчанию:
+# поиски бесплатны, платим только токены), "anthropic" — веб-поиск Claude ($0.01 за поиск), "perplexity" — API
+# только с оплаченными кредитами. Заданный — первым, остальные (у кого есть ключ) — запасные.
+SIGNALS_SEARCH_PROVIDER = os.environ.get("SIGNALS_SEARCH_PROVIDER", "deepseek").strip().lower()
+DEEPSEEK_SEARCH_MODEL = os.environ.get("DEEPSEEK_SEARCH_MODEL", "deepseek-flash")
+CLAUDE_SEARCH_MODEL = os.environ.get("CLAUDE_SEARCH_MODEL", "claude-haiku-5-5")
 XAI_API_KEY = os.environ.get("XAI_API_KEY", "")
 XAI_API_URL = os.environ.get("XAI_API_URL", "https://api.x.ai/v1/responses")
 XAI_MODEL = os.environ.get("XAI_MODEL", "grok-4.7")

@@ -31,7 +31,7 @@ from .helpers import fake_deepseek_response, make_source
 pytestmark = pytest.mark.django_db
 
 BODY = " ".join(["слово"] * 450)
-KEYS = dict(PERPLEXITY_API_KEY="pk", XAI_API_KEY="xk", AI_PROVIDER="deepseek", ANTHROPIC_API_KEY="")
+KEYS = dict(PERPLEXITY_API_KEY="pk", XAI_API_KEY="xk", AI_PROVIDER="deepseek", ANTHROPIC_API_KEY="", DEEPSEEK_API_KEY="")
 
 
 class FakeDeepSeek:
@@ -118,6 +118,49 @@ class FakeClaudeSearch:
                    server_tool_use=NS(web_search_requests=2))
         return NS(id="msg_1", stop_reason="end_turn", usage=usage,
                   content=[NS(type="server_tool_use"), results, NS(type="text", text=self.text)])
+
+
+class FakeDeepSeekSearch:
+    """OpenAI-совместимый клиент DeepSeek с встроенным веб-поиском: текст, шаги поиска и цитаты."""
+
+    def __init__(self, text):
+        from types import SimpleNamespace as NS
+
+        self.text, self.calls = text, []
+        self.chat = NS(completions=self)
+
+    def create(self, **kw):
+        from types import SimpleNamespace as NS
+
+        self.calls.append(kw)
+        message = NS(content=self.text, annotations=[NS(type="url_citation", url_citation=NS(
+            url="https://www.wftv.test/cite", title="Цитата"))],
+            server_tool_calls=[{"index": 0, "calls": [{"type": "deepseek_web_search", "kind": "search", "sources": [
+                {"title": "Пробки на I-4", "url": "https://www.wesh.test/i4", "snippet": "…",
+                 "published_at": "2026-10-17"}]}]}])
+        usage = NS(prompt_tokens=12_000, completion_tokens=600, prompt_cache_hit_tokens=2_000,
+                   prompt_cache_miss_tokens=10_000, server_tool_use={"tool_search": 3})
+        return NS(id="ds_1", usage=usage, choices=[NS(finish_reason="stop", message=message)])
+
+
+@override_settings(**{**KEYS, "DEEPSEEK_API_KEY": "dk", "ANTHROPIC_API_KEY": "ak"})
+def test_web_signals_go_through_deepseek_search_first():
+    fake = FakeDeepSeekSearch('{"items": [{"url": "https://www.local10.test/news/boil", "title": "Кипятите воду", '
+                              '"summary": "Предписание.", "author": "Local 10", "published": ""}]}')
+    with mock.patch("pipeline.ai.get_client", return_value=fake), mock.patch.object(collectors, "post_json") as post:
+        stats = collectors.collect_search(SignalSource.Kind.PERPLEXITY, RunLog())
+    assert stats == {"created": 1, "failed": 0} and not post.called
+    request = fake.calls[0]
+    assert request["model"] == "deepseek-flash" and request["tools"] == [{"type": "deepseek_web_search"}]
+    assert request["extra_body"] == {"thinking": {"type": "disabled"}} and "response_format" not in request
+    call = AICall.objects.filter(purpose="signals").first()
+    # только токены (поиски DeepSeek бесплатны): 10k × $0.30/M + 2k из кэша × $0.03/M + 600 × $1.20/M
+    assert call.cost_usd == Decimal("0.003780") and call.model == "deepseek-flash"
+    fake.text = "Ничего структурированного"  # без JSON — сигналы из источников поиска и цитат
+    Signal.objects.all().delete()
+    with mock.patch("pipeline.ai.get_client", return_value=fake):
+        collectors.collect_search(SignalSource.Kind.PERPLEXITY, RunLog())
+    assert set(Signal.objects.values_list("url", flat=True)) >= {"https://www.wesh.test/i4", "https://www.wftv.test/cite"}
 
 
 @override_settings(**{**KEYS, "ANTHROPIC_API_KEY": "ak"})
