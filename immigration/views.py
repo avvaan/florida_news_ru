@@ -1,6 +1,5 @@
 from datetime import timedelta
 
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login, logout
 from django.core.cache import cache
@@ -13,6 +12,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from core.i18n import current_language
+from inbox.conf import email_ready
 
 from . import accounts, assistant
 from .forms import AskForm, CodeForm, LoginForm, RegionForm
@@ -118,7 +118,7 @@ def forget_email(request):
 
 @never_cache
 def login_start(request):
-    if not settings.EMAIL_CONFIGURED:
+    if not email_ready():
         messages.error(request, _("Вход для читателей пока не настроен. Загляните позже."))
         return redirect("immigration:page")
     form = LoginForm(request.POST or None)
