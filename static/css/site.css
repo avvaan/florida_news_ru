@@ -270,6 +270,17 @@ span.chip:hover { background: var(--mist); color: var(--gulf-deep); }
 .lead__title a, .tile__title a, .row__title a, .digest__item > a { text-decoration: none; }
 .lead__title a:hover, .tile__title a:hover, .row__title a:hover, .digest__item > a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-decoration-color: var(--shallow); }
 .lead__teaser { margin-top: 12px; font-size: clamp(1.05rem, 1.6vw, 1.2rem); line-height: 1.5; color: var(--ink-2); max-width: 62ch; }
+/* Ещё свежие новости под главной темой: front.js оставляет столько, сколько влезает по высоте колонки справа. */
+.lead { display: flex; flex-direction: column; }
+.lead-more { display: grid; align-content: start; margin-top: 22px; border-top: 2px solid var(--ink); }
+.lead-more__item { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 14px; padding-block: 14px; border-bottom: 1px solid var(--line); }
+.lead-more__img { display: block; overflow: hidden; border-radius: var(--radius); background: var(--mist); align-self: start; }
+.lead-more__img img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.lead-more__body { display: grid; gap: 6px; align-content: start; }
+.lead-more__title { font: 700 1.05rem/1.3 var(--font); letter-spacing: -.01em; }
+.lead-more__title a { text-decoration: none; }
+.lead-more__title a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-decoration-color: var(--shallow); }
+.lead-more--spill { margin-top: 0; border-top: 0; }
 
 .feed__h, .digest__h, .sidebar__h {
   display: flex; align-items: center; gap: 10px;
@@ -690,6 +701,7 @@ article.split { margin-top: 0; }
   .dir__groups, .dir__cats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .front { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 40px; }
   .lead__img img { aspect-ratio: 21 / 9; }
+  .lead-more { flex: 1 1 0; min-height: 0; overflow: hidden; }
   .columns { grid-template-columns: minmax(0, 1fr) 320px; gap: 56px; }
   .story-layout { grid-template-columns: minmax(0, 1fr) 320px; gap: 64px; }
   .sidebar { position: sticky; top: 20px; }
