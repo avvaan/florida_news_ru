@@ -136,6 +136,9 @@ def _lines() -> list[str]:
               "public Model Context Protocol server, no sign-in (Streamable HTTP without sessions; protocol "
               "2026-07-28 and 2025-11-25): search, news, active weather alerts, events, guides, directory, kids' "
               "clubs, live music, restaurants, places, plus one action — suggest an event for moderation"),
+        _link("Ask", "/ask",
+              "ask a question in plain language (GET /ask?query=… or POST JSON {\"query\": …}, NLWeb-style): a short "
+              "answer written only from our materials, with footnotes, sources, dates and verification status"),
         "",
         "## Optional",
         "",

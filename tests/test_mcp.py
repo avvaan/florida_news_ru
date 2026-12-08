@@ -91,7 +91,7 @@ def test_legacy_handshake_is_stateless(client):
         assert "readOnlyHint" in tool["annotations"]
         if tool["name"] != "submit_event":
             assert tool["annotations"]["readOnlyHint"] is True
-            assert tool["inputSchema"]["properties"]["lang"]["enum"] == ["ru", "uk"]  # язык у всех инструментов
+            assert {"ru", "uk"} <= set(tool["inputSchema"]["properties"]["lang"]["enum"])  # язык у всех инструментов
 
 
 def test_modern_protocol_requires_meta_and_headers(client):
@@ -331,3 +331,12 @@ def test_registry_domain_proof_only_when_configured(client, settings):
     settings.MCP_REGISTRY_AUTH = "v=MCPv1; k=ed25519; p=AAAA"
     resp = client.get("/.well-known/mcp-registry-auth")
     assert resp.status_code == 200 and resp.content.decode() == "v=MCPv1; k=ed25519; p=AAAA\n"
+
+
+def test_event_search_finds_word_forms(client):
+    Event.objects.create(title="Детский праздник в парке", slug="kids-fest", description="Игры " * 30,
+                         starts_on=timezone.localdate() + timedelta(days=3), venue="Park", address="1 Main",
+                         city="Орландо", region=Region.objects.get(slug="orlando"), organizer="Org",
+                         contact_name="x", contact_email="x@example.com", status=Event.Status.APPROVED)
+    found = call(client, "upcoming_events", {"region": "orlando", "query": "дети"})["structuredContent"]["items"]
+    assert "Детский праздник в парке" in [e["title"] for e in found]

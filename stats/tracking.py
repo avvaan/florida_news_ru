@@ -25,7 +25,7 @@ from .models import Hit, Source
 SKIP_PREFIXES = ("/admin", "/api", "/static", "/media", "/stats", "/favicon", "/__", "/healthz", "/sitemap",
                  "/news-sitemap", "/rss/", "/uk/rss/")
 # Машинные адреса: ленты, путеводитель для ИИ. Читатели их не открывают — в статистику читателей не идут.
-SKIP_PATHS = {"/robots.txt", "/llms.txt"}
+SKIP_PATHS = {"/robots.txt", "/llms.txt", "/mcp", "/ask"}
 
 # Роботы по User-Agent (без учёта регистра). Пустой UA — тоже робот. Проверка — tests/test_stats.py.
 # yandex(?!search): приложение «Яндекс» (YandexSearch) — человек, а YandexBot, YandexImages — роботы.
