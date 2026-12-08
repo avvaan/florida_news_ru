@@ -19,7 +19,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 
 from django.conf import settings
-from django.db.models import Q
+from django.db.models import F, Q
 from django.urls import reverse
 from django.utils import timezone, translation
 
@@ -590,7 +590,10 @@ def kids_clubs(city: str = "", category: str = "", age: int | None = None, class
     from core.search import match, terms
     from kids.models import Category, Club
 
-    qs = Club.objects.published().select_related("city").order_by("-last_verified_at", "name")
+    # Сначала проверенные редакцией (свежие выше), непроверенные — в конце: PostgreSQL при сортировке по убыванию
+    # ставит пустые даты первыми, поэтому nulls_last явно.
+    qs = Club.objects.published().select_related("city").order_by(
+        F("last_verified_at").desc(nulls_last=True), "name")
     if category:
         if category not in Category.values:
             raise BadArgument(f"category: есть {', '.join(Category.values)}")
