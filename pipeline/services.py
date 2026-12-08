@@ -147,7 +147,8 @@ def classify_new(say: RunLog) -> int:
 WRITER_MAX_TOKENS = 16000
 
 
-def write_article(story: Story, conf: SiteSettings, say: RunLog) -> Article:
+def write_article(story: Story, conf: SiteSettings, say: RunLog, *, buzz: bool = False) -> Article:
+    """Заметка по сюжету. buzz — резонансная история сверх лимита: живая подача и строгая проверка."""
     items = story_items(story)
     texts = full_texts(items)
     if texts:
@@ -164,6 +165,7 @@ def write_article(story: Story, conf: SiteSettings, say: RunLog) -> Article:
         model=settings.AI_WRITER_MODEL,
         system=f"{prompts.WRITE_SYSTEM}\n\n{toponyms.prompt_block()}",
         user=(
+            f"{prompts.BUZZ_FORMAT if buzz else ''}"
             f"Регион: {region}. Тема: {topic}.\n\nДанные источников:\n\n{brief}\n\n"
             f"{prompts.hints_context(story.hints.values_list('summary', flat=True))}"
             f"Обложки на выбор:\n{prompts.covers_brief(covers, set(neighbours))}\n\n"
@@ -207,6 +209,7 @@ def write_article(story: Story, conf: SiteSettings, say: RunLog) -> Article:
         min_words=conf.min_article_words,
         auto_publish_min_score=conf.auto_publish_min_score,
         min_confidence=conf.min_verifier_confidence,
+        is_buzz=buzz,
     )
 
     if duplicate := find_published_duplicate(story, draft, say):
@@ -234,6 +237,7 @@ def write_article(story: Story, conf: SiteSettings, say: RunLog) -> Article:
             business_kind=business_kind(story),
             is_urgent=story.is_urgent,
             is_sensitive=story.is_sensitive,
+            is_buzz=buzz,
             score=story.score,
             cover_image=draft.cover if draft.cover in {c.base for c in covers} else "",
             status=Article.Status.REVIEW,
@@ -465,15 +469,18 @@ def business_kind(story: Story) -> str:
     return kind if kind in ("stocks", "deals", "other") else "other"
 
 
-def publication_quota(conf: SiteSettings, business: bool = False) -> int:
+def publication_quota(conf: SiteSettings, business: bool = False, buzz: bool = False) -> int:
     """Сколько ещё несрочных заметок можно выпустить в этот проход.
 
     Утренний проход берёт не больше половины дневного лимита, вечерний — остаток.
-    Срочное в лимит не входит и не считается. У раздела «Бизнес» свой лимит.
+    Срочное в лимит не входит и не считается. У раздела «Бизнес» и у резонансных историй свои лимиты.
     """
     now = timezone.localtime()
-    used = counted_articles_today(business=business)
-    limit = conf.max_business_per_day if business else conf.max_articles_per_day
+    used = counted_articles_today(business=business, buzz=buzz)
+    if buzz:
+        limit = conf.max_buzz_per_day
+    else:
+        limit = conf.max_business_per_day if business else conf.max_articles_per_day
     cap = math.ceil(limit / 2) if now.hour < MORNING_UNTIL_HOUR else limit
     return max(0, cap - used)
 
@@ -492,6 +499,9 @@ def write_pending(say: RunLog) -> int:
     limits = {False: conf.max_articles_per_day, True: conf.max_business_per_day}
     # Разнообразие ленты: затяжное событие (наводнение) не должно занять все места.
     per_group, urgent_per_group = articles_by_group_today(), urgent_by_group()
+    # Не прошедшие отбор по важности или лимитам — кандидаты в резонансные истории (см. write_buzz).
+    leftovers: list[tuple[Story, str]] = []
+    broken = False
     for story in queue:
         business = story.topic_id is not None and story.topic.slug == BUSINESS
         group = topic_group(story.topic.slug if story.topic_id else None)
@@ -501,25 +511,23 @@ def write_pending(say: RunLog) -> int:
             story.note = (f"Срочных по теме за 12 часов уже {urgent_per_group[group]} — идёт как обычная. "
                           f"{story.note}")[:500]
             story.save(update_fields=["is_urgent", "note", "updated_at"])
+        skip = ""
         if not story.is_urgent and (story.score or 0) < conf.min_score_to_write:
-            story.status = Story.Status.SKIPPED
-            story.note = story.note or f"Важность {story.score} ниже порога {conf.min_score_to_write}"
-            story.save(update_fields=["status", "note", "updated_at"])
-            continue
-        if not story.is_urgent and quotas[business] <= 0:
+            skip = story.note or f"Важность {story.score} ниже порога {conf.min_score_to_write}"
+        elif not story.is_urgent and quotas[business] <= 0:
             # Очередь отсортирована по важности: всё, что ниже, — менее важное, отклоняем.
-            story.status = Story.Status.SKIPPED
             section = "бизнес-заметок" if business else "публикаций"
-            story.note = (f"Лимит {section} на сегодня ({limits[business]}): "
-                          f"взяли более важные (важность {story.score})")
-            story.save(update_fields=["status", "note", "updated_at"])
-            continue
-        if not story.is_urgent and not business and per_group[group] >= conf.max_per_topic_per_day:
-            story.status = Story.Status.SKIPPED
+            skip = (f"Лимит {section} на сегодня ({limits[business]}): "
+                    f"взяли более важные (важность {story.score})")
+        elif not story.is_urgent and not business and per_group[group] >= conf.max_per_topic_per_day:
             name = story.topic.name if story.topic_id else "без темы"
-            story.note = (f"Лимит темы «{name}» на сегодня ({conf.max_per_topic_per_day}): "
-                          f"оставляем место другим темам (важность {story.score})")
-            story.save(update_fields=["status", "note", "updated_at"])
+            skip = (f"Лимит темы «{name}» на сегодня ({conf.max_per_topic_per_day}): "
+                    f"оставляем место другим темам (важность {story.score})")
+        if skip:
+            if business:
+                skip_story(story, skip)
+            else:
+                leftovers.append((story, skip))
             continue
         budget = current_budget(conf)
         if budget.money_exceeded if business else not budget.allows(story.is_urgent):
@@ -553,7 +561,67 @@ def write_pending(say: RunLog) -> int:
                 # Подряд падает одно и то же — похоже на поломку (база, выкладка), а не на сюжет.
                 # Остальное оставляем в очереди до следующего запуска, деньги на ИИ не тратим.
                 say(f"Сбой записи {failures} раза подряд — остальные сюжеты ждут следующего запуска")
+                broken = True
                 break
+    if broken:
+        for story, note in leftovers:
+            skip_story(story, note)
+        return written
+    return written + write_buzz(leftovers, conf, say)
+
+
+def skip_story(story: Story, note: str) -> None:
+    story.status = Story.Status.SKIPPED
+    story.note = note[:500]
+    story.save(update_fields=["status", "note", "updated_at"])
+
+
+def story_buzz(story: Story) -> int:
+    """Резонанс сюжета 0–10 из ответа классификатора (у сюжетов, оценённых до появления оценки, — 0)."""
+    try:
+        return max(0, min(10, int((story.classification or {}).get("buzz") or 0)))
+    except (TypeError, ValueError):
+        return 0
+
+
+def write_buzz(leftovers: list[tuple[Story, str]], conf: SiteSettings, say: RunLog) -> int:
+    """Резонансные истории сверх лимита: скандалы и необычные случаи, которые не прошли отбор по важности.
+
+    Из сюжетов, отсеянных в этом проходе, берём самые резонансные (не ниже порога) — не больше своего
+    дневного лимита (утром половина). Остальные пропускаем с прежней причиной.
+    """
+    quota = publication_quota(conf, buzz=True)
+    candidates = sorted(
+        (pair for pair in leftovers if story_buzz(pair[0]) >= max(1, conf.min_buzz_score)),
+        key=lambda pair: (-story_buzz(pair[0]), -(pair[0].score or 0), pair[0].created_at),
+    )
+    chosen = {story.pk for story, _ in candidates[:quota]}
+    written = 0
+    for story, note in leftovers:
+        if story.pk not in chosen:
+            if story_buzz(story) >= max(1, conf.min_buzz_score):
+                note = f"{note}. Резонанс {story_buzz(story)}, но резонансные истории на сегодня уже взяты"
+            skip_story(story, note)
+            continue
+        budget = current_budget(conf)
+        if budget.money_exceeded:
+            skip_story(story, f"{note}. Резонанс {story_buzz(story)}, но лимит $ на ИИ на сегодня исчерпан")
+            continue
+        say(f"Резонансная история (резонанс {story_buzz(story)}, важность {story.score}): «{story.title[:60]}»")
+        try:
+            write_article(story, conf, say, buzz=True)
+            written += 1
+        except ai.AIError as exc:
+            story.status = Story.Status.FAILED
+            story.note = f"Написание: {exc}"[:500]
+            story.save(update_fields=["status", "note", "updated_at"])
+            say(f"Ошибка написания «{story.title[:60]}»: {exc}")
+        except Exception as exc:  # noqa: BLE001 — сбой одной заметки не останавливает остальные
+            log.exception("Сбой записи резонансной заметки по сюжету #%s", story.pk)
+            story.status = Story.Status.FAILED
+            story.note = f"Сбой записи: {type(exc).__name__}: {exc}"[:500]
+            story.save(update_fields=["status", "note", "updated_at"])
+            say(f"Сбой записи «{story.title[:60]}»: {type(exc).__name__}: {str(exc)[:200]}")
     return written
 
 

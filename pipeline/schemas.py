@@ -19,6 +19,11 @@ class Classification(BaseModel):
     is_urgent: bool = Field(description="Ураган, эвакуация, прямая опасность для жизни или имущества")
     is_sensitive: bool = Field(description="Криминал, имена частных лиц, дети, обвинения, суды")
     reason: str = Field(description="Одна короткая фраза: почему такая оценка")
+    buzz: int = Field(
+        default=0,
+        description="Резонанс 0–10, отдельно от важности: насколько история скандальная, необычная и интересная "
+                    "для чтения — о ней спорят, её пересылают друзьям",
+    )
     business_kind: BusinessKind | None = Field(
         default=None,
         description="Только для topic=business: stocks — акции компании на бирже, deals — сделка, other — другое",

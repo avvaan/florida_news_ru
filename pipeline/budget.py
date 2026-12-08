@@ -39,14 +39,17 @@ class BudgetState:
         return is_urgent or not self.urgent_only
 
 
-def counted_articles_today(business: bool = False) -> int:
+def counted_articles_today(business: bool = False, buzz: bool = False) -> int:
     """Заметки, которые идут в дневной лимит: несрочные, не отклонённые и не черновики.
 
-    У раздела «Бизнес» свой лимит, поэтому его заметки считаются отдельно.
+    У раздела «Бизнес» и у резонансных историй свои лимиты, поэтому их заметки считаются отдельно.
     """
     day_start = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
     qs = (Article.objects.filter(created_at__gte=day_start, is_urgent=False)
           .exclude(status__in=[Article.Status.REJECTED, Article.Status.DRAFT]))
+    if buzz:
+        return qs.filter(is_buzz=True).count()
+    qs = qs.filter(is_buzz=False)
     qs = qs.filter(topic__slug=BUSINESS) if business else qs.exclude(topic__slug=BUSINESS)
     return qs.count()
 
@@ -65,10 +68,10 @@ def _counted():
 
 
 def articles_by_group_today() -> Counter:
-    """Несрочные заметки за сегодня по темам (без бизнеса — у него свой лимит)."""
+    """Несрочные заметки за сегодня по темам (без бизнеса и резонансных — у них свои лимиты)."""
     day_start = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
-    slugs = (_counted().filter(created_at__gte=day_start, is_urgent=False).exclude(topic__slug=BUSINESS)
-             .values_list("topic__slug", flat=True))
+    slugs = (_counted().filter(created_at__gte=day_start, is_urgent=False, is_buzz=False)
+             .exclude(topic__slug=BUSINESS).values_list("topic__slug", flat=True))
     return Counter(topic_group(s) for s in slugs)
 
 

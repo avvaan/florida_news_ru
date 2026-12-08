@@ -24,6 +24,7 @@ class SiteSettingsAdmin(admin.ModelAdmin):
         )}),
         ("Качество, лимиты и разнообразие ленты", {"fields": (
             "max_articles_per_day", "max_business_per_day", "max_per_topic_per_day", "urgent_per_topic_12h",
+            "max_buzz_per_day", "min_buzz_score",
             "min_article_words", "default_author",
             "ai_budget_per_day_usd",
         )}),
