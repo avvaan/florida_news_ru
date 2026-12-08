@@ -352,7 +352,19 @@ def build_dashboard() -> dict:
         "sources": sources,
         "community": community_block(now),
         "attention": attention_block(conf, pipeline, budget, sources),
+        "mail": mail_block(),
     }
+
+
+def mail_block() -> dict:
+    """Ящик редакции: настроен ли и сколько непрочитанных (по последнему открытию почты, без IMAP здесь)."""
+    from django.core.cache import cache
+
+    from inbox.models import MailSettings
+    from inbox.views import UNSEEN_CACHE_KEY
+
+    ms = MailSettings.load()
+    return {"ms": ms, "unseen": cache.get(UNSEEN_CACHE_KEY)}
 
 
 # --- подключение к админке ------------------------------------------------------------------------

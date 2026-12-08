@@ -1,0 +1,26 @@
+{% extends "admin/inbox/_base.html" %}
+{% block mail %}
+<div class="mx-bar"><h1>{{ title }}</h1></div>
+{% if original %}
+<p class="mx-note">{% if mode == "forward" %}Пересылаете{% else %}Отвечаете на{% endif %} письмо «{{ original.subject|default:"(без темы)" }}» от {{ original.sender|default:original.sender_email }}.
+  <a href="{% url 'admin:inbox-message' original.uid %}?f={{ folder|urlencode }}">Открыть его</a></p>
+{% endif %}
+<form method="post" enctype="multipart/form-data" class="mx-form" action="{% url 'admin:inbox-compose' %}">{% csrf_token %}
+  {{ form.mode }}{{ form.uid }}{{ form.folder }}
+  {% if form.non_field_errors %}<div class="mx-err">{% for e in form.non_field_errors %}{{ e }}{% endfor %}</div>{% endif %}
+  <div class="row"><label>От</label><div>{{ ms.from_header }}</div></div>
+  {% for f in form %}{% if f.name in "to cc bcc subject" %}
+  <div class="row"><label for="{{ f.id_for_label }}">{{ f.label }}</label><div>{{ f }}{{ f.errors }}{% if f.name == "to" %}<div class="help">Несколько адресов — через запятую</div>{% endif %}</div></div>
+  {% endif %}{% endfor %}
+  <div>{{ form.body }}{{ form.body.errors }}</div>
+  <div class="row" style="margin-top:12px"><label for="{{ form.files.id_for_label }}">Вложения</label><div>{{ form.files }}{{ form.files.errors }}<div class="help">До 20 МБ на письмо</div></div></div>
+  {% if forward_files %}
+  <div class="row"><label></label><div><label style="font-weight:400">{{ form.keep_attachments }} {{ form.keep_attachments.label }}:</label>
+    {% for a in forward_files %}<span class="help">📎 {{ a.filename }} ({{ a.size|filesizeformat }}){% if not forloop.last %}, {% endif %}</span>{% endfor %}</div></div>
+  {% endif %}
+  <div class="actions">
+    <input type="submit" class="default" value="Отправить">
+    <a href="{% if original %}{% url 'admin:inbox-message' original.uid %}?f={{ folder|urlencode }}{% else %}{% url 'admin:inbox-list' %}{% endif %}">Отмена</a>
+  </div>
+</form>
+{% endblock %}

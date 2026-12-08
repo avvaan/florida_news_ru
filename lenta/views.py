@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.core.paginator import Paginator
@@ -20,6 +19,7 @@ from django.views.decorators.http import require_POST
 from comments.models import Comment as NewsComment
 from directory.views import ip_hash
 from immigration import accounts
+from inbox.conf import email_ready
 from news.models import Article, Region
 
 from . import feed as feed_mod
@@ -80,7 +80,7 @@ def feed(request):
         "mine_fresh": any(p.status == Status.PENDING and timezone.now() - p.created_at < timedelta(minutes=2)
                           for p in mine),
         "top_members": top_members(), "bots": Profile.objects.filter(is_bot=True).order_by("pk"),
-        "email_ready": settings.EMAIL_CONFIGURED,
+        "email_ready": email_ready(),
     })
 
 
@@ -330,7 +330,7 @@ def login_start(request):
     nxt = safe_next(request, reverse("lenta:feed"))
     if request.user.is_authenticated:
         return redirect(nxt)
-    if not settings.EMAIL_CONFIGURED:
+    if not email_ready():
         messages.error(request, _("Вход пока не настроен. Загляните позже."))
         return redirect("lenta:feed")
     form = LoginForm(request.POST or None)

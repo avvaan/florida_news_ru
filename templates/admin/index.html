@@ -126,6 +126,21 @@
       <div class="db-meter{% if budget.state.money_exceeded %} is-full{% endif %}"><span style="width: {{ budget.spent_pct }}%"></span></div>
       <div class="db-card__sub">месяц ${{ budget.month_cost|floatformat:2 }} · прогноз ≈ ${{ budget.month_forecast|floatformat:0 }}</div>
     </a>
+    {% if perms.inbox.use_mailbox or perms.inbox.change_mailsettings %}
+    <a class="db-card" href="{% if mail.ms.can_read and perms.inbox.use_mailbox %}{% url 'admin:inbox-list' %}{% else %}{% url 'admin:inbox-settings' %}{% endif %}">
+      <div class="db-card__label">Почта{% if mail.ms.address %} {{ mail.ms.address }}{% endif %}</div>
+      {% if mail.ms.can_read %}
+      <div class="db-card__num">{% if mail.unseen %}{{ mail.unseen.n }} <small>непрочитанных</small>{% else %}✉ <small>открыть ящик</small>{% endif %}</div>
+      <div class="db-card__sub">{% if mail.unseen %}на {{ mail.unseen.at|date:"H:i" }} · {% endif %}письма, ответы, вложения</div>
+      {% elif mail.ms.can_send %}
+      <div class="db-card__num">✓ <small>отправка работает</small></div>
+      <div class="db-card__sub">чтение писем: укажите IMAP-сервер</div>
+      {% else %}
+      <div class="db-card__num">— <small>не настроена</small></div>
+      <div class="db-card__sub">читатели не могут войти — настроить</div>
+      {% endif %}
+    </a>
+    {% endif %}
     <a class="db-card" href="{% url 'admin:stats_dailystat_changelist' %}">
       <div class="db-card__label">Посетители сегодня</div>
       <div class="db-card__num">{{ traffic.today.visitors|intcomma }} <small>вчера {{ traffic.yesterday.visitors|intcomma }}</small></div>

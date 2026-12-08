@@ -3,6 +3,7 @@ djangorestframework==3.18.3
 drf-spectacular==0.30.0
 openai==3.33.0
 anthropic==1.15.0
+cryptography==51.0.1
 pydantic==2.14.1
 feedparser==6.0.14
 requests==2.34.2
