@@ -26,7 +26,7 @@ from . import feed as feed_mod
 from . import auth, moderation, rating
 from .forms import (CodeForm, CommentForm, EmailAddForm, LoginForm, PasswordLoginForm, PostForm, ProfileForm,
                     RecoverForm, RegisterForm, SetLoginForm, SetupForm)
-from .models import Like, Post, PostComment, Profile, Status
+from .models import Like, Post, PostComment, PostImage, Profile, Status
 
 SESSION_EMAIL = "lenta_login_email"
 SESSION_NEXT = "lenta_login_next"
@@ -94,7 +94,7 @@ def post_create(request):
     if response := need_profile(request):
         return response
     profile = profile_of(request.user)
-    form = PostForm(request.POST)
+    form = PostForm(request.POST, request.FILES)
     if profile.is_banned:
         form.add_error(None, _("Публиковать посты вам сейчас нельзя. Напишите редакции, если это ошибка."))
     elif Post.objects.filter(author=request.user, created_at__gte=timezone.now() - timedelta(hours=24)).count() \
@@ -105,6 +105,8 @@ def post_create(request):
         post.author = request.user
         post.ip_hash = ip_hash(request)
         post.save()
+        PostImage.objects.bulk_create([PostImage(post=post, order=n, data=data)
+                                       for n, data in enumerate(form.image_bytes)])
         moderation.start_moderation(post)
         return redirect(f"{reverse('lenta:feed')}#my-posts")
     return render(request, "lenta/post_form_page.html", {"form": form, "profile": profile}, status=400)
@@ -135,7 +137,7 @@ def _comments_tree(post: Post, user):
 @never_cache
 def post_detail(request, pk):
     qs = feed_mod.posts_qs(request.user) if request.user.is_authenticated else Post.objects.select_related(
-        "author__lenta_profile", "region")
+        "author__lenta_profile", "region").prefetch_related(feed_mod.images_prefetch())
     post = qs.filter(pk=pk).first()
     if post is None or (post.status != Status.APPROVED and post.author_id != request.user.pk
                         and not request.user.is_staff):
@@ -237,6 +239,8 @@ def delete(request, kind, pk):
         target.status = Status.DELETED
         target.save(update_fields=["status"])
         moderation.after_change(target)
+        if kind == "post":
+            moderation.drop_images(target)
     messages.success(request, _("Удалено."))
     return redirect(safe_next(request, reverse("lenta:cabinet")))
 
