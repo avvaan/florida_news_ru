@@ -58,16 +58,32 @@ def is_staff_email(email: str) -> bool:
         User.objects.filter(email__iexact=email, is_superuser=True).exists()
 
 
-def send_code(email: str, request) -> None:
+def send_code(email: str, request, where: str | None = None) -> None:
+    """Письмо с кодом. where — куда входят («в ленту TutFlorida»); по умолчанию — иммиграционный помощник."""
     code = f"{secrets.randbelow(1_000_000):06d}"
     LoginCode.objects.filter(email=email, used=False).update(used=True)  # действует только последний код
     LoginCode.objects.create(email=email, code_hash=code_hash(email, code), ip_hash=ip_hash(request))
+    if where is None:
+        body = _("Ваш код для входа в иммиграционный помощник TutFlorida: %(code)s\n\n"
+                 "Код действует 15 минут. Если вы не запрашивали код, просто удалите это письмо.") % {"code": code}
+    else:
+        body = _("Ваш код для входа %(where)s: %(code)s\n\n"
+                 "Код действует 15 минут. Если вы не запрашивали код, просто удалите это письмо.") % {
+            "code": code, "where": where}
     send_mail(
         subject=_("Код входа на TutFlorida: %(code)s") % {"code": code},
-        message=_("Ваш код для входа в иммиграционный помощник TutFlorida: %(code)s\n\n"
-                  "Код действует 15 минут. Если вы не запрашивали код, просто удалите это письмо.") % {"code": code},
-        from_email=settings.DEFAULT_FROM_EMAIL, recipient_list=[email], fail_silently=False,
+        message=body, from_email=settings.DEFAULT_FROM_EMAIL, recipient_list=[email], fail_silently=False,
     )
+
+
+def user_for(email: str):
+    """Учётка читателя по e-mail без согласия помощника: для ленты и блогов. Та же, что у помощника."""
+    User = get_user_model()
+    user, created = User.objects.get_or_create(username=f"{READER_PREFIX}{email}"[:150], defaults={"email": email})
+    if created:
+        user.set_unusable_password()
+        user.save()
+    return user
 
 
 def check_code(email: str, code: str) -> bool:

@@ -158,10 +158,18 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
     # Под ней — случайное объявление из действующих, на каждый показ страницы своё.
     classified = random_classified() if region is None and topic is None and first_page and lead else None
 
+    # Баннер «Ленты» под свежими новостями главной темы: свежий пост читателя или ИИ-автора и счётчики.
+    lenta_banner = None
+    if region is None and topic is None and first_page and lead:
+        from lenta.models import lenta_teaser
+
+        lenta_banner = lenta_teaser()
+
     context = {
         "region": region,
         "topic": topic,
         "lead": lead,
+        "lenta_banner": lenta_banner,
         "featured": featured,
         "daily_guide": daily_guide,
         "guide_banner": guide_banner,

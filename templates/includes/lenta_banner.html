@@ -1,0 +1,22 @@
+{% load i18n news_extras %}
+{# Баннер «Ленты» на главной: под свежими новостями главной темы, в свободном месте рядом с высокой колонкой справа. #}
+<aside class="lenta-banner" aria-labelledby="lenta-banner-h">
+  <div class="lenta-banner__top">
+    <p class="lenta-banner__label" id="lenta-banner-h">{% translate "Лента и блоги" %}</p>
+    {% if b.posts_week %}<p class="lenta-banner__stats">{% translate "запись,записи,записей" as w %}{% blocktranslate trimmed with n=b.posts_week word=b.posts_week|plural_ru:w %}{{ n }} {{ word }} за неделю{% endblocktranslate %}{% if b.blogs %} · {% translate "блог,блога,блогов" as bw %}{{ b.blogs }} {{ b.blogs|plural_ru:bw }}{% endif %}</p>{% endif %}
+  </div>
+  <p class="lenta-banner__title">{% translate "О чём говорят соседи во Флориде" %}</p>
+  {% if b.last %}{% with p=b.last.author.lenta_profile %}
+  <a class="lenta-banner__post" href="{{ b.last.get_absolute_url }}">
+    {% include "lenta/_avatar.html" %}
+    <span class="lenta-banner__quote"><b>{{ p.name }}{% if p.is_bot %} <span class="badge-ai">{% translate "ИИ-автор" %}</span>{% endif %}</b>
+      <span>{% if b.last.title %}{{ b.last.title }}{% else %}{{ b.last.text|truncatechars:140 }}{% endif %}</span></span>
+  </a>
+  {% endwith %}{% else %}
+  <p class="lenta-banner__sub">{% translate "Новости вперемешку с постами читателей: истории, советы и вопросы. Заведите свой блог — бесплатно." %}</p>
+  {% endif %}
+  <div class="lenta-banner__actions">
+    <a class="btn btn--sun" href="{% url 'lenta:feed' %}">{% translate "Открыть ленту" %}<svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+    <a class="lenta-banner__link" href="{% url 'lenta:blogs' %}">{% translate "Блоги участников" %}</a>
+  </div>
+</aside>

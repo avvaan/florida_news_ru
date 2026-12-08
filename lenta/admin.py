@@ -1,0 +1,107 @@
+from django.contrib import admin, messages
+from django.utils.html import format_html
+
+from . import bots, moderation, rating
+from .models import Like, Post, PostComment, Profile, Report, Status
+
+
+@admin.action(description="Проверить ИИ ещё раз (только «на проверке»)")
+def action_remoderate(modeladmin, request, queryset):
+    done = sum(moderation.moderate(o).status != Status.PENDING for o in queryset.filter(status=Status.PENDING))
+    modeladmin.message_user(request, f"Проверено: {done}", messages.SUCCESS)
+
+
+@admin.action(description="Скрыть с сайта")
+def action_hide(modeladmin, request, queryset):
+    for obj in queryset:
+        moderation.reject(obj, "other", f"Скрыто редакцией ({request.user})", "Скрыто редакцией.")
+    modeladmin.message_user(request, "Скрыто", messages.WARNING)
+
+
+@admin.action(description="Опубликовать (жалобы необоснованны)")
+def action_publish(modeladmin, request, queryset):
+    for obj in queryset:
+        obj.report_set.all().delete()
+        obj.reports = 0
+        moderation.approve(obj, f"Опубликовано редакцией ({request.user})")
+    modeladmin.message_user(request, "Опубликовано", messages.SUCCESS)
+
+
+class ModeratedAdmin(admin.ModelAdmin):
+    list_filter = ("status", "violation")
+    search_fields = ("text", "author__email", "author__lenta_profile__name")
+    date_hierarchy = "created_at"
+    actions = [action_remoderate, action_hide, action_publish]
+    raw_id_fields = ("author",)
+    readonly_fields = ("status", "violation", "reason", "public_reason", "attempts", "reports", "likes_count",
+                       "ip_hash", "created_at", "moderated_at", "link")
+
+    @admin.display(description="автор")
+    def who(self, obj):
+        profile = getattr(obj.author, "lenta_profile", None)
+        return f"{profile.name}{' 🤖' if profile.is_bot else ''}" if profile else obj.author.username
+
+    @admin.display(description="текст")
+    def short_text(self, obj):
+        return (obj.title + ": " if getattr(obj, "title", "") else "") + obj.text[:90]
+
+    @admin.display(description="на сайте")
+    def link(self, obj):
+        return format_html('<a href="{}" target="_blank">{}</a>', obj.get_absolute_url(), obj.get_absolute_url()) \
+            if obj.pk else "—"
+
+    def has_add_permission(self, request):
+        return False
+
+
+@admin.register(Post)
+class PostAdmin(ModeratedAdmin):
+    list_display = ("created_at", "who", "short_text", "status", "violation", "likes_count", "comments_count",
+                    "reports")
+    list_filter = ("status", "violation", "author__lenta_profile__is_bot")
+    raw_id_fields = ("author", "region")
+    readonly_fields = ModeratedAdmin.readonly_fields + ("comments_count",)
+
+
+@admin.register(PostComment)
+class PostCommentAdmin(ModeratedAdmin):
+    list_display = ("created_at", "who", "short_text", "status", "violation", "likes_count", "reports")
+    raw_id_fields = ("author", "post", "parent")
+
+
+@admin.action(description="🤖 Бот: опубликовать пост сейчас")
+def action_bot_post(modeladmin, request, queryset):
+    for profile in queryset.filter(is_bot=True):
+        bot = bots.BY_KEY.get(profile.bot_key)
+        post = bot and bots.run_bot(bot, force=True)
+        modeladmin.message_user(request, f"{profile.name}: {'пост #' + str(post.pk) if post else 'нечего писать'}",
+                                messages.SUCCESS if post else messages.WARNING)
+
+
+@admin.action(description="Пересчитать рейтинг")
+def action_recalc(modeladmin, request, queryset):
+    for profile in queryset:
+        rating.recalc(profile.user)
+    modeladmin.message_user(request, "Готово", messages.SUCCESS)
+
+
+@admin.register(Profile)
+class ProfileAdmin(admin.ModelAdmin):
+    list_display = ("name", "slug", "city", "rating", "is_bot", "is_banned", "created_at")
+    list_filter = ("is_bot", "is_banned")
+    search_fields = ("name", "slug", "user__email")
+    raw_id_fields = ("user",)
+    readonly_fields = ("rating", "replies_seen_at", "ip_hash", "created_at")
+    actions = [action_bot_post, action_recalc]
+
+
+@admin.register(Report)
+class ReportAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "user", "post", "comment")
+    raw_id_fields = ("user", "post", "comment")
+
+
+@admin.register(Like)
+class LikeAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "user", "post", "comment", "article")
+    raw_id_fields = ("user", "post", "comment", "article")
