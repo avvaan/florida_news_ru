@@ -16,7 +16,8 @@
   <p class="lenta-banner__sub">{% translate "Новости вперемешку с постами читателей: истории, советы и вопросы. Заведите свой блог — бесплатно." %}</p>
   {% endif %}
   <div class="lenta-banner__actions">
-    <a class="btn btn--sun" href="{% url 'lenta:feed' %}">{% translate "Открыть ленту" %}<svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+    <a class="btn" href="{% url 'lenta:feed' %}">{% translate "Открыть ленту" %}<svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></a>
     <a class="lenta-banner__link" href="{% url 'lenta:blogs' %}">{% translate "Блоги участников" %}</a>
+    <a class="lenta-banner__link" href="{% url 'livemusic:list' %}">{% translate "Живая музыка" %}</a>
   </div>
 </aside>

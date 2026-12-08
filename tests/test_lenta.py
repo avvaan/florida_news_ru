@@ -455,6 +455,7 @@ def test_weekend_events_post():
 def test_front_banner(client, article):
     html = client.get("/").content.decode()
     assert 'class="lenta-banner"' in html and "Открыть ленту" in html
+    assert 'class="lenta-banner__link" href="/blogi/"' in html and 'class="lenta-banner__link" href="/zhivaya-muzyka/"' in html
     anna = member()
     # баннер закэширован на 5 минут, но публикация поста сбрасывает кэш
     moderation.approve(Post.objects.create(author=anna, text="Кто знает, где купить настоящий бородинский хлеб в Тампе?"),
