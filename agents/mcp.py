@@ -206,6 +206,20 @@ TOOLS = [
          "cite us, where to report an error, and links to the site's forms: add a business, a kids' club, a live "
          "music venue, a restaurant, a classified ad, report an error. Use it to send the user to the right form.",
          schema({}), lambda a: data.site_info(a.get("lang")), READ_ONLY),
+    Tool("ask", "Ask TutFlorida",
+         "Ask a question in plain language (Russian, Ukrainian or English) and get a short answer written only from "
+         "TutFlorida materials, with footnotes [n], a list of sources (url, date, verification) and, for storms or "
+         "evacuations, the active alerts and official sources first. Answers «our materials don't cover this» when "
+         "the site has nothing. Personal immigration questions get a refusal with lawyers and free legal help. "
+         "Prefer the specific tools when you know the section; use ask for open questions.",
+         {"type": "object", "additionalProperties": False, "required": ["question"],
+          "properties": {"question": {"type": "string", "maxLength": 500,
+                                      "description": "The user's question, as asked."},
+                         "lang": {"type": "string", "enum": ["ru", "uk", "en"],
+                                  "description": "Answer language; default — the language of the question."}}},
+         None,
+         {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
+         takes_request=True),
     Tool("submit_event", "Suggest an event",
          "Suggest an event for the site's listings on behalf of its organiser. The submission goes through the "
          "same automatic moderation and limits as the form on the site and is published only if approved; the "
@@ -275,6 +289,7 @@ class Call:
     arguments: dict
     status: str
     result: dict
+    logged: bool = False  # ask пишет журнал сам (общая логика с /ask)
 
 
 def run_tool(request, name: str, arguments: dict) -> tuple[dict, Call]:
@@ -294,6 +309,15 @@ def run_tool(request, name: str, arguments: dict) -> tuple[dict, Call]:
         payload = {"error": f"Missing required arguments: {', '.join(missing)}"}
         return tool_result(payload, True), Call(name, arguments, AgentRequest.Status.INVALID, payload)
     try:
+        if name == "ask":
+            from . import ask
+
+            if ask.over_ip_limits(request):
+                payload = {"status": "limited", "answer": ask.text(ask.detect_language(arguments["question"]), "rate")}
+                return tool_result(payload, True), Call(name, arguments, AgentRequest.Status.LIMITED, payload)
+            payload, result = ask.run_logged(arguments["question"], request, channel="mcp", lang=arguments.get("lang"))
+            failed = result.status in ("limited", "busy", "invalid", "error")
+            return tool_result(payload, failed), Call(name, arguments, result.status, payload, logged=True)
         if name == "submit_event":
             payload = actions.submit_event(request, arguments)
             status = {"received": AgentRequest.Status.OK, "limited": AgentRequest.Status.LIMITED}.get(

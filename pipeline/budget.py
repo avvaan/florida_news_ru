@@ -12,7 +12,7 @@ from django.utils import timezone
 from core.models import SiteSettings
 from news.models import BUSINESS, Article
 
-from .models import AICall
+from .models import AGENT_PURPOSES, AICall
 
 
 @dataclass
@@ -87,6 +87,6 @@ def current_budget(conf: SiteSettings | None = None) -> BudgetState:
     return BudgetState(
         articles_today=counted_articles_today(),
         max_articles=conf.max_articles_per_day,
-        spent_today=AICall.objects.today().total_cost(),
+        spent_today=AICall.objects.today().exclude(purpose__in=AGENT_PURPOSES).total_cost(),
         budget=conf.ai_budget_per_day_usd,
     )

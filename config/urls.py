@@ -33,6 +33,9 @@ urlpatterns = [
     path("mcp", agent_views.mcp_endpoint, name="mcp"),
     path("mcp/", agent_views.mcp_endpoint),
     path(".well-known/mcp-registry-auth", core_views.mcp_registry_auth),
+    # Вопрос обычным языком (по образцу NLWeb): ответ только по материалам сайта, со сносками (agents/ask.py).
+    path("ask", agent_views.ask_endpoint, name="ask"),
+    path("ask/", agent_views.ask_endpoint),
     path("healthz", core_views.healthz),
     path("stats/hit/", stats_views.hit, name="stats-hit"),
 ]

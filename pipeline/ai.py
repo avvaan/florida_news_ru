@@ -86,23 +86,30 @@ def get_client(provider: str | None = None):
 
 def ask(*, purpose: str, model: str, system: str, user: str | list, output: type[T],
         max_tokens: int = 2000, story=None, effort: str | None = None, provider: str | None = None,
-        thinking: bool | None = None) -> T:
+        thinking: bool | None = None, timeout: float | None = None) -> T:
     """Один запрос со структурированным ответом. Каждый вызов логируется в AICall.
 
     provider — провайдер для этого вызова (по умолчанию AI_PROVIDER): так проверка дублей идёт
     в Claude Haiku, даже если основной конвейер работает на DeepSeek.
     user — текст или список блоков Anthropic (текст + картинки); картинки понимает только Anthropic.
     thinking — рассуждения DeepSeek перед ответом; по умолчанию включены только для THINKING_PURPOSES.
+    timeout — секунды на вызов без повторов: для запросов, которые держат рабочий поток сайта (/ask). По умолчанию —
+    клиент конвейера (3 минуты, 3 повтора).
     """
     if (provider or settings.AI_PROVIDER) == "anthropic":
         return _ask_anthropic(purpose=purpose, model=model, system=system, user=user, output=output,
-                              max_tokens=max_tokens, story=story, effort=effort)
+                              max_tokens=max_tokens, story=story, effort=effort, timeout=timeout)
     if not isinstance(user, str):
         raise AIError("Картинки в запросе поддерживает только провайдер anthropic")
     if thinking is None:
         thinking = purpose in THINKING_PURPOSES
     return _ask_deepseek(purpose=purpose, model=model, system=system, user=user, output=output,
-                         max_tokens=max_tokens, story=story, thinking=thinking)
+                         max_tokens=max_tokens, story=story, thinking=thinking, timeout=timeout)
+
+
+def _client(provider: str, timeout: float | None):
+    client = get_client(provider)
+    return client.with_options(timeout=timeout, max_retries=0) if timeout else client
 
 
 def _finish(call: AICall, parsed, raise_error: bool = True):
@@ -129,7 +136,7 @@ def json_instruction(output: type[BaseModel]) -> str:
     )
 
 
-def _ask_deepseek(*, purpose, model, system, user, output, max_tokens, story, thinking=False):
+def _ask_deepseek(*, purpose, model, system, user, output, max_tokens, story, thinking=False, timeout=None):
     # Схема дописывается в конец системного промпта: префикс промпта не меняется
     # между вызовами одной задачи, и DeepSeek берёт его из кэша (дешевле в ~10 раз).
     messages = [
@@ -138,9 +145,10 @@ def _ask_deepseek(*, purpose, model, system, user, output, max_tokens, story, th
     ]
     # Один повтор: если модель вернула пустой или битый JSON (у DeepSeek такое бывает) или ушла
     # в рассуждения и не успела ответить — тогда повторяем уже без рассуждений.
-    call, parsed, retryable = _deepseek_once(purpose, model, messages, output, max_tokens, story, thinking)
+    # С таймаутом (запрос держит рабочий поток сайта, /ask) — без повтора.
+    call, parsed, retryable = _deepseek_once(purpose, model, messages, output, max_tokens, story, thinking, timeout)
     truncated_thinking = thinking and call.error == TRUNCATED
-    if not call.success and (retryable or truncated_thinking):
+    if not call.success and (retryable or truncated_thinking) and timeout is None:
         _finish(call, None, raise_error=False)
         log.info("Повтор запроса к DeepSeek после ошибки: %s", call.error)
         call, parsed, _ = _deepseek_once(purpose, model, messages, output, max_tokens, story,
@@ -151,13 +159,13 @@ def _ask_deepseek(*, purpose, model, system, user, output, max_tokens, story, th
 TRUNCATED = "Ответ обрезан по max_tokens"
 
 
-def _deepseek_once(purpose, model, messages, output, max_tokens, story, thinking=False):
+def _deepseek_once(purpose, model, messages, output, max_tokens, story, thinking=False, timeout=None):
     """Возвращает (AICall, parsed | None, можно ли повторить)."""
     import openai
 
     call = AICall(purpose=purpose, model=model, story=story)
     try:
-        response = get_client("deepseek").chat.completions.create(
+        response = _client("deepseek", timeout).chat.completions.create(
             model=model, messages=messages, max_tokens=max_tokens,
             response_format={"type": "json_object"},
             extra_body={"thinking": {"type": "enabled" if thinking else "disabled"}},
@@ -196,7 +204,7 @@ def _deepseek_once(purpose, model, messages, output, max_tokens, story, thinking
 _EFFORT_UNSUPPORTED_PREFIXES = ("claude-haiku-4-5", "claude-sonnet-4-5", "claude-3")
 
 
-def _ask_anthropic(*, purpose, model, system, user, output, max_tokens, story, effort):
+def _ask_anthropic(*, purpose, model, system, user, output, max_tokens, story, effort, timeout=None):
     import anthropic
 
     kwargs = dict(
@@ -211,7 +219,7 @@ def _ask_anthropic(*, purpose, model, system, user, output, max_tokens, story, e
 
     call = AICall(purpose=purpose, model=model, story=story)
     try:
-        response = get_client("anthropic").messages.parse(**kwargs)
+        response = _client("anthropic", timeout).messages.parse(**kwargs)
     except anthropic.APIError as exc:
         call.success = False
         call.error = f"{type(exc).__name__}: {exc}"[:2000]

@@ -126,6 +126,22 @@ class SiteSettings(models.Model):
         "показывать до", null=True, blank=True, help_text="Пусто — пока не уберут вручную",
     )
 
+    # Вопросы чужих ИИ-агентов к /ask (agents/ask.py): свой выключатель и свой дневной потолок, отдельно от
+    # бюджета конвейера новостей.
+    ask_enabled = models.BooleanField(
+        "/ask: отвечать ИИ-агентам", default=False, db_default=False,
+        help_text="Ответы на вопросы обычным языком (/ask и инструмент ask в MCP) с помощью модели. Выключено — "
+                  "агенты получают «временно недоступно», остальные инструменты MCP работают",
+    )
+    ask_budget_per_day_usd = models.DecimalField(
+        "/ask: потолок расходов в день, $", max_digits=6, decimal_places=2, default=Decimal("1.00"),
+        db_default=Decimal("1.00"),
+        help_text="Дальше — «попробуйте завтра». В бюджет конвейера новостей эти расходы не входят",
+    )
+    ask_per_ip_per_day = models.PositiveSmallIntegerField(
+        "/ask: вопросов в день с одного адреса", default=60, db_default=60,
+    )
+
     class Meta:
         verbose_name = "настройки"
         verbose_name_plural = "настройки"

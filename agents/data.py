@@ -88,6 +88,11 @@ def today() -> date:
     return timezone.localdate()
 
 
+def soft_terms(words: list[str]) -> list[str]:
+    """Основы покороче для второй попытки поиска: «дети» → «дет» найдёт «Детский праздник»."""
+    return [w[:max(3, len(w) - 2)] if len(w) >= 4 and not w.isascii() else w for w in words]
+
+
 # --- Статус проверки ------------------------------------------------------------------------------
 
 NOTES = {
@@ -403,8 +408,10 @@ def upcoming_events(region: str = "", date_from=None, date_to=None, query: str =
     reg = _region(region)
     if reg is not None and not reg.is_statewide:
         qs = qs.filter(region=reg)
+    fields = ["title", "description", "title_uk", "description_uk", "city", "venue"]
     if query and (words := terms(query)):
-        qs = qs.filter(match(["title", "description", "title_uk", "description_uk", "city", "venue"], words))
+        qs = qs.filter(match(fields, words)) if qs.filter(match(fields, words)).exists() else \
+            qs.filter(match(fields, soft_terms(words)))
     items = [event_item(e, lang) for e in qs[: clamp(limit, 10)]]
     return {"items": items, "date_from": iso(start), "date_to": iso(end),
             "note": None if items else "No upcoming events on the site for these filters."}
@@ -599,7 +606,9 @@ def kids_clubs(city: str = "", category: str = "", age: int | None = None, class
     if class_language in ("ru", "uk", "en"):
         qs = qs.filter(**{f"lang_{class_language}": True})
     if query and (words := terms(query)):
-        qs = qs.filter(match(["name", "description", "description_uk"], words))
+        fields = ["name", "description", "description_uk"]
+        qs = qs.filter(match(fields, words)) if qs.filter(match(fields, words)).exists() else \
+            qs.filter(match(fields, soft_terms(words)))
     items = [club_item(c, lang) for c in qs[: clamp(limit, 10)]]
     return {"items": items, "note": None if items else "No published clubs for these filters."}
 
