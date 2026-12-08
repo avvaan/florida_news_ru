@@ -75,6 +75,10 @@ class Event(Translatable):
     contact_name = models.CharField("контактное лицо", max_length=120)
     contact_email = models.EmailField("e-mail для связи")
     ip_hash = models.CharField("IP (хэш)", max_length=32, blank=True, db_index=True)
+    from_agent = models.BooleanField(
+        "от ИИ-агента", default=False, db_default=False,
+        help_text="Заявка пришла через публичный MCP-сервер (/mcp), а не через форму. Проверка та же, что у формы",
+    )
 
     violation = models.CharField("нарушение", max_length=30, blank=True)
     reason = models.TextField("решение ИИ: почему", blank=True)

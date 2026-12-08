@@ -64,6 +64,13 @@ def llms_txt(request):
     return HttpResponse(build(), content_type="text/plain; charset=utf-8")
 
 
+def mcp_registry_auth(request):
+    """Подтверждение домена для официального реестра MCP (mcp-publisher login http): строка из окружения."""
+    if not settings.MCP_REGISTRY_AUTH:
+        raise Http404
+    return HttpResponse(settings.MCP_REGISTRY_AUTH + "\n", content_type="text/plain; charset=utf-8")
+
+
 def search(request):
     """Поиск по сайту. Страница результатов закрыта noindex (бесконечные вариации запросов)."""
     from . import search as site_search

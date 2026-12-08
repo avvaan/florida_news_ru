@@ -130,6 +130,13 @@ def _lines() -> list[str]:
         _link("О сайте", reverse("core-about"), "who we are, how notes are prepared with AI, editors, contacts"),
         _link("Исправления", reverse("core-corrections"), "how to report an error and corrections we made"),
         "",
+        "## For AI agents",
+        "",
+        _link("MCP server", "/mcp",
+              "public Model Context Protocol server, no sign-in (Streamable HTTP without sessions; protocol "
+              "2026-07-28 and 2025-11-25): search, news, active weather alerts, events, guides, directory, kids' "
+              "clubs, live music, restaurants, places, plus one action — suggest an event for moderation"),
+        "",
         "## Optional",
         "",
         _link("Sitemap", "/sitemap.xml", "all indexable pages"),

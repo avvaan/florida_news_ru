@@ -37,19 +37,19 @@ def action_drop_image(modeladmin, request, queryset):
 class EventAdmin(admin.ModelAdmin):
     list_display = ("starts_on", "title", "city", "language", "status", "violation", "image_status", "preview",
                     "contact_email")
-    list_filter = ("status", "language", "violation", "image_status", "region")
+    list_filter = ("status", "language", "from_agent", "violation", "image_status", "region")
     search_fields = ("title", "description", "venue", "organizer", "contact_email", "contact_name", "url")
     date_hierarchy = "starts_on"
     actions = [action_remoderate, action_reject, action_drop_image]
     exclude = ("image_data",)
     readonly_fields = ("token", "status", "violation", "reason", "public_reason", "image_status", "image_url",
                        "image_file_id", "image_note", "contact_name", "contact_email", "ip_hash", "attempts",
-                       "created_at", "moderated_at")
+                       "created_at", "moderated_at", "from_agent")
     fieldsets = (
         (None, {"fields": ("title", "description", "starts_on", "starts_at", "ends_on", "slug", "language")}),
         ("Где", {"fields": ("venue", "address", "city", "region", "price", "url", "organizer")}),
         ("Модерация", {"fields": ("status", "violation", "reason", "public_reason", "attempts", "created_at",
-                                  "moderated_at"),
+                                  "moderated_at", "from_agent"),
                        "description": "Событие одобряет или отклоняет ИИ. Снять с публикации — действие в списке."}),
         ("Картинка", {"fields": ("image_status", "image_url", "image_file_id", "image_note")}),
         ("Заявитель (не публикуется)", {"fields": ("contact_name", "contact_email", "ip_hash", "token")}),

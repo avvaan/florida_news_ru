@@ -57,6 +57,8 @@ SITE_NAME = "TutFlorida"
 # приставку срезаем, иначе подтверждение через HTML-тег не проходит.
 GOOGLE_SITE_VERIFICATION = os.environ.get("GOOGLE_SITE_VERIFICATION", "").strip().removeprefix(
     "google-site-verification=").strip()
+# Подтверждение домена для официального реестра MCP: строка «v=MCPv1; k=ed25519; p=…» (docs/AI_AGENTS.md).
+MCP_REGISTRY_AUTH = os.environ.get("MCP_REGISTRY_AUTH", "").strip()
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -86,6 +88,7 @@ INSTALLED_APPS = [
     "livemusic",
     "food",
     "immigration",
+    "agents",
     "rest_framework",
     "rest_framework.authtoken",
     "drf_spectacular",
