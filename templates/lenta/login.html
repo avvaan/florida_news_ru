@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Вход в ленту и блоги" %} — {{ site_name }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block content %}
+<div class="wrap">
+  <section class="story story--page dir-form">
+    <h1 class="story__title">{% translate "Вход и регистрация" %}</h1>
+    <p class="story__lede">{% translate "Пароль не нужен: пришлём одноразовый код на почту. Если вы у нас впервые, после кода предложим выбрать имя — это и есть регистрация." %}</p>
+    <form class="dir-form__form" method="post" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ next }}">
+      {% if form.non_field_errors %}<div class="dir-form__error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+      <div class="dir-form__trap" aria-hidden="true"><label for="id_company">{% translate "Компания" %}</label>{{ form.company }}</div>
+      {% include "classifieds/_field.html" with field=form.email %}
+      <button class="btn" type="submit">{% translate "Получить код" %}</button>
+      <p class="dir-form__help">{% translate "Тот же вход, что у иммиграционного помощника. E-mail на сайте не показываем." %} <a href="{% url 'core-page' 'privacy' %}">{% translate "Политика конфиденциальности" %}</a></p>
+    </form>
+  </section>
+</div>
+{% endblock %}

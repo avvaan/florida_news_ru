@@ -58,6 +58,7 @@ urlpatterns += i18n_patterns(
     path("zhivaya-muzyka/", include("livemusic.urls")),
     path("gde-poest/", include("food.urls")),
     path("immigration/", include("immigration.urls")),
+    path("", include("lenta.urls")),
     path("", include("hubs.urls")),
     path("", include("news.urls")),
     prefix_default_language=False,

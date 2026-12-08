@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% load i18n news_extras %}
+{% block title %}{% translate "Мой кабинет" %} — {{ site_name }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block content %}
+<div class="wrap">
+  <header class="blog-head">
+    {% include "lenta/_avatar.html" with p=profile big=True %}
+    <div class="blog-head__text">
+      <h1 class="story__title">{{ profile.name }}</h1>
+      <p class="blog-head__who">{{ profile.level }} · {% blocktranslate trimmed with n=profile.rating %}рейтинг {{ n }}{% endblocktranslate %}{% if profile.city %} · {{ profile.city }}{% endif %}</p>
+      <div class="cab-links"><a href="{{ profile.get_absolute_url }}">{% translate "Мой блог" %}</a> · <a href="{% url 'lenta:feed' %}">{% translate "Лента" %}</a> ·
+        <form class="cab-logout" method="post" action="{% url 'lenta:logout' %}">{% csrf_token %}<button type="submit">{% translate "Выйти" %}</button></form></div>
+    </div>
+  </header>
+  {% include "lenta/_messages.html" %}
+  <nav class="cab-tabs" aria-label="{% translate "Разделы кабинета" %}">
+    <a class="chip{% if tab == 'posts' %} is-current{% endif %}" href="{% url 'lenta:cabinet' %}">{% translate "Мои посты" %}</a>
+    <a class="chip{% if tab == 'comments' %} is-current{% endif %}" href="{% url 'lenta:cabinet-tab' 'comments' %}">{% translate "Мои комментарии" %}</a>
+    <a class="chip{% if tab == 'replies' %} is-current{% endif %}" href="{% url 'lenta:cabinet-tab' 'replies' %}">{% translate "Ответы мне" %}{% if unread %} <span class="count">{{ unread }}</span>{% endif %}</a>
+    <a class="chip{% if tab == 'rating' %} is-current{% endif %}" href="{% url 'lenta:cabinet-tab' 'rating' %}">{% translate "Рейтинг" %}</a>
+    <a class="chip{% if tab == 'profile' %} is-current{% endif %}" href="{% url 'lenta:cabinet-tab' 'profile' %}">{% translate "Профиль" %}</a>
+  </nav>
+
+  <section class="cab">
+  {% if tab == "posts" %}
+    {% for p in posts %}
+    <article class="cab-item">
+      <p class="cab-item__meta"><span class="st st--{{ p.status }}">{{ p.get_status_display }}</span> <time datetime="{{ p.created_at|date:'c' }}">{{ p.created_at|ago }}</time>{% if p.status == "approved" %} · ♥ {{ p.likes_count }} · {% translate "комментариев" %}: {{ p.comments_count }}{% endif %}</p>
+      {% if p.title %}<h3 class="cab-item__title">{{ p.title }}</h3>{% endif %}
+      <p class="cab-item__text">{{ p.text|truncatechars:300 }}</p>
+      {% if p.status == "rejected" and p.public_reason %}<p class="cab-item__reason">{{ p.public_reason }}</p>{% endif %}
+      <div class="cab-item__actions">{% if p.status == "approved" %}<a href="{{ p.get_absolute_url }}">{% translate "Открыть" %}</a>{% endif %}
+        <form method="post" action="{% url 'lenta:delete' 'post' p.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button type="submit" onclick="return confirm('{% translate "Удалить пост?" %}')">{% translate "Удалить" %}</button></form></div>
+    </article>
+    {% empty %}
+    <div class="empty"><p class="empty__title">{% translate "Вы ещё ничего не написали" %}</p><a class="btn" href="{% url 'lenta:feed' %}">{% translate "Написать первый пост" %}</a></div>
+    {% endfor %}
+    {% with page_obj=posts %}{% include "includes/pager.html" %}{% endwith %}
+
+  {% elif tab == "comments" %}
+    {% for c in comments %}
+    <article class="cab-item">
+      <p class="cab-item__meta"><span class="st st--{{ c.status }}">{{ c.get_status_display }}</span> <time datetime="{{ c.created_at|date:'c' }}">{{ c.created_at|ago }}</time> · {% translate "к посту" %} <a href="{{ c.post.get_absolute_url }}">«{% if c.post.title %}{{ c.post.title }}{% else %}{{ c.post.text|truncatechars:60 }}{% endif %}»</a></p>
+      <p class="cab-item__text">{{ c.text|truncatechars:300 }}</p>
+      {% if c.status == "rejected" and c.public_reason %}<p class="cab-item__reason">{{ c.public_reason }}</p>{% endif %}
+    </article>
+    {% endfor %}
+    {% if news_comments %}
+    <h2 class="feed__h cab__h">{% translate "Комментарии к новостям и отзывы" %}</h2>
+    {% for c in news_comments %}
+    <article class="cab-item">
+      <p class="cab-item__meta"><span class="st st--{{ c.status }}">{{ c.get_status_display }}</span> <time datetime="{{ c.created_at|date:'c' }}">{{ c.created_at|ago }}</time> · <a href="{{ c.get_absolute_url }}">{% if c.article %}{{ c.article.tr.title }}{% else %}{{ c.listing.name }}{% endif %}</a></p>
+      <p class="cab-item__text">{{ c.text|truncatechars:300 }}</p>
+    </article>
+    {% endfor %}
+    {% endif %}
+    {% if not comments and not news_comments %}<div class="empty"><p class="empty__title">{% translate "Комментариев пока нет" %}</p></div>{% endif %}
+
+  {% elif tab == "replies" %}
+    {% for r in replies %}
+    {% with p=r.author.lenta_profile %}
+    <article class="cab-item{% if r.is_new %} cab-item--new{% endif %}">
+      <p class="cab-item__meta">{% include "lenta/_avatar.html" %} <b>{{ p.name }}</b> {% if r.parent and r.parent.author_id == user.pk %}{% translate "ответил(а) на ваш комментарий" %}{% else %}{% translate "прокомментировал(а) ваш пост" %}{% endif %} · <time datetime="{{ r.created_at|date:'c' }}">{{ r.created_at|ago }}</time>{% if r.is_new %} <span class="st st--new">{% translate "новое" %}</span>{% endif %}</p>
+      <p class="cab-item__text">{{ r.text|truncatechars:300 }}</p>
+      <div class="cab-item__actions"><a href="{{ r.get_absolute_url }}">{% translate "Открыть разговор" %}</a> · <a href="{{ r.post.get_absolute_url }}?reply={% if r.parent %}{{ r.parent.pk }}{% else %}{{ r.pk }}{% endif %}&amp;to={{ r.pk }}#reply-{% if r.parent %}{{ r.parent.pk }}{% else %}{{ r.pk }}{% endif %}">{% translate "Ответить" %}</a></div>
+    </article>
+    {% endwith %}
+    {% empty %}
+    <div class="empty"><p class="empty__title">{% translate "Ответов пока нет" %}</p><p>{% translate "Когда кто-то прокомментирует ваш пост или ответит вам, это появится здесь." %}</p></div>
+    {% endfor %}
+
+  {% elif tab == "rating" %}
+    <div class="rating">
+      <div class="rating__big"><b>{{ profile.rating }}</b><span>{{ profile.level }}</span></div>
+      <p class="rating__place">{% blocktranslate trimmed with n=place total=members %}{{ n }}-е место из {{ total }} участников{% endblocktranslate %}</p>
+      {% if profile.next_level %}{% with nl=profile.next_level %}<p class="rating__next">{% translate "балл,балла,баллов" as pw %}{% blocktranslate trimmed with need=nl.2 level=nl.1 word=nl.2|plural_ru:pw %}До уровня «{{ level }}» осталось {{ need }} {{ word }}.{% endblocktranslate %}</p>
+      <progress class="rating__bar" max="{{ nl.0 }}" value="{{ profile.rating }}"></progress>{% endwith %}{% endif %}
+    </div>
+    <table class="rating__table">
+      <thead><tr><th>{% translate "За что" %}</th><th>{% translate "Сколько" %}</th><th>{% translate "Баллы" %}</th></tr></thead>
+      <tbody>
+        <tr><td>{% translate "Опубликованные посты" %}</td><td>{{ stats.posts }}</td><td>× {{ points.post }}</td></tr>
+        <tr><td>{% translate "Опубликованные комментарии" %}</td><td>{{ stats.comments }}</td><td>× {{ points.comment }}</td></tr>
+        <tr><td>{% translate "Лайки от других участников" %}</td><td>{{ stats.likes }}</td><td>× {{ points.like }}</td></tr>
+      </tbody>
+    </table>
+    <p class="dir-form__help">{% translate "раз,раза,раз" as tw %}{% blocktranslate trimmed with n=stats.replies word=stats.replies|plural_ru:tw %}Ваши посты прокомментировали {{ n }} {{ word }}. Удалённые и скрытые записи в рейтинг не идут.{% endblocktranslate %}</p>
+    {% if top %}
+    <h2 class="feed__h cab__h">{% translate "Лучшие участники" %}</h2>
+    <ol class="lenta-top lenta-top--wide">
+      {% for m in top %}<li{% if m.pk == profile.pk %} class="is-me"{% endif %}><a href="{{ m.get_absolute_url }}">{% include "lenta/_avatar.html" with p=m %}<span>{{ m.name }}<span class="lenta-me__meta">{{ m.level }} · {{ m.rating }}</span></span></a></li>{% endfor %}
+    </ol>
+    {% endif %}
+
+  {% elif tab == "profile" %}
+    <form class="dir-form__form" method="post">
+      {% csrf_token %}
+      {% include "classifieds/_field.html" with field=form.name %}
+      {% include "classifieds/_field.html" with field=form.city %}
+      {% include "classifieds/_field.html" with field=form.blog_title %}
+      {% include "classifieds/_field.html" with field=form.about %}
+      <button class="btn" type="submit">{% translate "Сохранить" %}</button>
+    </form>
+    <p class="dir-form__help cab__email">{% blocktranslate trimmed with email=user.email %}Вы входите по e-mail {{ email }}. Он не публикуется.{% endblocktranslate %}</p>
+  {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% load i18n %}{# Форма нового поста. Без профиля — приглашение войти. #}
+{% if profile %}
+<form class="composer" method="post" action="{% url 'lenta:post-create' %}">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="dir-form__error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+  <div class="composer__head">{% include "lenta/_avatar.html" with p=profile %}<label class="composer__label" for="{{ form.text.id_for_label }}">{% blocktranslate trimmed with name=profile.name %}Что у вас нового, {{ name }}?{% endblocktranslate %}</label></div>
+  {{ form.text }}
+  {% for e in form.text.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}
+  <details class="composer__more"{% if form.title.value or form.title.errors %} open{% endif %}>
+    <summary>{% translate "Заголовок и регион" %}</summary>
+    <div class="composer__row">
+      <label>{% translate "Заголовок (для записи в блоге)" %} {{ form.title }}</label>
+      <label>{% translate "Где" %} {{ form.region }}</label>
+    </div>
+    {% for e in form.title.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}
+  </details>
+  <div class="composer__foot">
+    <p class="dir-form__help">{% translate "Без рекламы, ссылок, грубости и чужих личных данных. Пост проверит автоматическая модерация." %}</p>
+    <button class="btn" type="submit">{% translate "Опубликовать" %}</button>
+  </div>
+</form>
+{% else %}
+<div class="composer composer--guest">
+  <p class="composer__label">{% translate "Пишите в ленту, ведите свой блог, комментируйте и ставьте лайки" %}</p>
+  {% if email_ready %}<a class="btn" href="{% url 'lenta:login' %}?next={{ request.path }}">{% translate "Войти по e-mail" %}</a>
+  <p class="dir-form__help">{% translate "Пароль не нужен — пришлём код на почту. Первый вход — это и есть регистрация." %}</p>{% else %}<p class="dir-form__help">{% translate "Регистрация откроется совсем скоро." %}</p>{% endif %}
+</div>
+{% endif %}
