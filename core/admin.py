@@ -50,3 +50,9 @@ class SiteSettingsAdmin(admin.ModelAdmin):
 class PageAdmin(admin.ModelAdmin):
     list_display = ("title", "slug", "in_footer", "order", "updated_at")
     list_editable = ("in_footer", "order")
+
+
+# Главная админки — сводка: что требует внимания, конвейер, расходы, публикации, посещаемость.
+from .dashboard import install as install_dashboard  # noqa: E402
+
+install_dashboard(admin.site)
