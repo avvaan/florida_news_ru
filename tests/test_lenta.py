@@ -478,3 +478,12 @@ def test_admin_temp_password(client):
     client.logout()
     resp = client.post("/lenta/vhod/", {"method": "password", "pw-login": "olga.t", "pw-password": password})
     assert resp.status_code == 302
+
+
+def test_header_links_for_guest_member_and_staff(client):
+    page = client.get("/lenta/").content.decode()
+    assert 'class="auth-btn" href="/lenta/registraciya/' in page and 'href="/lenta/vhod/?next=' in page
+    staff = get_user_model().objects.create_user("editor", password="x", is_staff=True)
+    client.force_login(staff)
+    page = client.get("/lenta/").content.decode()
+    assert 'href="/kabinet/"' in page and 'href="/admin/"' in page and "auth-btn" not in page
