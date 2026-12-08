@@ -5170,3 +5170,19 @@ msgstr[2] "Інформація могла застаріти: перевіря�
 #, python-format
 msgid "Сверено с сайтом ресторана %(date)s"
 msgstr "Звірено із сайтом ресторану %(date)s"
+
+#: templates/includes/guide_banner.html
+msgid "Новый гайд"
+msgstr "Новий гайд"
+
+#: templates/includes/guide_banner.html
+msgid "Читать гайд"
+msgstr "Читати гайд"
+
+#: templates/includes/guide_banner.html
+msgid "Полезные гайды"
+msgstr "Корисні гайди"
+
+#: templates/includes/guide_banner.html
+msgid "Все гайды"
+msgstr "Усі гайди"

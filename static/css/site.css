@@ -1293,3 +1293,20 @@ mark.verify { background: var(--sun); color: var(--ink); padding: 0 4px; border-
 .vc-banner:hover .vc-banner__btn { background: #ffd866; }
 @media print { .vc-banner { display: none !important; } }
 .dir .vc-banner { margin-top: 22px; }
+
+/* Баннер гайдов в ленте главной: новый гайд неделю после публикации, потом случайные гайды */
+.guide-banner { display: grid; grid-template-columns: minmax(120px, 200px) 1fr; gap: 18px; align-items: center; margin-block: 18px;
+  padding: 14px; border-radius: 12px; background: var(--sun-soft); color: var(--ink); text-decoration: none; }
+.guide-banner--list { grid-template-columns: 1fr; padding: 16px 18px; }
+.guide-banner__img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius); background: var(--mist); }
+.guide-banner__text { display: grid; gap: 6px; min-width: 0; }
+.guide-banner__label { font: 800 .72rem/1 var(--display); letter-spacing: .07em; text-transform: uppercase; color: var(--gulf-deep); }
+.guide-banner__title { font-size: 1.12rem; line-height: 1.25; letter-spacing: -.01em; }
+.guide-banner__sub { color: var(--ink); opacity: .8; line-height: 1.45; font-size: .94rem; }
+.guide-banner__more { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--gulf-deep); text-decoration: none; }
+.guide-banner__links { display: grid; gap: 6px; margin: 2px 0; padding: 0; list-style: none; }
+.guide-banner__links a { font-weight: 700; line-height: 1.3; text-decoration: none; }
+.guide-banner__links a::before { content: "→ "; color: var(--gulf-deep); }
+a.guide-banner:hover .guide-banner__title, .guide-banner__links a:hover, .guide-banner__more:hover { text-decoration: underline; text-decoration-color: var(--gulf-deep); text-underline-offset: 3px; }
+@media (max-width: 520px) { .guide-banner { grid-template-columns: 1fr; } .guide-banner__sub { display: none; } }
+@media print { .guide-banner { display: none !important; } }
