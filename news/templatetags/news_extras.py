@@ -332,3 +332,10 @@ def event_jsonld(event) -> str:
         if event.is_free:
             data["offers"].update({"price": "0", "priceCurrency": "USD"})
     return _jsonld(data)
+
+
+@register.filter
+def money(value) -> str:
+    """{{ 1234.5|money }} → «$1 234,50», как в гайдах."""
+    from guides.visit_cost import money as fmt
+    return "" if value is None or value == "" else fmt(value)

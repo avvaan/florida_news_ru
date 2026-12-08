@@ -1,6 +1,7 @@
 from django.http import Http404
 from django.shortcuts import get_object_or_404, render
 
+from . import visit_cost as vc
 from .models import Guide
 
 
@@ -20,3 +21,37 @@ def guide_detail(request, slug):
         others += list(published.exclude(pk__in=[g.pk for g in others]).order_by("order", "title")[: 6 - len(others)])
     return render(request, "guides/detail.html", {"guide": guide, "others": others,
                                                   "is_preview": not guide.is_published})
+
+
+VISIT_COST_SOURCES = [
+    ("CMS", "https://www.cms.gov/nosurprises", "No Surprises Act: Ending Surprise Medical Bills"),
+    ("CMS", "https://www.cms.gov/initiatives/your-patient-rights/medical-bill-rights/know-your-rights/insurance",
+     "Know your medical bill rights when using insurance"),
+    ("CMS", "https://www.cms.gov/initiatives/your-patient-rights/medical-bill-rights/know-your-rights/without-insurance",
+     "Know your medical bill rights when not using insurance"),
+    ("CMS", "https://www.cms.gov/initiatives/your-patient-rights/medical-bill-rights/get-help/guides-resources/what-good-faith-estimate",
+     "What is a good faith estimate?"),
+    ("CMS", "https://www.cms.gov/initiatives/your-patient-rights/medical-bill-rights/get-help/dispute-bill",
+     "Dispute a medical bill"),
+    ("CMS", "https://www.cms.gov/initiatives/your-patient-rights/medical-bill-rights/get-help/guides-resources/terms-you-should-know",
+     "Health insurance terms you should know"),
+]
+
+
+def visit_cost(request):
+    """Калькулятор стоимости визита к врачу: расчёт на сервере по GET, работает без JavaScript."""
+    mode = "self" if request.GET.get("mode") == "self" else "insured"
+    submitted = "calc" in request.GET
+    form_class = vc.SelfPayForm if mode == "self" else vc.InsuredForm
+    form = form_class(request.GET if submitted else None)
+    result = None
+    if submitted and form.is_valid():
+        result = (vc.calculate_self_pay(form.cleaned_data) if mode == "self"
+                  else vc.calculate_insured(form.cleaned_data))
+    related = list(Guide.objects.published().filter(slug__in=["bez-strahovki", "kak-najti-vracha",
+                                                              "medstrahovka-marketplace-medicaid", "medicare"]))
+    return render(request, "guides/visit_cost.html", {
+        "mode": mode, "form": form, "submitted": submitted, "result": result,
+        "help_desk": vc.HELP_DESK, "sources": VISIT_COST_SOURCES, "related": related,
+        "threshold": vc.DISPUTE_THRESHOLD, "dispute_days": vc.DISPUTE_DAYS,
+    })

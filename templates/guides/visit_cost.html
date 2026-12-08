@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% load static news_extras %}
+{% block title %}Сколько стоит визит к врачу: калькулятор со страховкой и без — {{ site_name }}{% endblock %}
+{% block description %}Посчитайте, сколько вы заплатите врачу во Флориде: франшиза, копей, coinsurance, врач вне сети и ER по закону No Surprises Act. Без страховки — оценка Good Faith Estimate и спор о счёте от $400.{% endblock %}
+{% block canonical %}{% url 'guides:visit-cost' as vc_url %}{{ vc_url|absolute }}{% endblock %}
+{% block robots %}{% if submitted %}noindex, follow{% else %}{{ block.super }}{% endif %}{% endblock %}
+{% block og %}{% url 'guides:visit-cost' as vc_url %}{% include "includes/og.html" with title="Сколько стоит визит к врачу: калькулятор" description="Франшиза, копей, врач вне сети, ER и счёт без страховки — посчитайте свою долю и проверьте права по закону No Surprises Act." url=vc_url image="covers/health-2" %}{% endblock %}
+{% block head %}{% url 'news:home' as home_url %}{% url 'guides:list' as guides_url %}{% url 'guides:visit-cost' as vc_url %}{% breadcrumbs_jsonld "Главная" home_url "Гайды" guides_url "Калькулятор визита к врачу" vc_url %}{% endblock %}
+{% block content %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="Навигация">
+    <a href="{% url 'news:home' %}">Главная</a><span aria-hidden="true">/</span><a href="{% url 'guides:list' %}">Гайды</a><span aria-hidden="true">/</span><a href="{% url 'guides:list' %}#health">Медицина</a>
+  </nav>
+  <div class="story-layout">
+    <section class="story vc">
+      <header class="story__head">
+        <h1 class="story__title">Сколько будет стоить визит к врачу</h1>
+        <p class="story__lede">Посчитайте свою долю по страховке или проверьте счёт, если платите сами. Правила — по федеральному закону No Surprises Act и разъяснениям CMS.</p>
+      </header>
+
+      <nav class="vc__tabs" aria-label="Как вы платите">
+        <a class="vc__tab{% if mode == 'insured' %} is-current{% endif %}" href="?mode=insured"{% if mode == 'insured' %} aria-current="page"{% endif %}>Со страховкой</a>
+        <a class="vc__tab{% if mode == 'self' %} is-current{% endif %}" href="?mode=self"{% if mode == 'self' %} aria-current="page"{% endif %}>Без страховки</a>
+      </nav>
+
+      {% if mode == "insured" %}
+      <form class="vc__form dir-form__form" method="get" action="{% url 'guides:visit-cost' %}#result" novalidate>
+        <input type="hidden" name="mode" value="insured">
+        {% if form.non_field_errors %}<div class="dir-form__error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+        <fieldset class="vc__choice">
+          <legend>{{ form.setting.label }}</legend>
+          {% for radio in form.setting %}<label class="vc__option">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>{% endfor %}
+        </fieldset>
+        {% include "guides/_vc_field.html" with field=form.allowed %}
+        {% include "guides/_vc_field.html" with field=form.billed cls="vc-hide-innet" %}
+        <fieldset class="vc__choice">
+          <legend>{{ form.plan_rule.label }}</legend>
+          {% for radio in form.plan_rule %}<label class="vc__option">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>{% endfor %}
+        </fieldset>
+        <div class="vc__row">
+          {% include "guides/_vc_field.html" with field=form.deductible_left cls="vc-hide-copayonly" %}
+          {% include "guides/_vc_field.html" with field=form.copay cls="vc-hide-coins" %}
+          {% include "guides/_vc_field.html" with field=form.coinsurance cls="vc-hide-copay" %}
+          {% include "guides/_vc_field.html" with field=form.oop_left %}
+        </div>
+        <div class="dir-form__field dir-form__check vc-only-oonfac"><label>{{ form.consent_signed }} {{ form.consent_signed.label }}</label></div>
+        <div class="dir-form__field dir-form__check vc-only-oon"><label>{{ form.oon_not_covered }} {{ form.oon_not_covered.label }}</label></div>
+        <button class="btn" type="submit" name="calc" value="1">Посчитать</button>
+      </form>
+
+      {% if result %}
+      <section class="vc__result" id="result" aria-labelledby="result-h" tabindex="-1">
+        <h2 class="vc__result-h" id="result-h">Вы заплатите примерно</h2>
+        <p class="vc__total">{{ result.you_pay|money }}</p>
+        <p class="vc__sub">Страховая заплатит {{ result.plan_pays|money }}{% if result.balance_bill %}; ещё {{ result.balance_bill|money }} — доплата врачу вне сети{% endif %}.</p>
+        {% if result.protected %}<p class="vc__flag vc__flag--ok">Вас защищает No Surprises Act: больше {{ result.cost_sharing|money }} за этот визит с вас брать не вправе{% if result.avoided %} — без закона врач мог бы выставить ещё {{ result.avoided|money }}{% endif %}.</p>{% endif %}
+        {% if result.lines %}
+        <table class="vc__lines">
+          <caption class="visually-hidden">Из чего складывается сумма</caption>
+          <tbody>
+            {% for l in result.lines %}<tr><th scope="row">{{ l.label }}{% if l.note %}<span>{{ l.note }}</span>{% endif %}</th><td>{{ l.amount|money }}</td></tr>{% endfor %}
+          </tbody>
+          <tfoot><tr><th scope="row">Итого с вас</th><td>{{ result.you_pay|money }}</td></tr></tfoot>
+        </table>
+        {% endif %}
+        {% for w in result.warnings %}<p class="vc__flag vc__flag--warn">{{ w }}</p>{% endfor %}
+        {% if result.notes %}<ul class="vc__notes">{% for n in result.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+        {% if result.protected %}<p class="vc__call">Пришёл счёт больше этой суммы или вы уже переплатили? Это повод для жалобы в No Surprises Help Desk: <a href="tel:18009853059">{{ help_desk }}</a>, 7 дней в неделю, есть русский язык.</p>{% endif %}
+        <p class="vc__fine">Расчёт примерный: точную сумму покажет Explanation of Benefits от страховой после визита. У некоторых планов копей и процент считаются иначе — сверяйтесь с описанием своего плана.</p>
+      </section>
+      {% endif %}
+
+      {% else %}
+      <form class="vc__form dir-form__form" method="get" action="{% url 'guides:visit-cost' %}#result" novalidate>
+        <input type="hidden" name="mode" value="self">
+        <div class="dir-form__field dir-form__check"><label>{{ form.emergency }} {{ form.emergency.label }}</label></div>
+        <div class="vc__row">
+          {% include "guides/_vc_field.html" with field=form.days_ahead %}
+          {% include "guides/_vc_field.html" with field=form.bill_date %}
+        </div>
+        <fieldset class="vc__providers">
+          <legend>Оценки (Good Faith Estimate) и счета — по каждому врачу и учреждению отдельно</legend>
+          <p class="dir-form__help">До визита заполните только «По оценке» — получится бюджет. Когда придут счета, добавьте их: проверим, можно ли оспорить.</p>
+          {% for n, name, est, bill in form.rows %}
+          <div class="vc__prov">
+            <div class="dir-form__field"><label for="{{ name.id_for_label }}">{{ name.label }} <span class="visually-hidden">{{ n }}</span></label>{{ name }}</div>
+            <div class="dir-form__field{% if est.errors %} has-error{% endif %}"><label for="{{ est.id_for_label }}">{{ est.label }}, $</label>{{ est }}{% for e in est.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}</div>
+            <div class="dir-form__field{% if bill.errors %} has-error{% endif %}"><label for="{{ bill.id_for_label }}">{{ bill.label }}, $</label>{{ bill }}{% for e in bill.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}</div>
+          </div>
+          {% endfor %}
+        </fieldset>
+        <button class="btn" type="submit" name="calc" value="1">Посчитать</button>
+      </form>
+
+      {% if result %}
+      <section class="vc__result" id="result" aria-labelledby="result-h" tabindex="-1">
+        <h2 class="vc__result-h" id="result-h">Оценка стоимости</h2>
+        <p class="vc__flag{% if result.gfe_ok %} vc__flag--ok{% else %} vc__flag--warn{% endif %}">{{ result.gfe }}</p>
+        {% if result.rows %}
+        {% if result.bill_total %}<p class="vc__total">{{ result.bill_total|money }}</p><p class="vc__sub">в счетах{% if result.estimate_total %}, по оценкам — {{ result.estimate_total|money }}{% endif %}</p>
+        {% else %}<p class="vc__total">{{ result.estimate_total|money }}</p><p class="vc__sub">по оценкам — столько визит должен стоить, если не понадобится ничего непредвиденного</p>{% endif %}
+        <div class="vc__table">
+          <table>
+            <thead><tr><th scope="col">Кто</th><th scope="col">Оценка</th><th scope="col">Счёт</th><th scope="col">Разница</th></tr></thead>
+            <tbody>
+              {% for r in result.rows %}
+              <tr class="{% if r.disputable %}is-dispute{% endif %}">
+                <th scope="row">{{ r.name }}{% if r.note %}<span>{{ r.note }}</span>{% endif %}</th>
+                <td data-label="Оценка">{{ r.estimate|money|default:"—" }}</td>
+                <td data-label="Счёт">{{ r.bill|money|default:"—" }}</td>
+                <td data-label="Разница">{% if r.over is not None %}{% if r.over > 0 %}+{% endif %}{{ r.over|money }}{% else %}—{% endif %}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
+        {% if result.any_disputable %}
+        <div class="vc__dispute">
+          <h3>Можно оспорить счёт</h3>
+          {% if result.deadline %}
+            {% if result.days_left >= 0 %}<p>Подать спор нужно до <b>{{ result.deadline|date:"j E Y" }}</b> — осталось {{ result.days_left }} {{ result.days_left|plural_ru:"день,дня,дней" }}.</p>{% endif %}
+          {% else %}<p>Срок — {{ dispute_days }} календарных дней (около 4 месяцев) с даты первого счёта. Укажите дату счёта выше, чтобы узнать крайний день.</p>{% endif %}
+          <p>Нужны письменная оценка, счёт и контакты клиники. Начать спор — на <a href="https://www.cms.gov/initiatives/your-patient-rights/medical-bill-rights/get-help/dispute-bill" target="_blank" rel="noopener">странице CMS «Dispute a medical bill»</a> или почтой и факсом; помощь по телефону <a href="tel:18009853059">{{ help_desk }}</a>.</p>
+        </div>
+        {% endif %}
+        {% for w in result.warnings %}<p class="vc__flag vc__flag--warn">{{ w }}</p>{% endfor %}
+        {% if result.notes %}<ul class="vc__notes">{% for n in result.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+      </section>
+      {% endif %}
+      {% endif %}
+
+      <div class="story__body guide__body vc__text">
+        <h2 id="kak-schitaem">Как считается доля по страховке</h2>
+        <p>Страховая платит не по прайсу врача, а по своему тарифу — <b>allowed amount</b>. Ваша доля (cost sharing) складывается из трёх частей:</p>
+        <ul>
+          <li><b>Франшиза (deductible)</b> — сумма, которую вы платите сами за год, прежде чем страховая начнёт платить. Пока она не выбрана, визит стоит вам всю цену по тарифу или остаток франшизы, если он меньше.</li>
+          <li><b>Копей (copay)</b> — фиксированная сумма за визит, например $20.</li>
+          <li><b>Coinsurance</b> — процент от тарифа после франшизы, например 20%: при тарифе $100 вы платите $20.</li>
+        </ul>
+        <p><b>Лимит out-of-pocket</b> — больше этой суммы за год вы за покрытые услуги не заплатите. В него не входят взносы за страховку, доплаты врачам вне сети и то, что страховка не покрывает.</p>
+
+        <h2 id="no-surprises">Когда закон защищает от неожиданного счёта</h2>
+        <p>No Surprises Act действует с 1 января 2022 года для большинства частных страховок — от работодателя, с Marketplace и купленных напрямую. С вас можно взять только долю как у врача в сети, если это:</p>
+        <ul>
+          <li>приёмное отделение больницы или отдельный emergency department — включая лечение после стабилизации, если вы не подписали отказ;</li>
+          <li>санавиация (вертолёт или самолёт скорой помощи);</li>
+          <li>плановое лечение в больнице, её амбулаторном отделении или хирургическом центре из вашей сети — даже если отдельный врач там вне сети.</li>
+        </ul>
+        <p>Защита не действует в обычном кабинете вне сети, для наземной скорой, для стоматологических и «глазных» страховок отдельно от медицинской, краткосрочных планов (short-term), health care sharing ministry и фиксированных выплат вроде hospital indemnity. У Medicare, Medicaid, TRICARE и VA свои защиты от счетов вне сети.</p>
+        <aside class="guide__note"><p><b>Не подписывайте notice and consent, если не уверены.</b> Этой формой вы отказываетесь от защиты и соглашаетесь платить как вне сети. Её должны дать отдельно от других бумаг, заранее и на понятном вам языке. Подписывать её необязательно — тогда вам предложат врача в сети или перенесут лечение.</p></aside>
+
+        <h2 id="bez-strahovki">Без страховки: письменная оценка и спор</h2>
+        <p>Если у вас нет страховки или вы ею не пользуетесь, клиника обычно обязана дать <b>Good Faith Estimate</b> — список ожидаемых расходов, — если вы записались минимум за 3 рабочих дня или попросили. Сообщите заранее, что платите сами. Оценку дают на бумаге или по почте, как вам удобнее; каждый врач и учреждение — свою.</p>
+        <ul>
+          <li>Запись за 3–9 рабочих дней — оценка в течение 1 рабочего дня.</li>
+          <li>Запись за 10 и больше рабочих дней — в течение 3 рабочих дней.</li>
+          <li>Попросили до записи — в течение 3 рабочих дней.</li>
+        </ul>
+        <p>Если счёт одного врача или учреждения больше его оценки на <b>${{ threshold }} и больше</b>, его можно оспорить у независимого посредника в течение {{ dispute_days }} дней с даты первого счёта. Сбор — $25. Сохраните оценку и сфотографируйте её: без неё спор невозможен.</p>
+      </div>
+
+      <section class="sources" aria-labelledby="src-h">
+        <h2 class="sources__h" id="src-h">Официальные источники</h2>
+        <ul class="sources__list">
+          {% for name, url, title in sources %}<li><a href="{{ url }}" target="_blank" rel="noopener nofollow"><b>{{ name }}</b><span>{{ title }}</span><svg class="i" aria-hidden="true"><use href="#i-external"/></svg></a></li>{% endfor %}
+        </ul>
+      </section>
+      <p class="story__disclaimer">{{ disclaimer }} Калькулятор даёт примерную сумму и не заменяет ответ вашей страховой или клиники.</p>
+    </section>
+
+    <aside class="sidebar sidebar--story">
+      <div class="vc__help">
+        <h2 class="sidebar__h">Если счёт неправильный</h2>
+        <p>No Surprises Help Desk отвечает 7 дней в неделю, есть русский язык.</p>
+        <a class="btn btn--sun" href="tel:18009853059">{{ help_desk }}</a>
+      </div>
+      {% if related %}
+      <nav class="useful" aria-labelledby="vc-guides-h">
+        <h2 class="sidebar__h" id="vc-guides-h">Гайды о медицине</h2>
+        <ul class="useful__list">{% for g in related %}<li><a href="{{ g.get_absolute_url }}">{{ g.title }}</a></li>{% endfor %}</ul>
+        <a class="useful__all" href="{% url 'guides:list' %}#health">Все гайды о медицине →</a>
+      </nav>
+      {% endif %}
+    </aside>
+  </div>
+</div>
+{% endblock %}

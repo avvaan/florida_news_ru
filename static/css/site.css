@@ -789,3 +789,82 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .dir__reviews a { color: var(--gulf-deep); font-weight: 600; text-decoration: none; }
 .dir__reviews a:hover { text-decoration: underline; }
 @media (min-width: 600px) { .cmt-form__row { grid-template-columns: 1fr 1fr; } }
+
+/* Калькулятор «Сколько стоит визит к врачу» (guides/visit_cost.py) */
+.vc__tabs { display: inline-flex; gap: 4px; margin-top: 24px; padding: 4px; border-radius: 999px; background: var(--mist); }
+.vc__tab { min-height: 44px; display: inline-flex; align-items: center; padding: 0 18px; border-radius: 999px; color: var(--gulf-deep); font-weight: 700; text-decoration: none; }
+.vc__tab:hover { background: var(--shallow); color: var(--ink); }
+.vc__tab.is-current { background: var(--gulf); color: #fff; }
+.vc__form { margin-top: 22px; max-width: 720px; }
+.vc__choice, .vc__providers { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: 8px; }
+.vc__choice legend, .vc__providers legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
+.vc__option { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; line-height: 1.4; cursor: pointer; }
+.vc__option input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--gulf); }
+.vc__option:has(input:checked) { border-color: var(--gulf); background: var(--mist); box-shadow: inset 0 0 0 1px var(--gulf); }
+.vc__option:has(input:focus-visible) { outline: 3px solid var(--sun); outline-offset: 1px; }
+.vc__row { display: grid; gap: 18px; }
+.vc__prov { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
+.vc__prov > :first-child { grid-column: 1 / -1; }
+.vc__providers .dir-form__help { margin-bottom: 4px; }
+.dir-form__check input { accent-color: var(--gulf); }
+/* поля, которые не нужны при выбранных вариантах (без :has() просто показываются все) */
+.vc__form:has(input[name=setting][value=in_network]:checked) .vc-hide-innet,
+.vc__form:not(:has(input[name=setting][value=oon_facility]:checked)) .vc-only-oonfac,
+.vc__form:not(:has(input[name=setting][value=out_of_network]:checked)) .vc-only-oon,
+.vc__form:has(input[name=plan_rule][value=copay]:checked) .vc-hide-copayonly,
+.vc__form:has(input[name=plan_rule][value=deductible_coinsurance]:checked) .vc-hide-coins,
+.vc__form:has(input[name=plan_rule]:not([value=deductible_coinsurance]):checked) .vc-hide-copay { display: none; }
+.vc__result { margin-top: 32px; max-width: 720px; padding: clamp(18px, 3vw, 28px); border: 2px solid var(--gulf); border-radius: 12px; scroll-margin-top: 16px; }
+.vc__result:focus { outline: none; }
+.vc__result-h { font: 800 .78rem/1 var(--display); letter-spacing: .07em; text-transform: uppercase; color: var(--gulf-deep); }
+.vc__total { margin-top: 10px; font: 800 clamp(2.4rem, 7vw, 3.4rem)/1 var(--font); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.vc__sub { margin-top: 8px; color: var(--ink-2); }
+.vc__flag { margin-top: 16px; padding: 12px 16px; border-radius: 0 10px 10px 0; line-height: 1.5; }
+.vc__flag--ok { border-left: 4px solid var(--gulf); background: var(--mist); }
+.vc__flag--warn { border-left: 4px solid var(--sun); background: var(--sun-soft); }
+.vc__lines { width: 100%; margin-top: 18px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.vc__lines th, .vc__lines td { padding: 10px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; font-weight: 400; }
+.vc__lines td { text-align: right; white-space: nowrap; padding-left: 16px; font-weight: 600; }
+.vc__lines th span, .vc__table th span { display: block; margin-top: 2px; font-size: .88rem; color: var(--muted); line-height: 1.4; font-weight: 400; }
+.vc__lines tfoot th, .vc__lines tfoot td { border-bottom: 0; border-top: 2px solid var(--ink); font-weight: 800; }
+.vc__table { margin-top: 18px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.vc__table table { width: 100%; min-width: 480px; border-collapse: collapse; font-size: .95rem; font-variant-numeric: tabular-nums; }
+.vc__table th, .vc__table td { padding: 10px 12px 10px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.vc__table thead th { color: var(--gulf-deep); font-weight: 700; font-size: .85rem; }
+.vc__table td { white-space: nowrap; }
+.vc__table tbody th { font-weight: 600; }
+.vc__table tr.is-dispute td:last-child { color: var(--storm-deep); font-weight: 700; }
+.vc__dispute { margin-top: 18px; padding: 16px 18px; border-radius: 10px; background: var(--sun-soft); display: grid; gap: 8px; line-height: 1.5; }
+.vc__dispute h3 { font-size: 1.1rem; }
+.vc__dispute a, .vc__call a, .vc__help a:not(.btn) { color: var(--gulf-deep); font-weight: 600; }
+.vc a[href^="tel:"], .vc__help a[href^="tel:"] { white-space: nowrap; }
+.vc__notes { margin-top: 16px; padding-left: 1.3em; list-style: disc; display: grid; gap: 8px; line-height: 1.5; color: var(--ink-2); }
+.vc__notes li::marker { color: var(--gulf); }
+.vc__call { margin-top: 16px; font-weight: 600; line-height: 1.5; }
+.vc__fine { margin-top: 16px; font-size: .88rem; color: var(--muted); line-height: 1.45; }
+.vc__text { margin-top: 44px; }
+.vc__help { padding: 20px; border-radius: 12px; background: var(--ink); color: #fff; display: grid; gap: 12px; }
+.vc__help .sidebar__h { color: #fff; border-bottom-color: rgb(255 255 255 / .25); margin-bottom: 0; }
+.vc__help .sidebar__h::before { background: var(--sun); }
+.vc__help p { line-height: 1.5; color: #d6e2e8; }
+.vc__help .btn { justify-self: start; font-variant-numeric: tabular-nums; }
+.vc-promo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-top: 28px; padding: 18px 22px; border-radius: 12px; background: var(--mist); }
+.vc-promo { color: var(--ink); text-decoration: none; }
+.vc-promo:hover b { text-decoration: underline; text-decoration-color: var(--shallow); text-decoration-thickness: 2px; }
+.vc-promo__text { flex: 1 1 280px; }
+.vc-promo b { display: block; font-size: 1.12rem; line-height: 1.3; }
+.vc-promo__sub { display: block; margin-top: 4px; color: var(--ink-2); font-size: .95rem; line-height: 1.45; }
+@media (min-width: 600px) {
+  .vc__row { grid-template-columns: 1fr 1fr; align-items: start; }
+  .vc__prov { grid-template-columns: 2fr 1fr 1fr; }
+  .vc__prov > :first-child { grid-column: auto; }
+}
+@media (max-width: 599px) {
+  .vc__table table { min-width: 0; }
+  .vc__table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .vc__table tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .vc__table tbody th { grid-column: 1 / -1; }
+  .vc__table tbody th, .vc__table tbody td { padding: 0; border: 0; }
+  .vc__table tbody td::before { content: attr(data-label); display: block; font-size: .8rem; color: var(--muted); }
+}
+@media print { .vc__tabs, .vc__form, .vc__help { display: none !important; } }
