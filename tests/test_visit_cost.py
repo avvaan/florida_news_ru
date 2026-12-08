@@ -160,3 +160,12 @@ def test_home_banner_only_on_russian_front_page(client):
     assert "vc-banner" in client.get("/").content.decode()
     assert "vc-banner" not in client.get("/uk/").content.decode()
     assert "vc-banner" not in client.get("/region/miami/").content.decode()
+
+
+@pytest.mark.django_db
+def test_banner_in_doctors_directory(client):
+    from directory.models import Category
+    assert Category.objects.filter(slug="vrachi").exists()
+    assert "vc-banner" in client.get("/links/vrachi/").content.decode()
+    assert "vc-banner" not in client.get("/uk/links/vrachi/").content.decode()
+    assert "vc-banner" not in client.get("/links/stomatologi/").content.decode()

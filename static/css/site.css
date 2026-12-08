@@ -1292,3 +1292,4 @@ mark.verify { background: var(--sun); color: var(--ink); padding: 0 4px; border-
 .vc-banner:hover .vc-banner__title { text-decoration: underline; text-decoration-color: var(--sun); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .vc-banner:hover .vc-banner__btn { background: #ffd866; }
 @media print { .vc-banner { display: none !important; } }
+.dir .vc-banner { margin-top: 22px; }

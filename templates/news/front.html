@@ -99,14 +99,7 @@
   {% endif %}
 
   {% if not region and not topic and not is_uk and page_obj.number == 1 %}
-  <a class="vc-banner" href="{% url 'guides:visit-cost' %}">
-    <span class="vc-banner__text">
-      <span class="vc-banner__label">Калькулятор</span>
-      <b class="vc-banner__title">Сколько будет стоить визит к врачу?</b>
-      <span class="vc-banner__sub">Посчитайте свою долю по страховке или проверьте счёт без страховки — с вашими правами по закону No Surprises Act.</span>
-    </span>
-    <span class="btn btn--sun vc-banner__btn">Посчитать<svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></span>
-  </a>
+  {% include "includes/vc_banner.html" %}
   {% endif %}
 
   {% if ads.top %}<div class="promo-top{% if lead %} promo-top--inline{% endif %}">{% include "includes/ad.html" with ad=ads.top wide=True %}</div>{% endif %}
