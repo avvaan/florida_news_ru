@@ -445,4 +445,13 @@ def test_fetch_records_with_flags_after_the_literal():
 
 def test_dashboard_card(client, boss):
     page = client.get("/admin/").content.decode()
-    assert "не настроена" in page and "/admin/pochta/nastrojki/" in page
+    assert "не настроена" in page and "/admin/pochta/nastrojki/" in page and "db-mail--off" in page
+
+
+def test_dashboard_mail_button(client, boss, configured):
+    from django.core.cache import cache
+    from django.utils import timezone
+
+    cache.set("inbox:unseen", {"n": 3, "at": timezone.now()})
+    page = client.get("/admin/").content.decode()
+    assert re.search(r'class="db-mail" href="/admin/pochta/">✉ Почта <span class="db-mail__n"[^>]*>3</span>', page)
