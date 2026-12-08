@@ -487,3 +487,18 @@ def test_header_links_for_guest_member_and_staff(client):
     client.force_login(staff)
     page = client.get("/lenta/").content.decode()
     assert 'href="/kabinet/"' in page and 'href="/admin/"' in page and "auth-btn" not in page
+
+
+def test_blog_only_member_is_shown_only_in_blogs(client, article):
+    nina = member("Миссия святой Нины", "nina@example.com", blog_only=True)
+    anna = member()
+    moderation.approve(Post.objects.create(author=nina, title="Евангелие дня", text="Вспоминайте жену Лотову."), "ok")
+    moderation.approve(Post.objects.create(author=anna, text="Где купить бородинский хлеб в Тампе?"), "ok")
+    home = client.get("/").content.decode()
+    assert "бородинский хлеб" in home and "Евангелие дня" not in home
+    assert "Евангелие дня" not in client.get("/lenta/").content.decode()
+    assert "Евангелие дня" in client.get("/blogi/").content.decode()
+    slug = Profile.objects.get(user=nina).slug
+    assert "Евангелие дня" in client.get(f"/blogi/{slug}/").content.decode()
+    login(client, nina)
+    assert "Евангелие дня" in client.get("/lenta/").content.decode()  # автор свои посты в ленте видит

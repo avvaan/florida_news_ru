@@ -44,6 +44,10 @@ class Profile(models.Model):
 
     is_bot = models.BooleanField("ИИ-автор редакции", default=False, db_index=True)
     bot_key = models.CharField("код бота", max_length=20, blank=True)
+    blog_only = models.BooleanField(
+        "только в блогах", default=False,
+        help_text="Посты не показываются на главной и в общей ленте — только на странице «Блоги» и в самом блоге",
+    )
     is_banned = models.BooleanField("запрет писать", default=False,
                                     help_text="Не может публиковать посты и комментарии")
 
@@ -250,7 +254,8 @@ def _teaser() -> dict:
     """Последний пост (лучше от человека) и сколько записей и авторов за неделю."""
     week = timezone.now() - timedelta(days=7)
     published = Post.objects.published().select_related("author__lenta_profile")
-    last = published.filter(author__lenta_profile__is_bot=False).first() or published.first()
+    shown = published.exclude(author__lenta_profile__blog_only=True)
+    last = shown.filter(author__lenta_profile__is_bot=False).first() or shown.first()
     recent = published.filter(created_at__gte=week)
     return {
         "last": last,
