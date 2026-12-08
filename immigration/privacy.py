@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import timedelta
 
 from django.core.cache import cache
 from django.utils import timezone
@@ -31,6 +32,14 @@ def purge_expired() -> int:
 
     days = AssistantSettings.load().retention_days
     deleted, _ = Question.objects.expired(days).delete()
+    # Гости чата (e-mail без входа по коду, last_login пуст): когда их вопросы удалены — удаляем и e-mail.
+    from django.contrib.auth import get_user_model
+
+    from .accounts import READER_PREFIX
+
+    get_user_model().objects.filter(username__startswith=READER_PREFIX, is_staff=False, last_login__isnull=True,
+                                    date_joined__lt=timezone.now() - timedelta(days=days),
+                                    immigration_questions__isnull=True).delete()
     LoginCode.objects.filter(created_at__lt=timezone.now() - LoginCode.LIFETIME * 4).delete()  # старые коды входа
     return deleted
 
