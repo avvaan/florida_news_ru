@@ -18,6 +18,11 @@ class AICallQuerySet(models.QuerySet):
         return self.aggregate(total=Sum("cost_usd"))["total"] or Decimal("0")
 
 
+# Вопросы чужих ИИ-агентов (/ask) — свой дневной потолок (SiteSettings.ask_budget_per_day_usd), в бюджет конвейера
+# новостей не входят: агенты не должны съесть деньги на заметки.
+AGENT_PURPOSES = ("ask_triage", "ask_answer")
+
+
 class AICall(models.Model):
     """Лог каждого обращения к ИИ: токены и стоимость."""
 
@@ -39,6 +44,8 @@ class AICall(models.Model):
         IMMIGRATION_ANSWER = "imm_answer", "иммиграционный помощник: ответ"
         LIVEMUSIC = "livemusic", "живая музыка: сбор расписаний"
         FOOD = "food", "где поесть: сбор ресторанов"
+        ASK_TRIAGE = "ask_triage", "вопросы ИИ-агентов (/ask): разбор"
+        ASK_ANSWER = "ask_answer", "вопросы ИИ-агентов (/ask): ответ"
 
     created_at = models.DateTimeField("время", default=timezone.now, db_index=True)
     purpose = models.CharField("задача", max_length=20, choices=Purpose.choices)

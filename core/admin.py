@@ -36,6 +36,8 @@ class SiteSettingsAdmin(admin.ModelAdmin):
             "signals_perplexity_enabled", "signals_grok_enabled", "signals_telegram_enabled",
             "signals_max_per_source",
         )}),
+        ("Вопросы ИИ-агентов (/ask)", {"fields": ("ask_enabled", "ask_budget_per_day_usd", "ask_per_ip_per_day"),
+                                       "description": "Обращения и расходы — «ИИ-агенты → Обращения ИИ-агентов»."}),
         ("Агент DMCA (страница /dmca/)", {"fields": (
             "dmca_agent_name", "dmca_agent_address", "dmca_agent_phone", "dmca_agent_email",
         )}),

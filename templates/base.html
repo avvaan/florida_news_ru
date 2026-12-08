@@ -15,6 +15,7 @@
   {% block og %}{% translate "новости Флориды" as og_tagline %}{% translate "Погода и ураганы, законы, деньги и события Флориды — коротко и по делу." as og_description %}{% include "includes/og.html" with title=site_name|add:" — "|add:og_tagline description=og_description url=request.path %}{% endblock %}
   <meta name="twitter:card" content="summary_large_image">
   <link rel="alternate" type="application/rss+xml" title="{{ site_name }}" href="{% url 'news:rss' %}">
+  {% if section_feed %}<link rel="alternate" type="application/rss+xml" title="{{ site_name }}: {% firstof region.tr.name topic.tr.name %}" href="{{ section_feed }}">{% endif %}
   <link rel="icon" href="{% static 'img/favicon.png' %}" type="image/png">
   <link rel="apple-touch-icon" href="{% static 'img/logo-512.png' %}">
   <link rel="preload" href="{% static 'fonts/golos-text-cyrillic-400-normal.woff2' %}" as="font" type="font/woff2" crossorigin>

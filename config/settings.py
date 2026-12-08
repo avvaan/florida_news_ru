@@ -57,6 +57,8 @@ SITE_NAME = "TutFlorida"
 # приставку срезаем, иначе подтверждение через HTML-тег не проходит.
 GOOGLE_SITE_VERIFICATION = os.environ.get("GOOGLE_SITE_VERIFICATION", "").strip().removeprefix(
     "google-site-verification=").strip()
+# Подтверждение домена для официального реестра MCP: строка «v=MCPv1; k=ed25519; p=…» (docs/AI_AGENTS.md).
+MCP_REGISTRY_AUTH = os.environ.get("MCP_REGISTRY_AUTH", "").strip()
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -86,6 +88,7 @@ INSTALLED_APPS = [
     "livemusic",
     "food",
     "immigration",
+    "agents",
     "rest_framework",
     "rest_framework.authtoken",
     "drf_spectacular",
@@ -250,6 +253,11 @@ LIVEMUSIC_SEARCH_PROVIDER = os.environ.get("LIVEMUSIC_SEARCH_PROVIDER", "deepsee
 # Проверка картинок из форм (афиши, фото бизнесов): нужна модель со зрением — Claude через ключ Anthropic.
 # Без ключа картинки из форм не публикуются, текст проверяется как обычно.
 AI_VISION_MODEL = os.environ.get("AI_VISION_MODEL") or ("claude-haiku-5-5" if ANTHROPIC_API_KEY else "")
+# /ask — вопросы чужих ИИ-агентов (agents/ask.py): модель разбора и ответа и сколько вопросов одновременно идут в
+# модель. Каждый вопрос держит рабочий поток на время ответа модели; при 6 процессах × 4 потока два места — это
+# 22 потока, которые всегда остаются читателям. Остальным агентам — «попробуйте через минуту».
+AGENT_ASK_MODEL = os.environ.get("AGENT_ASK_MODEL") or AI_CLASSIFIER_MODEL
+AGENT_ASK_CONCURRENCY = int(os.environ.get("AGENT_ASK_CONCURRENCY") or "2")
 
 # ImageKit: хранилище и CDN для картинок из форм. Загружаем только то, что одобрила модерация.
 IMAGEKIT_PRIVATE_KEY = os.environ.get("IMAGEKIT_PRIVATE_KEY", "")

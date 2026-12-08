@@ -1,7 +1,6 @@
 from datetime import timedelta
 
 from django.conf import settings
-from django.contrib.syndication.views import Feed
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
 from django.http import Http404
@@ -159,6 +158,10 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
         "urgent": urgent_strip(),
         "ads": ads_for(region),
         "is_home": region is None and topic is None and first_page,
+        # Лента раздела для <link rel="alternate"> в шапке (у общей ленты своя строка в base.html).
+        "section_feed": (reverse("news:rss-region", args=[region.slug]) if region else
+                         reverse("news:rss-topic", args=[topic.slug]) if topic and topic.slug not in HIDDEN_IN_NAV
+                         else ""),
         "guides": Guide.objects.featured(),
         "business_latest": list(cards().filter(topic__slug=BUSINESS)[:4]) if region is None and topic is None else [],
         "guide_sections": Guide.objects.by_section() if region is None and topic is None and first_page else [],
@@ -256,28 +259,3 @@ def article_view(request, slug):
     })
 
 
-class LatestFeed(Feed):
-    title = gettext_lazy("TutFlorida — новости штата")
-    description = gettext_lazy("Короткие новости Флориды на русском со ссылками на первоисточники")
-
-    # Ссылки только на канонический домен (SITE_URL), а не на хост, с которого пришёл запрос.
-    def link(self):
-        return f"{settings.SITE_URL}{reverse('news:home')}"  # / или /uk/
-
-    def feed_url(self):
-        return f"{settings.SITE_URL}{reverse('news:rss')}"
-
-    def item_link(self, item):
-        return f"{settings.SITE_URL}{item.get_absolute_url()}"
-
-    def items(self):
-        return published()[:30]
-
-    def item_title(self, item):
-        return ("🚨 " if item.urgent_now else "") + item.loc("title")
-
-    def item_description(self, item):
-        return item.loc("teaser")
-
-    def item_pubdate(self, item):
-        return item.published_at

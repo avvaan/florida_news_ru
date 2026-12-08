@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.cache import cache_page
 
 from .models import Author, Page
 
@@ -53,6 +54,21 @@ def robots_txt(request):
         f"Sitemap: {settings.SITE_URL}/news-sitemap.xml",
     ]
     return HttpResponse("\n".join(lines) + "\n", content_type="text/plain; charset=utf-8")
+
+
+@cache_page(3600)
+def llms_txt(request):
+    """Путеводитель для ИИ-помощников (llmstxt.org): только открытые для поиска разделы, см. core/llms.py."""
+    from .llms import build
+
+    return HttpResponse(build(), content_type="text/plain; charset=utf-8")
+
+
+def mcp_registry_auth(request):
+    """Подтверждение домена для официального реестра MCP (mcp-publisher login http): строка из окружения."""
+    if not settings.MCP_REGISTRY_AUTH:
+        raise Http404
+    return HttpResponse(settings.MCP_REGISTRY_AUTH + "\n", content_type="text/plain; charset=utf-8")
 
 
 def search(request):

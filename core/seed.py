@@ -120,6 +120,10 @@ PAGES = [
 Если вы пишете нам на электронную почту, мы используем ваш адрес только для ответа и не \
 передаём его третьим лицам.
 
+Вопросы, которые ИИ-помощники присылают сайту через адреса для агентов (они перечислены в /llms.txt), \
+мы храним вместе с ответом и строкой User-Agent до 180 дней, чтобы понимать, каких материалов не \
+хватает; IP-адрес не сохраняется, только обезличенный код для защиты от перегрузки.
+
 Если вы отправляете заявку в справочник бизнесов, мы храним имя и e-mail контактного лица, \
 чтобы связаться по заявке; на сайте они не публикуются. Текст заявки проверяет автоматическая \
 модерация с помощью ИИ. Для защиты от спама мы храним не IP-адрес, а обезличенный код.
@@ -399,3 +403,18 @@ def publication_limit_and_author(apps, schema_editor):
                "на сайте его не видно.",
         "is_active": False,
     })
+
+
+def update_privacy_agents(apps, schema_editor):
+    """Добавляет в политику абзац о журнале обращений ИИ-агентов после абзаца о почте, если его ещё нет."""
+    Page = apps.get_model("core", "Page")
+    page = Page.objects.filter(slug="privacy").first()
+    body = next(body for slug, _, _, body in PAGES if slug == "privacy")
+    paragraph = next(p for p in body.split("\n\n") if p.startswith("Вопросы, которые ИИ-помощники"))
+    if not page or "ИИ-помощники присылают" in page.body:
+        return
+    parts = page.body.replace("\r\n", "\n").split("\n\n")
+    at = next((i for i, part in enumerate(parts) if part.startswith("Если вы пишете нам")), len(parts) - 1)
+    parts.insert(at + 1, paragraph)
+    page.body = "\n\n".join(parts)
+    page.save(update_fields=["body"])
