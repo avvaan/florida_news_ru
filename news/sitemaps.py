@@ -19,6 +19,9 @@ from places.models import Destination
 from .models import HIDDEN_IN_NAV, Article, Region, Topic
 
 
+RU_ONLY_URL_NAMES = {"guides:visit-cost"}  # страницы только на русском: /uk/-адреса нет (404)
+
+
 class SiteRootSitemap(Sitemap):
     """Sitemap без django.contrib.sites: домен берём из SITE_URL."""
 
@@ -35,6 +38,8 @@ class SiteRootSitemap(Sitemap):
         if isinstance(item, Translatable) and not item.has_uk:
             return [settings.LANGUAGE_CODE]
         if isinstance(item, Ad):
+            return [settings.LANGUAGE_CODE]
+        if item in RU_ONLY_URL_NAMES:
             return [settings.LANGUAGE_CODE]
         return super().get_languages_for_item(item)
 
@@ -112,6 +117,12 @@ class LegalSitemap(SiteRootSitemap):
 
     def items(self):
         return ["guides:list", "guides:visit-cost", "hubs:hurricanes", "hubs:immigration", "core-about", "core-dmca", "core-corrections"]
+
+    def lastmod(self, item):
+        if item == "guides:visit-cost":
+            from guides.visit_cost import RULES_CHECKED
+            return RULES_CHECKED
+        return None
 
     def location(self, item):
         return reverse(item)

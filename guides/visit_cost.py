@@ -27,6 +27,8 @@ from django import forms
 from django.utils import timezone
 
 HELP_DESK = "1-800-985-3059"
+# Когда правила последний раз сверяли со страницами CMS: lastmod в sitemap. Меняйте при правке правил или текста.
+RULES_CHECKED = date(2026, 12, 8)
 DISPUTE_THRESHOLD = Decimal("400")
 DISPUTE_DAYS = 120
 DISPUTE_FEE = Decimal("25")

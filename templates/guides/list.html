@@ -18,7 +18,7 @@
     {% for s in sections %}
     <section class="guides__section" id="{{ s.slug }}" aria-labelledby="{{ s.slug }}-h">
       <div class="section-head"><h2 class="section-head__h" id="{{ s.slug }}-h">{{ s.name }}</h2></div>
-      {% if s.slug == "health" %}<a class="vc-promo" href="{% url 'guides:visit-cost' %}"><span class="vc-promo__text"><b>Калькулятор: сколько будет стоить визит к врачу</b><span class="vc-promo__sub">Франшиза, копей, врач вне сети, ER и счёт без страховки — по закону No Surprises Act.</span></span><span class="btn">Посчитать</span></a>{% endif %}
+      {% if s.slug == "health" and not is_uk %}<a class="vc-promo" href="{% url 'guides:visit-cost' %}"><span class="vc-promo__text"><b>Калькулятор: сколько будет стоить визит к врачу</b><span class="vc-promo__sub">Франшиза, копей, врач вне сети, ER и счёт без страховки — по закону No Surprises Act.</span></span><span class="btn">Посчитать</span></a>{% endif %}
       <ul class="guides__grid">
         {% for g in s.guides %}
         <li class="guide-card">

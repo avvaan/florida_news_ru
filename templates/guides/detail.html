@@ -65,7 +65,7 @@
           {% else %}<p>{{ b.text }}</p>{% endif %}
         {% endfor %}
       </div>
-      {% if guide.section == "health" %}<a class="vc-promo" href="{% url 'guides:visit-cost' %}"><span class="vc-promo__text"><b>Калькулятор: сколько будет стоить визит к врачу</b><span class="vc-promo__sub">Франшиза, копей, врач вне сети, ER и счёт без страховки — по закону No Surprises Act.</span></span><span class="btn">Посчитать</span></a>{% endif %}
+      {% if guide.section == "health" and not is_uk %}<a class="vc-promo" href="{% url 'guides:visit-cost' %}"><span class="vc-promo__text"><b>Калькулятор: сколько будет стоить визит к врачу</b><span class="vc-promo__sub">Франшиза, копей, врач вне сети, ER и счёт без страховки — по закону No Surprises Act.</span></span><span class="btn">Посчитать</span></a>{% endif %}
       {% with srcs=guide.sources.all %}{% if srcs %}
       <section class="sources" aria-labelledby="src-h">
         <h2 class="sources__h" id="src-h">{% translate "Официальные источники" %}</h2>

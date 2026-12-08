@@ -2,6 +2,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, render
 from django.utils.translation import gettext as _
 
+from core.i18n import is_uk, only_language
 from core.models import SiteSettings
 
 from . import visit_cost as vc
@@ -52,7 +53,13 @@ VISIT_COST_SOURCES = [
 
 
 def visit_cost(request):
-    """Калькулятор стоимости визита к врачу: расчёт на сервере по GET, работает без JavaScript."""
+    """Калькулятор стоимости визита к врачу: расчёт на сервере по GET, работает без JavaScript.
+
+    Только по-русски: на /uk/ страницы нет, переключатель языка ведёт в список гайдов, hreflang на uk не объявляем.
+    """
+    if is_uk():
+        raise Http404
+    only_language(request, "ru", "guides:list")
     mode = "self" if request.GET.get("mode") == "self" else "insured"
     submitted = "calc" in request.GET
     form_class = vc.SelfPayForm if mode == "self" else vc.InsuredForm
@@ -68,3 +75,6 @@ def visit_cost(request):
         "help_desk": vc.HELP_DESK, "sources": VISIT_COST_SOURCES, "related": related,
         "threshold": vc.DISPUTE_THRESHOLD, "dispute_days": vc.DISPUTE_DAYS,
     })
+
+
+visit_cost.page_language = lambda **kwargs: "ru"  # украиноязычных читателей не перенаправлять на /uk/

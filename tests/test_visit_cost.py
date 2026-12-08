@@ -143,3 +143,29 @@ def test_visit_cost_page(client):
 @pytest.mark.django_db
 def test_visit_cost_in_sitemap(client):
     assert "/guides/kalkulyator-vizita-k-vrachu/" in client.get("/sitemap.xml").content.decode()
+
+
+@pytest.mark.django_db
+def test_visit_cost_is_russian_only(client):
+    assert client.get("/uk/guides/kalkulyator-vizita-k-vrachu/").status_code == 404
+    html = client.get("/guides/kalkulyator-vizita-k-vrachu/").content.decode()
+    assert '<link rel="alternate" hreflang="uk"' not in html and '<link rel="alternate" hreflang="ru"' in html
+    sitemap = client.get("/sitemap.xml").content.decode()
+    assert "/uk/guides/kalkulyator-vizita-k-vrachu/" not in sitemap
+    assert "<lastmod>2026-12-08</lastmod>" in sitemap.split("/guides/kalkulyator-vizita-k-vrachu/")[1][:200]
+
+
+@pytest.mark.django_db
+def test_home_banner_only_on_russian_front_page(client):
+    assert "vc-banner" in client.get("/").content.decode()
+    assert "vc-banner" not in client.get("/uk/").content.decode()
+    assert "vc-banner" not in client.get("/region/miami/").content.decode()
+
+
+@pytest.mark.django_db
+def test_banner_in_doctors_directory(client):
+    from directory.models import Category
+    assert Category.objects.filter(slug="vrachi").exists()
+    assert "vc-banner" in client.get("/links/vrachi/").content.decode()
+    assert "vc-banner" not in client.get("/uk/links/vrachi/").content.decode()
+    assert "vc-banner" not in client.get("/links/stomatologi/").content.decode()

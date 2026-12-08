@@ -1279,3 +1279,17 @@ mark.verify { background: var(--sun); color: var(--ink); padding: 0 4px; border-
 .fd-card__text { color: var(--ink); line-height: 1.55; }
 .fd-card__occasions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px !important; }
 .fd-card__occasion { padding: 3px 10px; border-radius: 999px; background: var(--sun-soft); color: var(--ink); font-size: .875rem; font-weight: 600; }
+
+/* Баннер калькулятора визита к врачу на главной (только русская версия) */
+.vc-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; margin-top: 36px;
+  padding: clamp(18px, 3vw, 28px); border-radius: 12px; background: var(--gulf-deep); color: #fff; text-decoration: none;
+  box-shadow: inset 0 0 0 3px var(--gulf-deep), inset 0 0 0 4.5px rgb(255 255 255 / .55); }
+.vc-banner__text { flex: 1 1 320px; display: grid; gap: 6px; }
+.vc-banner__label { font: 800 .72rem/1 var(--display); letter-spacing: .07em; text-transform: uppercase; color: var(--shallow); }
+.vc-banner__title { font-size: clamp(1.3rem, 2.6vw, 1.7rem); line-height: 1.2; letter-spacing: -.015em; }
+.vc-banner__sub { color: #d6ece9; line-height: 1.45; max-width: 62ch; }
+.vc-banner__btn { gap: 8px; }
+.vc-banner:hover .vc-banner__title { text-decoration: underline; text-decoration-color: var(--sun); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.vc-banner:hover .vc-banner__btn { background: #ffd866; }
+@media print { .vc-banner { display: none !important; } }
+.dir .vc-banner { margin-top: 22px; }
