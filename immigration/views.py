@@ -1,8 +1,12 @@
+from datetime import timedelta
+
 from django.contrib import messages
-from django.contrib.auth import login, logout
+from django.contrib.auth import get_user_model, login, logout
+from django.core.cache import cache
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
@@ -16,40 +20,100 @@ from .models import AssistantSettings, Question, Reader
 
 SESSION_EMAIL = "imm_login_email"
 SESSION_CONSENT = "imm_login_consent"
+SESSION_CHAT_EMAIL = "imm_chat_email"  # e-mail гостя: спрашиваем один раз за сессию
+SESSION_CHAT_IDS = "imm_chat_ids"  # его вопросы: историю гостя показываем только по сессии, не по e-mail
 HISTORY = 20
+CONTEXT_TURNS = 3  # сколько прошлых реплик уходит в модель, чтобы можно было переспрашивать
+CONTEXT_WINDOW = timedelta(hours=3)
+IP_DAILY_FACTOR = 3  # с одного IP за день — не больше 3 дневных лимитов (смена e-mail не обходит лимит)
 
 
 def _reader(user):
     return getattr(user, "reader", None) if user.is_authenticated else None
 
 
+def _asker(request):
+    """Кто спрашивает: вошедший (сотрудник или читатель со входом по коду) или гость по e-mail из сессии."""
+    if request.user.is_authenticated:
+        return request.user
+    email = request.session.get(SESSION_CHAT_EMAIL)
+    if not email:
+        return None
+    return get_user_model().objects.filter(username=f"{accounts.READER_PREFIX}{email}"[:150]).first()
+
+
+def _conversation(request, asker):
+    if request.user.is_authenticated:
+        return Question.objects.filter(user=request.user)
+    return Question.objects.filter(pk__in=request.session.get(SESSION_CHAT_IDS, []), user=asker)
+
+
+def _ip_exceeded(request, conf) -> bool:
+    if request.user.is_staff:
+        return False
+    key = f"imm:ip:{accounts.ip_hash(request)}:{timezone.localdate().isoformat()}"
+    cache.add(key, 0, 86400)
+    return cache.incr(key) > conf.daily_questions * IP_DAILY_FACTOR
+
+
 @never_cache
 def page(request):
     conf = AssistantSettings.load()
     user = request.user
-    allowed = assistant.can_use(user)
-    form = AskForm(request.POST or None, max_chars=conf.max_question_chars)
+    open_to_guests = conf.enabled and not user.is_authenticated
+    allowed = assistant.can_use(user) or open_to_guests
+    need_email = open_to_guests and not request.session.get(SESSION_CHAT_EMAIL)
+    form = AskForm(request.POST or None, max_chars=conf.max_question_chars, need_email=need_email)
     if request.method == "POST":
         if not allowed:
             raise Http404
         if form.is_valid():
-            result = assistant.answer(user, form.cleaned_data["question"], current_language())
+            if form.cleaned_data.get("company"):  # ловушка для ботов
+                return redirect("immigration:page")
+            if need_email:
+                email = form.cleaned_data["email"]
+                asker = accounts.reader_for(email, request, consent=True)
+                if form.cleaned_data.get("region"):
+                    Reader.objects.filter(user=asker).update(region=form.cleaned_data["region"])
+                request.session[SESSION_CHAT_EMAIL] = email
+            else:
+                asker = _asker(request)
+            if asker is None:  # сессия устарела — спросим e-mail заново
+                request.session.pop(SESSION_CHAT_EMAIL, None)
+                return redirect("immigration:page")
+            if _ip_exceeded(request, conf):
+                messages.warning(request, assistant.text(current_language(), "limit_day", n=conf.daily_questions))
+                return redirect(reverse("immigration:page") + "#chat")
+            recent = _conversation(request, asker).filter(created_at__gte=timezone.now() - CONTEXT_WINDOW) \
+                .exclude(kind__in=[Question.Kind.LIMIT, Question.Kind.ERROR]).order_by("-created_at")[:CONTEXT_TURNS]
+            context = [{"q": q.question, "a": q.answer} for q in reversed(list(recent))]
+            result = assistant.answer(asker, form.cleaned_data["question"], current_language(), history=context)
             if result.question is None:  # лимит: сообщение, вопрос не сохраняем
                 messages.warning(request, result.answer)
-                return redirect("immigration:page")
+                return redirect(reverse("immigration:page") + "#chat")
+            if not user.is_authenticated:
+                ids = request.session.get(SESSION_CHAT_IDS, [])
+                request.session[SESSION_CHAT_IDS] = (ids + [result.question.pk])[-HISTORY:]
             return redirect(reverse("immigration:page") + f"#q-{result.question.pk}")
-    reader = _reader(user)
-    history = (Question.objects.filter(user=user).order_by("-created_at")[:HISTORY]
-               if user.is_authenticated else [])
+    asker = _asker(request)
+    reader = _reader(asker) if asker else None
+    history = list(_conversation(request, asker).order_by("-created_at")[:HISTORY])[::-1] if asker else []
     return render(request, "immigration/page.html", {
         "conf": conf, "allowed": allowed, "form": form, "history": history, "reader": reader,
-        "needs_region": allowed and isinstance(reader, Reader) and not reader.region,
-        "region_form": RegionForm(), "login_form": LoginForm(), "email_ready": email_ready(),
-        "closed_beta": user.is_authenticated and not user.is_staff and not conf.enabled,
-        "left_today": (max(conf.daily_questions - assistant.asked_today(user), 0)
-                       if allowed and not user.is_staff else None),
+        "need_email": need_email, "chat_email": request.session.get(SESSION_CHAT_EMAIL, ""),
+        "closed_beta": not user.is_staff and not conf.enabled,
+        "left_today": (max(conf.daily_questions - assistant.asked_today(asker), 0)
+                       if allowed and asker and not user.is_staff else None),
         "lawyers_url": assistant.lawyers_page_url(), "eoir_url": assistant.EOIR_HELP_URL,
     })
+
+
+@require_POST
+def forget_email(request):
+    """«Сменить e-mail»: гость начинает разговор заново."""
+    request.session.pop(SESSION_CHAT_EMAIL, None)
+    request.session.pop(SESSION_CHAT_IDS, None)
+    return redirect("immigration:page")
 
 
 @never_cache
@@ -116,9 +180,10 @@ def set_region(request):
 
 @require_POST
 def feedback(request, pk):
-    if not request.user.is_authenticated:
+    asker = _asker(request)
+    if asker is None:
         raise Http404
-    question = get_object_or_404(Question, pk=pk, user=request.user)
+    question = get_object_or_404(_conversation(request, asker), pk=pk)
     value = request.POST.get("value")
     if value in ("1", "-1"):
         question.feedback = int(value)
@@ -143,7 +208,9 @@ def delete_account(request):
 @never_cache
 @require_POST
 def delete_history(request):
-    if request.user.is_authenticated:
-        Question.objects.filter(user=request.user).delete()
+    asker = _asker(request)
+    if asker is not None:
+        _conversation(request, asker).delete()
+        request.session.pop(SESSION_CHAT_IDS, None)
         messages.success(request, _("История вопросов удалена."))
     return redirect("immigration:page")

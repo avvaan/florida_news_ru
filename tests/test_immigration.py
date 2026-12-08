@@ -86,11 +86,98 @@ def ask(client, text):
 
 # --- доступ и выключатель --------------------------------------------------------------------------
 
-def test_anonymous_sees_login_and_cannot_ask(client, fake_ai):
+def test_guest_closed_beta_cannot_ask(client, fake_ai):
     html = client.get(PAGE).content.decode()
-    assert "Чего помощник не делает" in html and "Войти по e-mail" in html and 'name="question"' not in html
+    assert "Чего помощник не делает" in html and "закрытой проверке" in html and 'name="question"' not in html
     assert ask(client, "Что такое форма I-765?").status_code == 404
     assert not fake_ai.calls and not Question.objects.exists()
+
+
+@pytest.fixture
+def real_mail():
+    with mock.patch("immigration.emailcheck.domain_accepts_mail", return_value=True) as check:
+        yield check
+
+
+def guest_ask(client, text, email="olga@gmail.com", **extra):
+    return client.post(PAGE, {"question": text, "email": email, "consent": "on", **extra})
+
+
+def test_guest_leaves_email_once_and_sees_only_own_chat(client, enabled, kb, fake_ai, real_mail):
+    html = client.get(PAGE).content.decode()
+    assert 'name="email"' in html and 'name="consent"' in html and "Войти по e-mail" not in html
+    assert client.post(PAGE, {"question": "Что такое форма I-765?"}).status_code == 200  # без e-mail нельзя
+    assert not Question.objects.exists()
+    resp = guest_ask(client, "Что такое форма I-765?", region="tampa")
+    q = Question.objects.get()
+    assert resp.status_code == 302 and q.user.email == "olga@gmail.com" and q.user.reader.region == "tampa"
+    assert q.user.reader.has_consent and not q.user.is_staff
+    html = client.get(PAGE).content.decode()
+    assert 'name="email"' not in html and "Вы пишете как olga@gmail.com" in html and "imm-bubble--me" in html
+    ask(client, "А кто её подаёт?")  # второй вопрос — без e-mail
+    assert Question.objects.count() == 2
+    other = type(client)()
+    guest_ask(other, "Что такое TPS?")  # тот же e-mail в другом браузере не открывает чужую историю
+    html = other.get(PAGE).content.decode()
+    assert "Что такое TPS?" in html and "А кто её подаёт?" not in html
+
+
+def test_fake_and_disposable_email_rejected(client, enabled, kb, fake_ai):
+    with mock.patch("immigration.emailcheck.domain_accepts_mail", return_value=False):
+        resp = guest_ask(client, "Что такое форма I-765?", email="ivan@gmial.con")
+    assert resp.status_code == 200 and "Такого адреса, похоже, не существует" in resp.content.decode()
+    resp = guest_ask(client, "Что такое форма I-765?", email="ivan@mailinator.com")
+    assert resp.status_code == 200 and not Question.objects.exists() and not fake_ai.calls
+
+
+def test_chat_passes_previous_messages_to_model(client, enabled, kb, fake_ai, real_mail):
+    guest_ask(client, "Я приехал по parole, что такое I-765?")
+    ask(client, "А сколько это стоит?")
+    triage_prompt = [c for c in fake_ai.calls if c["purpose"] == AICall.Purpose.IMMIGRATION_TRIAGE][-1]["user"]
+    answer_prompt = fake_ai.calls[-1]["user"]
+    for prompt in (triage_prompt, answer_prompt):
+        assert "Предыдущие сообщения" in prompt and "Я приехал по parole" in prompt and "А сколько это стоит?" in prompt
+    assert "Пиши как внимательный знакомый" in fake_ai.calls[-1]["system"]
+
+
+def test_guest_ip_limit_survives_email_change(client, enabled, kb, fake_ai, real_mail):
+    enabled.daily_questions = 1
+    enabled.save()
+    from immigration import views
+    for n in range(views.IP_DAILY_FACTOR):
+        guest_ask(client, "Что такое форма I-765?", email=f"u{n}@gmail.com")
+        client.post("/immigration/email/smenit/")
+    guest_ask(client, "Что такое форма I-765?", email="new@gmail.com")
+    assert Question.objects.count() == views.IP_DAILY_FACTOR
+    assert "лимит вопросов исчерпан" in client.get(PAGE).content.decode()
+
+
+def test_purge_removes_guest_email_with_its_questions(client, enabled, kb, fake_ai, real_mail):
+    guest_ask(client, "Что такое форма I-765?")
+    logged = reader("coded@example.com")
+    logged.last_login = timezone.now()
+    logged.save()
+    old = timezone.now() - timedelta(days=40)
+    Question.objects.update(created_at=old)
+    User.objects.update(date_joined=old)
+    purge_expired()
+    assert not User.objects.filter(email="olga@gmail.com").exists()
+    assert User.objects.filter(email="coded@example.com").exists()  # вход по коду — не трогаем
+
+
+def test_emailcheck_dns_answers():
+    from immigration import emailcheck
+
+    with mock.patch.object(emailcheck, "_query", return_value=(3, 0)):
+        assert not emailcheck.domain_accepts_mail("nope-domain.com")
+    with mock.patch.object(emailcheck, "_query", return_value=(0, 2)):
+        assert emailcheck.domain_accepts_mail("gmail-like.com")
+    with mock.patch.object(emailcheck, "_query", return_value=(0, 0)), \
+            mock.patch.object(emailcheck, "_has_address", return_value=False):
+        assert not emailcheck.domain_accepts_mail("no-mx-no-a.com")
+    with mock.patch.object(emailcheck, "_query", side_effect=OSError("timeout")):
+        assert emailcheck.domain_accepts_mail("dns-down.com")  # наш сбой — не повод отказывать
+    assert not emailcheck.is_real("not-an-email") and not emailcheck.is_real("a@yopmail.com")
 
 
 def test_switch_off_only_staff(client, fake_ai, kb):
@@ -142,7 +229,7 @@ def test_personal_question_answered_then_lawyers_by_rating(client, enabled, kb):
     assert q.lawyers[0]["rating"] == 5.0 and q.lawyers[0]["reviews"] == 2
     assert q.lawyers[-1]["url"] == "https://www.justice.gov/eoir/find-legal-representation"
     html = client.get(PAGE).content.decode()
-    assert "подскажет иммиграционный адвокат" in html and "Top Immigration Law" in html and "(2 отзыва)" in html
+    assert "лучше поговорить с иммиграционным адвокатом" in html and "Top Immigration Law" in html and "(2 отзыва)" in html
 
 
 def test_answer_prompt_forbids_telling_what_to_do():
@@ -199,7 +286,7 @@ def test_answer_has_sources_and_disclaimer(client, enabled, kb, fake_ai):
     assert "Who May File Form I-765" in prompt and "[1] I-765" in prompt  # в модель — только найденные фрагменты
     html = client.get(PAGE).content.decode()
     assert f'href="#q{q.pk}-s1"' in html and "проверено" in html
-    assert "Это общая информация, а не юридическая консультация" in html and 'href="/links/yuristy/"' in html
+    assert "Это общие сведения, а не юридическая консультация" in html and 'href="/links/yuristy/"' in html
 
 
 def test_no_fragments_gives_general_answer_marked_unsourced(client, enabled, fake_ai):
@@ -217,7 +304,7 @@ def test_general_answer_empty_means_not_in_base(client, enabled):
     with mock.patch.object(assistant.ai, "ask", side_effect=fake):
         ask(client, "Что такое форма I-765?")
     q = Question.objects.get()
-    assert q.kind == Question.Kind.NO_SOURCES and "В моей базе этого нет" in q.answer
+    assert q.kind == Question.Kind.NO_SOURCES and "тут я не уверен" in q.answer
 
 
 @pytest.mark.parametrize("answer,cited,insufficient", [
@@ -349,7 +436,6 @@ def test_staff_email_cannot_log_in_by_code(client):
 @override_settings(EMAIL_CONFIGURED=False)
 def test_login_disabled_without_mail(client):
     assert client.get("/immigration/vhod/").status_code == 302
-    assert "Вход для читателей скоро откроется" in client.get(PAGE).content.decode()
 
 
 def test_code_attempts_limited(client):
@@ -383,13 +469,11 @@ def test_feedback_only_own_question(client, enabled, kb, fake_ai):
     assert client.post(f"/immigration/otvet/{q.pk}/ocenka/", {"value": "1"}).status_code == 404
 
 
-def test_region_asked_once(client, enabled):
+def test_region_saved_for_logged_reader(client, enabled):
     user = reader()
     client.force_login(user)
-    assert 'name="region"' in client.get(PAGE).content.decode()
     client.post("/immigration/region/", {"region": "tampa"})
     assert Reader.objects.get(user=user).region == "tampa"
-    assert 'name="region"' not in client.get(PAGE).content.decode()
 
 
 def test_ukrainian_page(client):

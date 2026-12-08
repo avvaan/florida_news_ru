@@ -49,16 +49,11 @@ TEXTS = {
                     "увидит ваши документы. Совет по конкретному делу без лицензии во Флориде запрещён законом. "
                     "Могу объяснить, как процесс устроен в целом, — переформулируйте вопрос без личных подробностей. "
                     "А для вашей ситуации — адвокаты из нашего справочника и бесплатная юридическая помощь:",
-        "prohibited": "С этим я не помогаю. Обман, поддельные документы, уход от иммиграционных органов, заполнение "
-                      "форм за вас или подсказки, что говорить офицеру, на интервью или в суде, — не то, чем может "
-                      "заниматься справочный помощник. Если вам нужна помощь по вашему делу, обратитесь к адвокату "
-                      "или в бесплатную юридическую службу:",
-        "off_topic": "Я отвечаю только на вопросы об иммиграции в США: формы, процессы, пошлины, статусы, Visa "
-                     "Bulletin, изменения в правилах. Попробуйте спросить об этом.",
-        "no_sources": "В моей базе этого нет. Проверьте на uscis.gov или спросите у иммиграционного адвоката.",
-        "unsourced": "Официального источника по этому вопросу в моей базе нет: это общие сведения, проверьте их на "
-                     "uscis.gov.",
-        "error": "Не получилось ответить: сервис временно недоступен. Попробуйте позже.",
+        "prohibited": "Тут я, к сожалению, не помощник: с обманом, поддельными документами, уходом от иммиграционных органов, заполнением форм за вас или подсказками, что говорить офицеру, на интервью или в суде, я не помогаю. Если ситуация непростая, лучше сразу поговорить с адвокатом — вот кому можно написать:",
+        "off_topic": "Я разбираюсь только в иммиграции в США: визы, грин-карта, гражданство, TPS, parole, формы и пошлины. Спросите об этом — с радостью помогу.",
+        "no_sources": "Честно скажу: тут я не уверен и не хочу вводить вас в заблуждение. Лучше проверить на uscis.gov или спросить у иммиграционного адвоката.",
+        "unsourced": "Официального источника по этому вопросу в моей базе нет, так что это общие сведения — перепроверьте их на uscis.gov.",
+        "error": "Ой, у меня сейчас что-то не получилось ответить. Попробуйте, пожалуйста, ещё раз через пару минут.",
         "limit_day": "На сегодня лимит вопросов исчерпан ({n} в день). Приходите завтра.",
         "limit_budget": "Помощник временно не отвечает: исчерпан месячный лимит. Попробуйте в начале следующего "
                         "месяца, а пока загляните в наши гайды по иммиграции.",
@@ -70,16 +65,11 @@ TEXTS = {
                     "ваші документи. Порада щодо конкретної справи без ліцензії у Флориді заборонена законом. Можу "
                     "пояснити, як процес влаштований загалом, — переформулюйте питання без особистих подробиць. "
                     "А для вашої ситуації — адвокати з нашого довідника та безкоштовна юридична допомога:",
-        "prohibited": "З цим я не допомагаю. Обман, підроблені документи, ухиляння від імміграційних органів, "
-                      "заповнення форм за вас чи підказки, що казати офіцеру, на інтерв'ю або в суді, — не те, чим "
-                      "може займатися довідковий помічник. Якщо вам потрібна допомога у вашій справі, зверніться до "
-                      "адвоката або до безкоштовної юридичної служби:",
-        "off_topic": "Я відповідаю лише на питання про імміграцію до США: форми, процеси, мита, статуси, Visa "
-                     "Bulletin, зміни в правилах. Спробуйте запитати про це.",
-        "no_sources": "У моїй базі цього немає. Перевірте на uscis.gov або запитайте в імміграційного адвоката.",
-        "unsourced": "Офіційного джерела з цього питання в моїй базі немає: це загальні відомості, перевірте їх на "
-                     "uscis.gov.",
-        "error": "Не вдалося відповісти: сервіс тимчасово недоступний. Спробуйте пізніше.",
+        "prohibited": "Тут я, на жаль, не помічник: з обманом, підробленими документами, ухилянням від імміграційних органів, заповненням форм за вас чи підказками, що казати офіцеру, на інтерв'ю або в суді, я не допомагаю. Якщо ситуація непроста, краще одразу поговорити з адвокатом — ось кому можна написати:",
+        "off_topic": "Я розбираюся лише в імміграції до США: візи, грін-карта, громадянство, TPS, parole, форми та мита. Запитайте про це — охоче допоможу.",
+        "no_sources": "Чесно скажу: тут я не впевнений і не хочу вводити вас в оману. Краще перевірити на uscis.gov або запитати в імміграційного адвоката.",
+        "unsourced": "Офіційного джерела з цього питання в моїй базі немає, тож це загальні відомості — перевірте їх на uscis.gov.",
+        "error": "Ой, у мене зараз не вийшло відповісти. Спробуйте, будь ласка, ще раз за кілька хвилин.",
         "limit_day": "На сьогодні ліміт питань вичерпано ({n} на день). Приходьте завтра.",
         "limit_budget": "Помічник тимчасово не відповідає: вичерпано місячний ліміт. Спробуйте на початку "
                         "наступного місяця, а поки зазирніть до наших гайдів з імміграції.",
@@ -122,6 +112,9 @@ TRIAGE_SYSTEM = """\
 - off_topic — не про иммиграцию США.
 Если сомневаешься между general и personal — выбирай personal. Между personal и prohibited — prohibited.
 
+Если вопрос — продолжение разговора («а сколько это стоит?», «а если…»), учитывай предыдущие сообщения: \
+категория и поисковый запрос — про то, о чём спрашивают сейчас, с учётом темы разговора.
+
 Также переведи суть вопроса в поисковый запрос: query_en — на английском, как назвал бы это USCIS (номера форм, \
 официальные термины: "employment authorization document", "adjustment of status", "naturalization", \
 "temporary protected status", "fee"); query_ru — коротко по-русски. Личные подробности в запрос не включай."""
@@ -151,10 +144,18 @@ def rules_category(question: str) -> Category | None:
     return None
 
 
-def triage(question: str) -> Triage:
+def dialog_block(history: list[dict] | None) -> str:
+    """Прошлые реплики этого разговора — чтобы читатель мог переспросить («а сколько это стоит?»)."""
+    if not history:
+        return ""
+    turns = [f"Читатель: {h['q'][:600]}\nПомощник: {h['a'][:900]}" for h in history]
+    return "Предыдущие сообщения этого разговора (только для контекста):\n<<<\n" + "\n\n".join(turns) + "\n>>>\n\n"
+
+
+def triage(question: str, history: list[dict] | None = None) -> Triage:
+    user = dialog_block(history) + f"Новый вопрос читателя (категорию определяй по нему):\n<<<\n{question}\n>>>"
     return ai.ask(purpose=AICall.Purpose.IMMIGRATION_TRIAGE, model=settings.IMMIGRATION_AI_MODEL,
-                  system=TRIAGE_SYSTEM, user=f"Вопрос читателя:\n<<<\n{question}\n>>>", output=Triage,
-                  max_tokens=1500)
+                  system=TRIAGE_SYSTEM, user=user, output=Triage, max_tokens=1500)
 
 
 # --- Шаг 2: ответ по найденным фрагментам --------------------------------------------------------
@@ -188,6 +189,17 @@ Visa Bulletin). Не пиши приписку про юридическую к�
 добавит это и список адвокатов.
 6. В поле cited перечисли номера источников, на которые есть сноски в тексте."""
 
+TONE = """
+Манера: это чат, а не справка. Пиши как внимательный знакомый, который хорошо разбирается в иммиграции: на «вы», \
+тепло и по-человечески, без канцелярита и без вступлений вроде «Согласно информации…» или «Вот общая информация». \
+Откликнись на то, что человек рассказал о себе, и свяжи общие правила с его обстоятельствами («если вы въехали по \
+parole, то у людей в таком положении обычно есть такие варианты…»), но выбор оставляй ему и адвокату. Если это \
+продолжение разговора, учитывай предыдущие сообщения и не повторяй уже сказанное. Если без уточнения ответ \
+получается слишком общим, можно в конце задать один короткий уточняющий вопрос — но не спрашивай имя, номер дела, \
+A-number и другие личные данные."""
+
+ANSWER_SYSTEM += TONE
+
 GENERAL_SYSTEM = """\
 Ты — справочный иммиграционный помощник русскоязычного сайта о Флориде. В базе официальных источников по этому \
 вопросу ничего не нашлось, поэтому ответь из общих знаний о том, как устроена иммиграция США.
@@ -203,6 +215,7 @@ uscis.gov. Если не уверен в правиле, так и скажи. �
 короткие абзацы или список. Без сносок. Не пиши приписку про юридическую консультацию и не советуй обратиться \
 к адвокату — сайт сам добавит это и список адвокатов.
 5. Если вопрос не про иммиграцию США, поставь insufficient=true и оставь answer пустым."""
+GENERAL_SYSTEM += TONE
 
 LANG_NAMES = {"ru": "русский", "uk": "украинский"}
 NOTHING_RE = re.compile(r"(нет (никакой )?информации|ничего не (сказано|говорится)|немає (жодної )?інформації|"
@@ -228,9 +241,10 @@ def group_hits(hits) -> list[Numbered]:
     return list(groups.values())
 
 
-def fragments_prompt(question: str, lang: str, numbered: list[Numbered]) -> str:
-    parts = [f"Язык ответа: {LANG_NAMES.get(lang, 'русский')}.", f"Вопрос читателя:\n<<<\n{question}\n>>>",
-             "Источники:"]
+def fragments_prompt(question: str, lang: str, numbered: list[Numbered], history: list[dict] | None = None) -> str:
+    parts = [f"Язык ответа: {LANG_NAMES.get(lang, 'русский')}.", dialog_block(history).strip(),
+             f"Вопрос читателя:\n<<<\n{question}\n>>>", "Источники:"]
+    parts = [p for p in parts if p]
     for item in numbered:
         src = item.source
         body = "\n…\n".join(f"[{c.section}] {c.text}" if c.section else c.text for c in item.chunks)
@@ -238,14 +252,16 @@ def fragments_prompt(question: str, lang: str, numbered: list[Numbered]) -> str:
     return "\n\n".join(parts)
 
 
-def generate(question: str, lang: str, numbered: list[Numbered], max_tokens: int) -> Draft:
+def generate(question: str, lang: str, numbered: list[Numbered], max_tokens: int,
+             history: list[dict] | None = None) -> Draft:
     return ai.ask(purpose=AICall.Purpose.IMMIGRATION_ANSWER, model=settings.IMMIGRATION_AI_MODEL,
-                  system=ANSWER_SYSTEM, user=fragments_prompt(question, lang, numbered), output=Draft,
+                  system=ANSWER_SYSTEM, user=fragments_prompt(question, lang, numbered, history), output=Draft,
                   max_tokens=max_tokens + 2500)  # запас на рассуждения модели; длину ответа держит промпт
 
 
-def generate_general(question: str, lang: str, max_tokens: int) -> Draft:
-    user = f"Язык ответа: {LANG_NAMES.get(lang, 'русский')}.\n\nВопрос читателя:\n<<<\n{question}\n>>>"
+def generate_general(question: str, lang: str, max_tokens: int, history: list[dict] | None = None) -> Draft:
+    user = (f"Язык ответа: {LANG_NAMES.get(lang, 'русский')}.\n\n{dialog_block(history)}"
+            f"Вопрос читателя:\n<<<\n{question}\n>>>")
     return ai.ask(purpose=AICall.Purpose.IMMIGRATION_ANSWER, model=settings.IMMIGRATION_AI_MODEL,
                   system=GENERAL_SYSTEM, user=user, output=Draft, max_tokens=max_tokens + 2500)
 
@@ -354,7 +370,8 @@ def _cost_since(start_id: int) -> Decimal:
     return AICall.objects.filter(pk__gt=start_id, purpose__in=PURPOSES).total_cost()
 
 
-def answer(user, raw_question: str, page_language: str = "ru", *, save: bool = True) -> Result:
+def answer(user, raw_question: str, page_language: str = "ru", *, save: bool = True,
+           history: list[dict] | None = None) -> Result:
     conf = AssistantSettings.load()
     purge_expired_throttled()
     lang = page_language if page_language in TEXTS else "ru"
@@ -366,7 +383,7 @@ def answer(user, raw_question: str, page_language: str = "ru", *, save: bool = T
         return Result(Question.Kind.LIMIT, text(lang, "limit_day", n=conf.daily_questions), language=lang)
 
     start_id = AICall.objects.order_by("-pk").values_list("pk", flat=True).first() or 0
-    result = _answer(question, lang, conf, user)
+    result = _answer(question, lang, conf, user, history)
     if save:
         result.question = Question.objects.create(
             user=user, language=result.language, question=question, kind=result.kind, answer=result.answer,
@@ -380,10 +397,10 @@ def _region(user) -> str:
     return reader.region if isinstance(reader, Reader) else ""
 
 
-def _answer(question: str, lang: str, conf: AssistantSettings, user) -> Result:
+def _answer(question: str, lang: str, conf: AssistantSettings, user, history: list[dict] | None = None) -> Result:
     forced = rules_category(question)
     try:
-        parsed = triage(question)
+        parsed = triage(question, history)
     except ai.AIError:
         if forced:
             parsed = Triage(category=forced, language=lang)
@@ -404,11 +421,12 @@ def _answer(question: str, lang: str, conf: AssistantSettings, user) -> Result:
     numbered = group_hits(hits)
     try:
         if numbered:
-            body, sources = finalize(generate(question, lang, numbered, conf.max_answer_tokens), numbered)
+            body, sources = finalize(generate(question, lang, numbered, conf.max_answer_tokens, history),
+                                     numbered)
             if sources:
                 return Result(Question.Kind.ANSWERED, body, sources=sources, lawyers=lawyers, language=lang,
                               search_query=parsed.query_en)
-        draft = generate_general(question, lang, conf.max_answer_tokens)
+        draft = generate_general(question, lang, conf.max_answer_tokens, history)
     except ai.AIError:
         return Result(Question.Kind.ERROR, text(lang, "error"), language=lang, search_query=parsed.query_en)
     body = re.sub(r"\[\d+\]", "", draft.answer).strip()
