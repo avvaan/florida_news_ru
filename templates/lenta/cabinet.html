@@ -102,7 +102,42 @@
       {% include "classifieds/_field.html" with field=form.about %}
       <button class="btn" type="submit">{% translate "Сохранить" %}</button>
     </form>
+
+    <h2 class="cab__h" id="vhod">{% translate "Вход по логину и паролю" %}</h2>
+    {% if profile.login %}<p class="dir-form__help">{% blocktranslate trimmed with login=profile.login %}Ваш логин: <b>{{ login }}</b>. Здесь можно сменить логин или пароль.{% endblocktranslate %}</p>
+    {% else %}<p class="dir-form__help">{% translate "Задайте логин и пароль, чтобы входить без кода из письма." %}</p>{% endif %}
+    <form class="dir-form__form" method="post" action="{% url 'lenta:cabinet-login' %}" novalidate>
+      {% csrf_token %}
+      {% include "classifieds/_field.html" with field=login_form.login %}
+      {% if login_form.current %}{% include "classifieds/_field.html" with field=login_form.current %}{% endif %}
+      {% include "classifieds/_field.html" with field=login_form.password1 %}
+      {% include "classifieds/_field.html" with field=login_form.password2 %}
+      <button class="btn" type="submit">{% if profile.login %}{% translate "Сохранить логин и пароль" %}{% else %}{% translate "Задать логин и пароль" %}{% endif %}</button>
+    </form>
+
+    <h2 class="cab__h" id="email">{% translate "E-mail" %}</h2>
+    {% if email_login %}
     <p class="dir-form__help cab__email">{% blocktranslate trimmed with email=user.email %}Вы входите по e-mail {{ email }}. Он не публикуется.{% endblocktranslate %}</p>
+    {% else %}
+      {% if user.email %}<p class="dir-form__help">{% blocktranslate trimmed with email=user.email %}Привязан e-mail {{ email }}: на него придёт код, если забудете пароль, и по нему можно входить без пароля. Он не публикуется.{% endblocktranslate %}</p>
+      {% else %}<p class="dir-form__help">{% translate "E-mail не привязан. Без него забытый пароль не восстановить — добавьте адрес." %}</p>{% endif %}
+      {% if pending_email and code_form %}
+      <form class="dir-form__form" method="post" action="{% url 'lenta:cabinet-email-code' %}" novalidate>
+        {% csrf_token %}
+        <p class="dir-form__help">{% blocktranslate trimmed with email=pending_email %}Введите код из письма, отправленного на {{ email }}.{% endblocktranslate %}</p>
+        {% include "classifieds/_field.html" with field=code_form.code %}
+        <button class="btn" type="submit">{% translate "Подтвердить" %}</button>
+      </form>
+      {% endif %}
+      {% if email_ready %}
+      <form class="dir-form__form" method="post" action="{% url 'lenta:cabinet-email' %}" novalidate>
+        {% csrf_token %}
+        {% if email_form.non_field_errors %}<div class="dir-form__error" role="alert">{% for e in email_form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+        {% include "classifieds/_field.html" with field=email_form.email %}
+        <button class="btn btn--ghost" type="submit">{% if user.email %}{% translate "Сменить e-mail" %}{% else %}{% translate "Привязать e-mail" %}{% endif %}</button>
+      </form>
+      {% endif %}
+    {% endif %}
   {% endif %}
   </section>
 </div>

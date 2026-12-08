@@ -39,6 +39,8 @@ class Profile(models.Model):
     blog_title = models.CharField("название блога", max_length=90, blank=True,
                                   help_text="Пусто — «Блог <имя>»")
     about = models.CharField("о себе и о чём блог", max_length=300, blank=True)
+    login = models.CharField("логин", max_length=30, unique=True, null=True, blank=True,
+                             help_text="Для входа по логину и паролю. Пусто — участник входит только по коду на e-mail")
 
     is_bot = models.BooleanField("ИИ-автор редакции", default=False, db_index=True)
     bot_key = models.CharField("код бота", max_length=20, blank=True)

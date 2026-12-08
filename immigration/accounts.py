@@ -79,6 +79,10 @@ def send_code(email: str, request, where: str | None = None) -> None:
 def user_for(email: str):
     """Учётка читателя по e-mail без согласия помощника: для ленты и блогов. Та же, что у помощника."""
     User = get_user_model()
+    # Участник с логином, подтвердивший этот e-mail в кабинете, входит по коду в ту же учётку.
+    linked = User.objects.filter(username__startswith="u:", email__iexact=email, is_staff=False).first()
+    if linked is not None:
+        return linked
     user, created = User.objects.get_or_create(username=f"{READER_PREFIX}{email}"[:150], defaults={"email": email})
     if created:
         user.set_unusable_password()
