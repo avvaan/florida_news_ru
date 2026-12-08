@@ -1,25 +1,38 @@
 from datetime import timedelta
 
 from django.conf import settings
-from django.contrib.syndication.views import Feed
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext_lazy
 
 from ads.models import AdBanner
+from classifieds.models import Ad
+from core.models import SiteSettings
 from guides.models import Guide
 from sources.models import WeatherAlert
 
 from .models import BUSINESS, HIDDEN_IN_NAV, Article, Region, Tag, Topic
 
-PER_PAGE = 16
+PER_PAGE = 20
+# Тег с меньшим числом заметок закрыт noindex — на него не ссылаемся, чтобы Google не тратил обход.
+TAG_MIN_ARTICLES = 3
+
+
+# Поля, которых карточки в лентах не показывают: полный текст и служебное. Лента без них легче в разы.
+CARD_DEFER = ("body", "body_uk", "for_you", "for_you_uk", "verification")
 
 
 def published():
     return Article.objects.published().select_related("region", "topic")
+
+
+def cards():
+    """Опубликованные заметки для лент и блоков: без полного текста (карточке он не нужен)."""
+    return published().defer(*CARD_DEFER)
 
 
 def active_alerts():
@@ -31,22 +44,25 @@ def active_alerts():
 
 
 def ads_for(region=None) -> dict:
-    return {
-        slot: AdBanner.objects.running(slot, region).first()
-        for slot in (AdBanner.Slot.TOP, AdBanner.Slot.SIDEBAR, AdBanner.Slot.INFEED)
-    }
+    """Баннер на каждое место страницы — одним запросом: в каждом месте первый по приоритету, среди равных случайный."""
+    slots = (AdBanner.Slot.TOP, AdBanner.Slot.SIDEBAR, AdBanner.Slot.INFEED)
+    found = dict.fromkeys(slots)
+    for banner in AdBanner.objects.running(slots, region):
+        if found[banner.slot] is None:
+            found[banner.slot] = banner
+    return found
 
 
 def urgent_strip():
     """Плашка «Срочно»: только пока не истёк срок (expires_at — окончание предупреждения NWS или +6 часов)."""
     now = timezone.now()
-    return published().filter(is_urgent=True).filter(
+    return cards().filter(is_urgent=True).filter(
         Q(expires_at__gt=now) | Q(expires_at__isnull=True, published_at__gte=now - timedelta(hours=6))
     )[:4]
 
 
 def _filtered(region=None, topic=None):
-    qs = published()
+    qs = cards()
     if topic is None:
         qs = qs.exclude(topic__slug=BUSINESS)  # у бизнеса своя страница /business/
     if region and not region.is_statewide:
@@ -58,10 +74,37 @@ def _filtered(region=None, topic=None):
     return qs
 
 
+def pick_lead(articles):
+    """Главная тема: свежее срочное за 12 часов, иначе самое важное за сутки, иначе последнее."""
+    if not articles:
+        return None
+    now = timezone.now()
+    recent = [a for a in articles if a.published_at >= now - timedelta(hours=24)]
+    urgent = [a for a in recent if a.is_urgent and a.published_at >= now - timedelta(hours=12)]
+    return (urgent or sorted(recent, key=lambda a: -(a.score or 0)) or articles)[0]
+
+
+def featured_pick():
+    """Материал, который редакция поставила справа от главной темы (настройки сайта), если он ещё в силе."""
+    site = SiteSettings.load()
+    article, now = site.featured_article, timezone.now()
+    if (article and article.status == Article.Status.PUBLISHED and article.published_at
+            and article.published_at <= now and (site.featured_until is None or site.featured_until > now)):
+        return article
+    return None
+
+
+def random_classified():
+    """Случайное действующее объявление для главной (справа от главной темы, под карточкой)."""
+    return Ad.objects.active().select_related("category").prefetch_related("photos").order_by("?").first()
+
+
 def front(request, region=None, topic=None, template="news/front.html", extra=None):
     """Главная и страницы регионов/тем: одна и та же лента с фильтрами."""
-    region = region or Region.objects.filter(slug=request.GET.get("region")).first()
-    topic = topic or Topic.objects.exclude(slug__in=HIDDEN_IN_NAV).filter(slug=request.GET.get("topic")).first()
+    if region is None and (slug := request.GET.get("region")):
+        region = Region.objects.filter(slug=slug).first()
+    if topic is None and (slug := request.GET.get("topic")):
+        topic = Topic.objects.exclude(slug__in=HIDDEN_IN_NAV).filter(slug=slug).first()
     qs = _filtered(region, topic)
 
     page_number = request.GET.get("page") or 1
@@ -69,13 +112,12 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
     page = paginator.get_page(page_number)
     first_page = page.number == 1
 
-    lead, top, feed = None, [], list(page.object_list)
-    if first_page and feed:
-        # Главная тема: свежее срочное за 12 часов, иначе самое важное за сутки, иначе последнее.
-        recent = [a for a in feed if a.published_at >= timezone.now() - timedelta(hours=24)]
-        urgent = [a for a in recent if a.is_urgent and a.published_at >= timezone.now() - timedelta(hours=12)]
-        lead = (urgent or sorted(recent, key=lambda a: -(a.score or 0)) or feed)[0]
+    top, feed = [], list(page.object_list)
+    # Главная тема видна на каждой странице ленты: на второй и дальше — та же, что на первой.
+    lead = pick_lead(feed if first_page else list(qs[:PER_PAGE]))
+    if lead in feed:
         feed.remove(lead)
+    if first_page:
         top = feed[:3]
         feed = feed[3:]
 
@@ -84,11 +126,30 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
     most_important = list(
         qs.filter(published_at__gte=since).exclude(pk__in=shown).order_by("-score", "-published_at")[:5]
     )
+    if first_page and lead:  # дайджест стоит рядом с главной темой — в ленте те же заметки не повторяем
+        digest = {a.pk for a in most_important}
+        feed = [a for a in feed if a.pk not in digest]
+
+    # Карточка редакции справа от главной темы — только на главной; саму заметку ниже не повторяем.
+    featured = featured_pick() if region is None and topic is None and first_page and lead else None
+    if featured and featured.pk == lead.pk:
+        featured = None
+    if featured:
+        top = [a for a in top if a.pk != featured.pk]
+        feed = [a for a in feed if a.pk != featured.pk]
+        most_important = [a for a in most_important if a.pk != featured.pk][:4]
+    # Если редакция ничего не поставила — на этом месте «Гайд дня», каждый день другой.
+    daily_guide = Guide.objects.of_the_day() if region is None and topic is None and first_page and lead and not featured else None
+    # Под ней — случайное объявление из действующих, на каждый показ страницы своё.
+    classified = random_classified() if region is None and topic is None and first_page and lead else None
 
     context = {
         "region": region,
         "topic": topic,
         "lead": lead,
+        "featured": featured,
+        "daily_guide": daily_guide,
+        "classified": classified,
         "top": top,
         "feed": feed,
         "page_obj": page,
@@ -97,8 +158,12 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
         "urgent": urgent_strip(),
         "ads": ads_for(region),
         "is_home": region is None and topic is None and first_page,
+        # Лента раздела для <link rel="alternate"> в шапке (у общей ленты своя строка в base.html).
+        "section_feed": (reverse("news:rss-region", args=[region.slug]) if region else
+                         reverse("news:rss-topic", args=[topic.slug]) if topic and topic.slug not in HIDDEN_IN_NAV
+                         else ""),
         "guides": Guide.objects.featured(),
-        "business_latest": list(published().filter(topic__slug=BUSINESS)[:4]) if region is None and topic is None else [],
+        "business_latest": list(cards().filter(topic__slug=BUSINESS)[:4]) if region is None and topic is None else [],
         "guide_sections": Guide.objects.by_section() if region is None and topic is None and first_page else [],
         **(extra or {}),
     }
@@ -117,7 +182,7 @@ def topic_view(request, slug):
     return front(request, topic=topic)
 
 
-BUSINESS_KINDS = {"stocks": "Акции", "deals": "Сделки"}
+BUSINESS_KINDS = {"stocks": gettext_lazy("Акции"), "deals": gettext_lazy("Сделки")}
 
 
 def business_view(request, kind=None):
@@ -153,7 +218,20 @@ def tag_view(request, slug):
     page = Paginator(qs, PER_PAGE).get_page(request.GET.get("page") or 1)
     return render(request, "news/tag.html", {
         "tag": tag, "feed": page.object_list, "page_obj": page, "ads": ads_for(),
+        "is_thin": page.paginator.count < TAG_MIN_ARTICLES,
     })
+
+
+def indexable_tag_ids(tags) -> set:
+    """Теги, у которых своя страница открыта для индексации (не меньше TAG_MIN_ARTICLES заметок)."""
+    now = timezone.now()
+    return set(
+        Tag.objects.filter(pk__in=[t.pk for t in tags])
+        .annotate(n=Count("article", filter=Q(article__status=Article.Status.PUBLISHED,
+                                              article__published_at__lte=now)))
+        .filter(n__gte=TAG_MIN_ARTICLES)
+        .values_list("pk", flat=True)
+    )
 
 
 def article_view(request, slug):
@@ -177,31 +255,7 @@ def article_view(request, slug):
         "ads": ads_for(article.region),
         "is_preview": is_preview,
         "urgent": urgent_strip(),
+        "linked_tag_ids": indexable_tag_ids(article.tags.all()),
     })
 
 
-class LatestFeed(Feed):
-    title = "Florida RU — новости штата по-русски"
-    description = "Короткие новости Флориды на русском со ссылками на первоисточники"
-
-    # Ссылки только на канонический домен (SITE_URL), а не на хост, с которого пришёл запрос.
-    def link(self):
-        return f"{settings.SITE_URL}/"
-
-    def feed_url(self):
-        return f"{settings.SITE_URL}{reverse('news:rss')}"
-
-    def item_link(self, item):
-        return f"{settings.SITE_URL}{item.get_absolute_url()}"
-
-    def items(self):
-        return published()[:30]
-
-    def item_title(self, item):
-        return ("🚨 " if item.urgent_now else "") + item.title
-
-    def item_description(self, item):
-        return item.teaser
-
-    def item_pubdate(self, item):
-        return item.published_at

@@ -1,9 +1,14 @@
 """Гайды — постоянные полезные статьи. Создаются только черновиками, публикует редактор вручную."""
 
+import random
+from datetime import date
+
 from django.db import models
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext_lazy
 
+from core.i18n import Translatable, uk_field
 from core.text import make_slug
 
 from . import markup
@@ -13,9 +18,13 @@ class GuideQuerySet(models.QuerySet):
     def published(self):
         return self.filter(status=Guide.Status.PUBLISHED, published_at__isnull=False)
 
+    def cards(self):
+        """Опубликованные гайды для списков и блоков: без текста (гайд — до 6000 слов, в списке нужен заголовок)."""
+        return self.published().defer("body", "body_uk", "brief", "review_notes")
+
     def by_section(self) -> list[dict]:
         """Опубликованные гайды по разделам в порядке разделов: [{"slug", "name", "guides"}]."""
-        guides = list(self.published().order_by("order", "title"))
+        guides = list(self.cards().order_by("order", "title"))
         sections = []
         for value, label in Guide.Section.choices:
             if items := [g for g in guides if g.section == value]:
@@ -27,26 +36,40 @@ class GuideQuerySet(models.QuerySet):
     def featured(self, limit: int = 8) -> list:
         """Блок «Полезное»: первый гайд каждого раздела в порядке разделов, затем остальные по алфавиту."""
         sections = [value for value, _ in Guide.Section.choices]
-        guides = sorted(self.published(), key=lambda g: (
+        guides = sorted(self.cards(), key=lambda g: (
             g.order != 1, sections.index(g.section) if g.section in sections else len(sections), g.order, g.title,
         ))
         return guides[:limit]
 
+    def of_the_day(self, day: date | None = None):
+        """«Гайд дня» на главной: случайный опубликованный гайд с обложкой, свой на каждый день.
 
-class Guide(models.Model):
+        Порядок перемешивается заново на каждый круг, а внутри круга гайды не повторяются —
+        пока не покажут все, вчерашний сегодня не выпадет. День считается по времени Флориды.
+        """
+        guides = sorted(self.cards().exclude(cover=""), key=lambda g: g.pk)
+        if not guides:
+            return None
+        day_number = (day or timezone.localdate()).toordinal()
+        lap, position = divmod(day_number, len(guides))
+        random.Random(lap).shuffle(guides)
+        return guides[position]
+
+
+class Guide(Translatable):
     class Status(models.TextChoices):
         DRAFT = "draft", "черновик"
         PUBLISHED = "published", "опубликован"
 
     class Section(models.TextChoices):
-        DOCS = "docs", "Документы и статус"
-        CAR = "car", "Машина"
-        HOUSING = "housing", "Жильё"
-        HURRICANES = "hurricanes", "Ураганы и безопасность"
-        MONEY = "money", "Деньги и работа"
-        HEALTH = "health", "Медицина"
-        KIDS = "kids", "Дети и учёба"
-        EVERYDAY = "everyday", "Повседневное"
+        DOCS = "docs", gettext_lazy("Документы и статус")
+        CAR = "car", gettext_lazy("Машина")
+        HOUSING = "housing", gettext_lazy("Жильё")
+        HURRICANES = "hurricanes", gettext_lazy("Ураганы и безопасность")
+        MONEY = "money", gettext_lazy("Деньги и работа")
+        HEALTH = "health", gettext_lazy("Медицина")
+        KIDS = "kids", gettext_lazy("Дети и учёба")
+        EVERYDAY = "everyday", gettext_lazy("Повседневное")
 
     title = models.CharField("заголовок", max_length=160)
     slug = models.SlugField("адрес (латиница)", max_length=120, unique=True)
@@ -89,6 +112,12 @@ class Guide(models.Model):
 
     objects = GuideQuerySet.as_manager()
 
+    # Украинский перевод (см. core/i18n.py)
+    TRANSLATED = ("title", "teaser", "body")
+    title_uk = uk_field(title)
+    teaser_uk = uk_field(teaser)
+    body_uk = uk_field(body)
+
     class Meta:
         ordering = ["title"]
         verbose_name = "гайд"
@@ -115,7 +144,7 @@ class Guide(models.Model):
     @property
     def blocks(self) -> list[markup.Block]:
         """Текст для шаблона: разделы, абзацы, списки, таблицы, врезки и иллюстрации (см. markup.py)."""
-        return markup.parse(self.body)
+        return markup.parse(self.loc("body"))
 
     @property
     def toc(self) -> list[markup.Block]:
@@ -137,7 +166,8 @@ class Guide(models.Model):
             if block.kind == "h2":
                 if inside:
                     break
-                inside = "вопрос" in strip_tags(block.text).lower()
+                heading = strip_tags(block.text).lower()
+                inside = "вопрос" in heading or "питан" in heading  # «Вопросы и ответы» / «Питання та відповіді»
                 continue
             if not inside:
                 continue
@@ -166,12 +196,12 @@ class Guide(models.Model):
     @property
     def short_title(self) -> str:
         """Заголовок до двоеточия и без «во Флориде» — для компактных списков: «Florida ID для тех, кто не водит»."""
-        short = self.title.split(":", 1)[0].strip()
-        return short.replace(" во Флориде", "").strip() or short
+        short = self.loc("title").split(":", 1)[0].strip()
+        return short.replace(" во Флориде", "").replace(" у Флориді", "").replace(" в Флориді", "").strip() or short
 
     @property
     def reading_minutes(self) -> int:
-        return max(1, round(markup.plain_length(self.body) / 1300))
+        return max(1, round(markup.plain_length(self.loc("body")) / 1300))
 
     def save(self, *args, **kwargs):
         if not self.slug:

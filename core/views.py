@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.cache import cache_page
 
 from .models import Author, Page
 
@@ -23,7 +24,11 @@ def author(request, slug):
     obj = get_object_or_404(Author, slug=slug)
     if not obj.is_active and not request.user.is_staff:
         raise Http404
-    return render(request, "core/author.html", {"author": obj, "is_preview": not obj.is_active})
+    from news.models import Article
+
+    articles = Article.objects.published().filter(author=obj).order_by("-published_at")[:10]
+    return render(request, "core/author.html", {"author": obj, "is_preview": not obj.is_active,
+                                                "articles": articles})
 
 
 def dmca(request):
@@ -49,3 +54,28 @@ def robots_txt(request):
         f"Sitemap: {settings.SITE_URL}/news-sitemap.xml",
     ]
     return HttpResponse("\n".join(lines) + "\n", content_type="text/plain; charset=utf-8")
+
+
+@cache_page(3600)
+def llms_txt(request):
+    """Путеводитель для ИИ-помощников (llmstxt.org): только открытые для поиска разделы, см. core/llms.py."""
+    from .llms import build
+
+    return HttpResponse(build(), content_type="text/plain; charset=utf-8")
+
+
+def mcp_registry_auth(request):
+    """Подтверждение домена для официального реестра MCP (mcp-publisher login http): строка из окружения."""
+    if not settings.MCP_REGISTRY_AUTH:
+        raise Http404
+    return HttpResponse(settings.MCP_REGISTRY_AUTH + "\n", content_type="text/plain; charset=utf-8")
+
+
+def search(request):
+    """Поиск по сайту. Страница результатов закрыта noindex (бесконечные вариации запросов)."""
+    from . import search as site_search
+    from .i18n import current_language
+
+    query = request.GET.get("q", "")
+    found = site_search.search(query, current_language())
+    return render(request, "core/search.html", {"found": found, "query": found.query})

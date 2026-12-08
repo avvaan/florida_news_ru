@@ -11,7 +11,10 @@ from django.db import models
 from django.utils import timezone
 from django.urls import reverse
 
+from core.i18n import Translatable, uk_field
 from core.text import make_slug
+
+from .specialties import Specialty
 
 
 @lru_cache(maxsize=256)
@@ -25,7 +28,7 @@ class CategoryQuerySet(models.QuerySet):
         return self.prefetch_related(models.Prefetch("listings", queryset=Listing.objects.active()))
 
 
-class Category(models.Model):
+class Category(Translatable):
     class Kind(models.TextChoices):
         LINKS = "links", "Полезные ссылки"
         BUSINESS = "business", "Бизнесы"
@@ -42,6 +45,11 @@ class Category(models.Model):
     order = models.PositiveSmallIntegerField("порядок", default=0)
 
     objects = CategoryQuerySet.as_manager()
+
+    # Украинский перевод (см. core/i18n.py)
+    TRANSLATED = ("name", "description")
+    name_uk = uk_field(name)
+    description_uk = uk_field(description)
 
     class Meta:
         ordering = ["kind", "order", "name"]
@@ -60,14 +68,24 @@ class Category(models.Model):
         return category_icon(self.slug)
 
 
+# Карточка бизнеса без отзывов открыта для поиска, только если описание не короче этого (Listing.is_indexable).
+INDEX_MIN_WORDS = 80
+
+
 class ListingQuerySet(models.QuerySet):
+    def with_review_count(self):
+        from comments.models import Comment
+
+        return self.annotate(approved_reviews=models.Count(
+            "comments", filter=models.Q(comments__status=Comment.Status.APPROVED)))
+
     def active(self):
         return self.filter(is_active=True).order_by(
             "-is_partner", "-is_recommended", "order", models.F("region__order").asc(nulls_last=True), "city", "name",
         )
 
 
-class Listing(models.Model):
+class Listing(Translatable):
     category = models.ForeignKey(Category, verbose_name="категория", on_delete=models.CASCADE, related_name="listings")
     name = models.CharField("название", max_length=160)
     description = models.TextField("описание", blank=True, help_text="2–4 предложения: чем полезен, для кого")
@@ -78,7 +96,15 @@ class Listing(models.Model):
     region = models.ForeignKey(
         "news.Region", verbose_name="регион", null=True, blank=True, on_delete=models.SET_NULL,
     )
+    photo = models.ForeignKey(
+        "gallery.MediaItem", verbose_name="фото", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="+", limit_choices_to={"kind": "photo"}, help_text="Фото или логотип на странице бизнеса",
+    )
     languages = models.CharField("языки", max_length=120, blank=True, help_text="Например: русский, украинский, английский")
+    specialty = models.CharField(
+        "направление", max_length=12, choices=Specialty.choices, blank=True,
+        help_text="Только для врачей: по нему фильтр «Терапевты, Детские врачи…» на странице категории",
+    )
     hours = models.CharField("часы работы / расписание", max_length=200, blank=True)
     guide_slug = models.SlugField(
         "гайд по теме (slug)", max_length=120, blank=True,
@@ -102,6 +128,12 @@ class Listing(models.Model):
 
     objects = ListingQuerySet.as_manager()
 
+    # Украинский перевод (см. core/i18n.py)
+    TRANSLATED = ("description", "hours", "languages")
+    description_uk = uk_field(description)
+    hours_uk = uk_field(hours)
+    languages_uk = uk_field(languages)
+
     class Meta:
         ordering = ["category", "order", "name"]
         verbose_name = "запись справочника"
@@ -115,6 +147,25 @@ class Listing(models.Model):
         if self.category.kind != Category.Kind.BUSINESS:
             return self.url
         return reverse("directory:listing", args=[self.category.slug, self.pk, make_slug(self.name, 60) or "biznes"])
+
+    def get_update_url(self):
+        """«Это ваш бизнес? Обновите данные»."""
+        return reverse("directory:listing-update",
+                       args=[self.category.slug, self.pk, make_slug(self.name, 60) or "biznes"])
+
+    @property
+    def is_indexable(self) -> bool:
+        """Страница бизнеса открыта для поиска, только если на ней есть своё содержание: опубликованные отзывы
+        или описание от INDEX_MIN_WORDS слов. Карточка «название + телефон + пара фраз» — тонкая страница; сотни
+        таких на молодом сайте Google считает массовым малоценным контентом (см. docs/SEO_RULES.md)."""
+        if not self.is_active or self.category.kind != Category.Kind.BUSINESS:
+            return False
+        if len((self.description or "").split()) >= INDEX_MIN_WORDS:
+            return True
+        approved = getattr(self, "approved_reviews", None)  # аннотация из sitemap, иначе запрос
+        if approved is None:
+            approved = self.comments.published().exists()
+        return bool(approved)
 
     @property
     def phone_href(self) -> str:
@@ -177,3 +228,65 @@ class Submission(models.Model):
 
     def __str__(self):
         return f"{self.name} · {self.get_status_display()}"
+
+
+class ListingUpdate(models.Model):
+    """Правка от владельца бизнеса: «Это ваш бизнес? Обновите данные».
+
+    Публикует только редактор (админка → действие «Применить»): чужие правки (конкурент поменял телефон)
+    в справочник сами не попадают. Пустое поле — «оставить как есть».
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "ждёт редактора"
+        APPLIED = "applied", "применено"
+        REJECTED = "rejected", "отклонено"
+
+    listing = models.ForeignKey(Listing, verbose_name="запись", on_delete=models.CASCADE, related_name="updates")
+    status = models.CharField("статус", max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True)
+    description = models.TextField("описание", max_length=1500, blank=True)
+    phone = models.CharField("телефон", max_length=40, blank=True)
+    url = models.URLField("сайт", max_length=500, blank=True)
+    address = models.CharField("адрес", max_length=200, blank=True)
+    city = models.CharField("город", max_length=80, blank=True)
+    hours = models.CharField("часы работы", max_length=200, blank=True)
+    languages = models.CharField("языки", max_length=120, blank=True)
+    remove = models.BooleanField("просит убрать из справочника", default=False)
+    comment = models.TextField("комментарий владельца", max_length=1000, blank=True)
+    contact_name = models.CharField("имя", max_length=120)
+    contact_email = models.EmailField("e-mail")
+    contact_phone = models.CharField("телефон для связи с редакцией", max_length=40, blank=True)
+    ip_hash = models.CharField("IP (хэш)", max_length=32, blank=True, db_index=True)
+    created_at = models.DateTimeField("получено", default=timezone.now, db_index=True)
+    handled_at = models.DateTimeField("обработано", null=True, blank=True)
+
+    FIELDS = ("description", "phone", "url", "address", "city", "hours", "languages")
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "правка от владельца"
+        verbose_name_plural = "правки от владельцев"
+
+    def __str__(self):
+        return f"{self.listing} · {self.get_status_display()}"
+
+    def changes(self) -> dict:
+        """Поля, которые владелец действительно поменял: {поле: (было, стало)}."""
+        return {name: (getattr(self.listing, name), getattr(self, name)) for name in self.FIELDS
+                if getattr(self, name) and getattr(self, name).strip() != (getattr(self.listing, name) or "").strip()}
+
+    def apply(self) -> None:
+        listing = self.listing
+        if self.remove:
+            listing.is_active = False
+        else:
+            for name, (_old, new) in self.changes().items():
+                setattr(listing, name, new.strip())
+            listing.from_owner = True
+        stamp = timezone.localdate().strftime("%d.%m.%Y")
+        listing.editor_note = (f"{listing.editor_note}\n" if listing.editor_note else "") + (
+            f"{stamp}: {'снято по просьбе владельца' if self.remove else 'правка владельца применена'} "
+            f"({self.contact_name}, {self.contact_email}).")
+        listing.save()
+        self.status, self.handled_at = self.Status.APPLIED, timezone.now()
+        self.save(update_fields=["status", "handled_at"])
