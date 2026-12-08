@@ -28,7 +28,7 @@ Not a translation feed: own short retellings in plain Russian with practical "wh
 
 - Never republish full articles or photos from others' articles. Covers are our own Higgsfield illustrations plus licensed Freepik/Magnific stock photos, captioned as illustrative.
 - Facts only from sources; sensitive topics (crime, private persons, children, accusations) always go through manual review.
-- Nothing is published to the real Telegram channel or a real domain without the owner's explicit confirmation (Telegram is a dry-run until enabled in admin).
+- Materials an agent prepares at the owner's request (articles, guides, places, events and the like) are published right away, not left as drafts, together with the Telegram post that publishing sends (owner's standing instruction, December 2026). Guides from `guides/content/` arrive as drafts on deploy: once it is live, publish them through the API (`PATCH {"human_reviewed": true}`, then `POST /guides/{slug}/publish/`). Content of the automatic pipeline keeps its own review rules (sensitive topics go to manual review).
 - Disclaimer: «Мы пересказываем новости своими словами и всегда даём ссылку на первоисточник; это не юридическая и не финансовая консультация».
 
 ## Brand commitments
