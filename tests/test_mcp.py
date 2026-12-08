@@ -340,3 +340,16 @@ def test_event_search_finds_word_forms(client):
                          contact_name="x", contact_email="x@example.com", status=Event.Status.APPROVED)
     found = call(client, "upcoming_events", {"region": "orlando", "query": "дети"})["structuredContent"]["items"]
     assert "Детский праздник в парке" in [e["title"] for e in found]
+
+
+def test_kids_clubs_verified_first_unverified_last(client):
+    today = timezone.localdate()
+    Club.objects.create(name="Без проверки", category="shakhmaty", status=Club.Status.PUBLISHED)
+    Club.objects.create(name="Проверен давно", category="shakhmaty", status=Club.Status.PUBLISHED,
+                        last_verified_at=today - timedelta(days=200))
+    Club.objects.create(name="Проверен вчера", category="shakhmaty", status=Club.Status.PUBLISHED,
+                        last_verified_at=today - timedelta(days=1))
+    names = [c["name"] for c in call(client, "kids_clubs", {"category": "shakhmaty", "limit": 20})
+             ["structuredContent"]["items"]]
+    mine = [n for n in names if n in {"Без проверки", "Проверен давно", "Проверен вчера"}]
+    assert mine == ["Проверен вчера", "Проверен давно", "Без проверки"]
