@@ -49,7 +49,10 @@ def test_digest_not_repeated_in_feed(client):
     ctx = client.get("/").context
     digest = {a.pk for a in ctx["most_important"]}
     assert len(digest) == 5 and not digest & {a.pk for a in ctx["feed"]}
-    assert len(ctx["feed"]) == 14 - 1 - 3 - 5  # главная тема, три плитки и дайджест — каждая заметка один раз
+    from news.views import LEAD_MORE
+
+    # главная тема, три плитки, заметки под главной и дайджест — каждая заметка один раз
+    assert len(ctx["feed"]) == 14 - 1 - 3 - LEAD_MORE - 5
 
 
 def test_region_filter_includes_statewide(client, article):
@@ -294,3 +297,27 @@ def test_guide_banner_shows_new_guide_for_a_week_then_random_guides(client):
     Guide.objects.all().delete()
     assert Guide.objects.banner() is None
     assert "guide-banner" not in client.get("/").content.decode()
+
+
+def test_lead_more_under_lead_not_repeated_in_feed(client):
+    from datetime import timedelta
+
+    from news.views import LEAD_MORE
+
+    now = timezone.now()
+    made = [Article.objects.create(title=f"Заметка номер {i:02d}", teaser="t", body="b", score=1, status="published",
+                                   published_at=now - timedelta(days=2, minutes=i)) for i in range(30)]
+    page = client.get("/").content.decode()
+    assert page.count('class="lead-more__item"') == LEAD_MORE
+    assert 'class="lead-more lead-more--spill" hidden' in page and "js/front." in page
+    block = page[page.index('class="lead-more"'):page.index("</ul>", page.index('class="lead-more"'))]
+    shown = [a for a in made if a.title in block]
+    assert len(shown) == LEAD_MORE
+    for a in shown:  # под главной — значит не в ленте ниже
+        assert page.count(a.get_absolute_url()) == 2  # картинка и заголовок
+    assert 'class="lead-more"' not in client.get("/?page=2").content.decode()
+
+
+def test_useful_links_to_immigration_assistant(client, article):
+    page = client.get("/").content.decode()
+    assert reverse("immigration:page") in page and "Иммиграционный помощник" in page

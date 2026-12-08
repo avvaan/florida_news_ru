@@ -27,6 +27,7 @@
   {% block head %}{% endblock %}
   <script defer src="{% static 'js/lang.js' %}"></script>
   <script defer src="{% static 'js/nav.js' %}"></script>
+  {% block scripts %}{% endblock %}
   {% block stats %}<script defer src="{% static 'js/hit.js' %}"></script>{% endblock %}{# счётчик: сигнал из браузера, см. stats/tracking.py #}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -82,12 +83,13 @@
       </li>
       <li class="topics__group">
         <details class="topics__menu">
-          <summary class="topics__link topics__link--section{% if app == "guides" or app == "directory" or app == "classifieds" or app == "kids" %} is-current{% endif %}">{% translate "Полезное" %}</summary>
+          <summary class="topics__link topics__link--section{% if app == "guides" or app == "directory" or app == "classifieds" or app == "kids" or app == "immigration" %} is-current{% endif %}">{% translate "Полезное" %}</summary>
           <ul class="topics__panel">
             <li><a class="topics__item{% if app == "guides" %} is-current{% endif %}" href="{% url 'guides:list' %}"{% if app == "guides" %} aria-current="page"{% endif %}><span class="topics__item-h">{% translate "Гайды" %}</span><span class="topics__item-d">{% translate "документы, жильё, машина, ураганы" %}</span></a></li>
             <li><a class="topics__item{% if app == "directory" %} is-current{% endif %}" href="{% url 'directory:index' %}"{% if app == "directory" %} aria-current="page"{% endif %}><span class="topics__item-h">{% translate "Справочник" %}</span><span class="topics__item-d">{% translate "врачи, юристы и бизнесы" %}</span></a></li>
             <li><a class="topics__item{% if app == "classifieds" %} is-current{% endif %}" href="{% url 'classifieds:index' %}"{% if app == "classifieds" %} aria-current="page"{% endif %}><span class="topics__item-h">{% translate "Объявления" %}</span><span class="topics__item-d">{% translate "работа, жильё, услуги" %}</span></a></li>
             <li><a class="topics__item{% if app == "kids" %} is-current{% endif %}" href="{% url 'kids:list' %}"{% if app == "kids" %} aria-current="page"{% endif %}><span class="topics__item-h">{% translate "Детям" %}</span><span class="topics__item-d">{% translate "кружки и секции" %}</span></a></li>
+            <li><a class="topics__item{% if app == "immigration" %} is-current{% endif %}" href="{% url 'immigration:page' %}"{% if app == "immigration" %} aria-current="page"{% endif %}><span class="topics__item-h">{% translate "Иммиграционный помощник" %}</span><span class="topics__item-d">{% translate "ответит о визах, грин-карте и гражданстве" %}</span></a></li>
           </ul>
         </details>
       </li>

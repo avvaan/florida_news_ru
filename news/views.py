@@ -94,6 +94,9 @@ def featured_pick():
     return None
 
 
+LEAD_MORE = 4  # сколько свежих заметок подложить под главную тему (front.js покажет столько, сколько влезет)
+
+
 def random_classified():
     """Случайное действующее объявление для главной (справа от главной темы, под карточкой)."""
     return Ad.objects.active().select_related("category").prefetch_related("photos").order_by("?").first()
@@ -130,12 +133,19 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
         digest = {a.pk for a in most_important}
         feed = [a for a in feed if a.pk not in digest]
 
+    # Под главной темой — ещё несколько свежих заметок: закрывают пустоту, когда колонка справа выше.
+    # Сколько из них влезает, решает front.js; лишние он переносит в начало ленты, так что ничего не теряется.
+    lead_more = []
+    if first_page and lead:
+        lead_more, feed = feed[:LEAD_MORE], feed[LEAD_MORE:]
+
     # Карточка редакции справа от главной темы — только на главной; саму заметку ниже не повторяем.
     featured = featured_pick() if region is None and topic is None and first_page and lead else None
     if featured and featured.pk == lead.pk:
         featured = None
     if featured:
         top = [a for a in top if a.pk != featured.pk]
+        lead_more = [a for a in lead_more if a.pk != featured.pk]
         feed = [a for a in feed if a.pk != featured.pk]
         most_important = [a for a in most_important if a.pk != featured.pk][:4]
     # Если редакция ничего не поставила — на этом месте «Гайд дня», каждый день другой.
@@ -157,6 +167,7 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
         "guide_banner": guide_banner,
         "classified": classified,
         "top": top,
+        "lead_more": lead_more,
         "feed": feed,
         "page_obj": page,
         "most_important": most_important,

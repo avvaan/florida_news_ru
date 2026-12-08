@@ -6,6 +6,7 @@
 {% block canonical %}{{ request.path|absolute }}{% if page_obj.number > 1 %}?page={{ page_obj.number }}{% endif %}{% endblock %}
 
 {% block og %}{% translate "Новости Флориды на русском языке: коротко и со ссылкой на первоисточник." as og_default %}{% if region %}{% blocktranslate trimmed asvar t with name=region.tr.name_locative site=site_name %}Новости {{ name }} на русском — {{ site }}{% endblocktranslate %}{% include "includes/og.html" with title=t description=region.tr.description|default:og_default url=request.path %}{% elif topic %}{% blocktranslate trimmed asvar t with name=topic.tr.name site=site_name %}{{ name }} во Флориде — новости на русском — {{ site }}{% endblocktranslate %}{% include "includes/og.html" with title=t description=topic.tr.description|default:og_default url=request.path image=topic.cover %}{% else %}{{ block.super }}{% endif %}{% endblock %}
+{% block scripts %}{% if lead_more %}<script defer src="{% static 'js/front.js' %}"></script>{% endif %}{% endblock %}
 {% block head %}{% url 'news:home' as home_url %}{% translate "Главная" as home_name %}{% if is_home %}{% organization_jsonld %}{% website_jsonld %}{% elif region %}{% breadcrumbs_jsonld home_name home_url region.tr.name region.get_absolute_url %}{% elif topic %}{% breadcrumbs_jsonld home_name home_url topic.tr.name topic.get_absolute_url %}{% endif %}{% if region or topic %}{% if feed %}{% translate "Новости Флориды на русском" as ld_default %}{% if region %}{% blocktranslate trimmed asvar ld_name with name=region.tr.name_locative %}Новости {{ name }}{% endblocktranslate %}{% collection_jsonld ld_name region.tr.description|default:ld_default request.path feed %}{% else %}{% collection_jsonld topic.tr.name topic.tr.description|default:ld_default request.path feed %}{% endif %}{% endif %}{% endif %}{% endblock %}
 
 {% block top_ad %}{% endblock %}
@@ -43,6 +44,11 @@
         <p class="lead__teaser">{{ lead.tr.teaser }}</p>
         {% include "includes/meta.html" with a=lead %}
       </div>
+      {% if lead_more %}
+      <ul class="lead-more" aria-label="{% translate "Ещё свежие новости" %}">
+        {% for a in lead_more %}{% include "includes/lead_more_item.html" %}{% endfor %}
+      </ul>
+      {% endif %}
     </article>
 
     {% if ads.top %}<div class="promo-top promo-top--lead">{% include "includes/ad.html" with ad=ads.top wide=True %}</div>{% endif %}
@@ -108,6 +114,7 @@
     <section class="feed" aria-labelledby="feed-h">
       {% if topic.slug == "events" and page_obj.number == 1 %}{% include "includes/featured_events.html" with wide=True %}{% endif %}
       <h2 class="feed__h" id="feed-h">{% if page_obj.number > 1 %}{% blocktranslate trimmed with n=page_obj.number %}Лента · страница {{ n }}{% endblocktranslate %}{% else %}{% translate "Лента новостей" %}{% endif %}</h2>
+      {% if lead_more %}<ul class="lead-more lead-more--spill" hidden></ul>{% endif %}
       {% for a in feed %}
         {% include "includes/row.html" %}
         {% if guide_banner and forloop.counter == 3 %}{% include "includes/guide_banner.html" with banner=guide_banner %}{% endif %}
@@ -128,15 +135,14 @@
     <aside class="sidebar" aria-label="{% translate "Боковая колонка" %}">
       {% include "includes/tg_cta.html" %}
       {% if ads.sidebar %}{% include "includes/ad.html" with ad=ads.sidebar %}{% endif %}
-      {% if guides %}
       <nav class="useful" aria-labelledby="useful-h">
         <h2 class="sidebar__h" id="useful-h">{% translate "Полезное" %}</h2>
         <ul class="useful__list">
+          <li><a class="useful__assistant" href="{% url 'immigration:page' %}">{% translate "Иммиграционный помощник: спросите о визах, грин-карте и гражданстве" %}</a></li>
           {% for g in guides %}<li><a href="{{ g.get_absolute_url }}">{{ g.tr.title }}</a></li>{% endfor %}
         </ul>
-        <a class="useful__all" href="{% url 'guides:list' %}">{% translate "Все гайды →" %}</a>
+        {% if guides %}<a class="useful__all" href="{% url 'guides:list' %}">{% translate "Все гайды →" %}</a>{% endif %}
       </nav>
-      {% endif %}
       {% if business_latest %}
       <nav class="useful" aria-labelledby="biz-h">
         <h2 class="sidebar__h" id="biz-h">{% translate "Бизнес: акции и сделки" %}</h2>
