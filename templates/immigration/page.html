@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load i18n immigration_tags %}
+{% load i18n immigration_tags comments_tags news_extras %}
 {% block title %}{% translate "Иммиграционный помощник: как устроена иммиграция США" %} — {{ site_name }}{% endblock %}
 {% block description %}{% translate "Справочный помощник по иммиграции США: объясняет формы, процессы и пошлины и всегда даёт ссылку на официальный источник. Не юридическая консультация." %}{% endblock %}
 {% block robots %}noindex, follow{% endblock %}
@@ -15,7 +15,7 @@
     <aside class="imm-limits" aria-labelledby="imm-not-h">
       <h2 id="imm-not-h">{% translate "Чего помощник не делает" %}</h2>
       <ul>
-        <li>{% translate "не разбирает вашу личную ситуацию, не оценивает шансы и сроки;" %}</li>
+        <li>{% translate "не говорит, что именно делать в вашей ситуации, и не оценивает шансы и сроки — это работа адвоката;" %}</li>
         <li>{% translate "не заполняет формы и не подсказывает, что говорить офицеру, на интервью или в суде;" %}</li>
         <li>{% translate "не помогает с обманом, подделкой документов и уходом от иммиграционных органов." %}</li>
       </ul>
@@ -70,11 +70,16 @@
         </ol>
         {% endif %}
         {% if q.lawyers %}
-        <ul class="imm-lawyers">
-          {% for l in q.lawyers %}<li><a href="{{ l.url }}"{% if l.external %} target="_blank" rel="noopener"{% endif %}>{{ l.name }}</a>{% if l.city %} · {{ l.city }}{% endif %}{% if l.partner %} <span class="dir__badge dir__badge--partner">{% translate "Партнёр" %}</span>{% endif %}</li>{% endfor %}
-        </ul>
-        {% endif %}
+        <div class="imm-lawyers-box">
+          {% if q.kind == "answered" or q.kind == "no_sources" %}<p class="imm-lawyers__lead">{% translate "Это общая информация, а не юридическая консультация. Что делать именно в вашей ситуации, подскажет иммиграционный адвокат. Адвокаты из нашего справочника по рейтингу отзывов:" %}</p>{% endif %}
+          <ul class="imm-lawyers">
+            {% for l in q.lawyers %}<li><a href="{{ l.url }}"{% if l.external %} target="_blank" rel="noopener"{% endif %}>{{ l.name }}</a>{% if l.city %} · {{ l.city }}{% endif %}{% if l.reviews %} · <span class="cmt-rating__stars" aria-hidden="true">{{ l.rating|stars }}</span> <b>{{ l.rating|floatformat:1 }}</b> ({{ l.reviews }} {{ l.reviews|plural_ru:_("отзыв,отзыва,отзывов") }}){% endif %}{% if l.partner %} <span class="dir__badge dir__badge--partner">{% translate "Партнёр" %}</span>{% endif %}</li>{% endfor %}
+          </ul>
+          <p class="imm-lawyers__all"><a href="{{ lawyers_url }}">{% translate "Все юристы справочника →" %}</a></p>
+        </div>
+        {% else %}
         <p class="imm-disclaimer">{% translate "Это общая информация, а не юридическая консультация. Для вашей ситуации обратитесь к" %} <a href="{{ lawyers_url }}">{% translate "иммиграционному адвокату" %}</a>.</p>
+        {% endif %}
         <form class="imm-feedback" method="post" action="{% url 'immigration:feedback' q.pk %}">
           {% csrf_token %}
           <span>{% translate "Ответ полезен?" %}</span>

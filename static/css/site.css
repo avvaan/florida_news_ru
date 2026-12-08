@@ -1322,3 +1322,8 @@ mark.verify { background: var(--sun); color: var(--ink); padding: 0 4px; border-
 a.guide-banner:hover .guide-banner__title, .guide-banner__links a:hover, .guide-banner__more:hover { text-decoration: underline; text-decoration-color: var(--gulf-deep); text-underline-offset: 3px; }
 @media (max-width: 520px) { .guide-banner { grid-template-columns: 1fr; } .guide-banner__sub { display: none; } }
 @media print { .guide-banner { display: none !important; } }
+.imm-lawyers-box { margin-top: 12px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; font-size: .9375rem; }
+.imm-lawyers__lead { margin: 0; }
+.imm-lawyers-box .imm-lawyers { margin-top: 8px; }
+.imm-lawyers__all { margin: 8px 0 0; }
+.imm-lawyers-box a { color: var(--gulf-deep); }
