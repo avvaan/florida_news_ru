@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% load i18n immigration_tags comments_tags news_extras %}
+{% load static i18n immigration_tags comments_tags news_extras %}
 {% block title %}{% translate "Иммиграционный помощник: как устроена иммиграция США" %} — {{ site_name }}{% endblock %}
 {% block description %}{% translate "Справочный помощник по иммиграции США: объясняет формы, процессы и пошлины и всегда даёт ссылку на официальный источник. Не юридическая консультация." %}{% endblock %}
 {% block robots %}noindex, follow{% endblock %}
+{% block scripts %}{% if allowed %}<script defer src="{% static 'js/imm-chat.js' %}"></script>{% endif %}{% endblock %}
 {% block content %}
 <div class="wrap">
   <nav class="crumbs" aria-label="{% translate "Навигация" %}">
@@ -10,7 +11,87 @@
   </nav>
   <section class="story story--page imm">
     <h1 class="story__title">{% translate "Иммиграционный помощник" %}</h1>
-    <p class="story__lede">{% translate "Объясняет, как устроена иммиграция США в целом: какие бывают пути, что это за форма и кто её подаёт, сколько стоит пошлина, как проверить статус дела и что изменилось в правилах. К каждому ответу — ссылки на официальные источники." %}</p>
+    <p class="story__lede">{% translate "Спросите, как в чате, — о визах, грин-карте, гражданстве, TPS или parole. Помощник объяснит, как это обычно устроено, даст ссылки на официальные источники и подскажет адвокатов для вашего дела." %}</p>
+
+
+    {% if closed_beta %}
+    <div class="imm-box">
+      <h2>{% translate "Помощник в закрытой проверке" %}</h2>
+      <p>{% translate "Мы проверяем ответы перед открытием для всех. Загляните чуть позже." %}</p>
+    </div>
+    {% elif allowed %}
+    <section class="imm-chat" id="chat" aria-label="{% translate "Чат с помощником" %}">
+      <div class="imm-chat__log" data-chat-log>
+        <div class="imm-row imm-row--bot"><div class="imm-bubble imm-bubble--bot"><p>{% translate "Здравствуйте! Я помощник TutFlorida по иммиграции в США. Расскажите, что вас волнует, — объясню, как это обычно устроено, и подскажу, к кому обратиться за советом по вашему делу." %}</p></div></div>
+        {% for q in history %}
+        <div class="imm-row imm-row--me"><p class="imm-bubble imm-bubble--me">{{ q.question }}</p></div>
+        <article class="imm-row imm-row--bot" id="q-{{ q.pk }}">
+          <div class="imm-bubble imm-bubble--bot">
+            <div class="imm-qa__a imm-qa__a--{{ q.kind }}">{{ q|answer_html }}</div>
+            {% if q.sources %}
+            <ol class="imm-sources">
+              {% for s in q.sources %}<li id="q{{ q.pk }}-s{{ s.n }}" value="{{ s.n }}"><a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.title }}</a> <span class="imm-sources__meta">{{ s.agency }}{% if s.checked %} · {% blocktranslate with date=s.checked %}проверено {{ date }}{% endblocktranslate %}{% endif %}</span></li>{% endfor %}
+            </ol>
+            {% endif %}
+            {% if q.lawyers %}
+            <div class="imm-lawyers-box">
+              {% if q.kind == "answered" or q.kind == "no_sources" %}<p class="imm-lawyers__lead">{% translate "Это общие сведения, а не юридическая консультация. Чтобы понять, что подходит именно вам, лучше поговорить с иммиграционным адвокатом: он посмотрит ваши документы. Вот адвокаты из нашего справочника с лучшими отзывами:" %}</p>{% endif %}
+              <ul class="imm-lawyers">
+                {% for l in q.lawyers %}<li><a href="{{ l.url }}"{% if l.external %} target="_blank" rel="noopener"{% endif %}>{{ l.name }}</a>{% if l.city %} · {{ l.city }}{% endif %}{% if l.reviews %} · <span class="cmt-rating__stars" aria-hidden="true">{{ l.rating|stars }}</span> <b>{{ l.rating|floatformat:1 }}</b> ({{ l.reviews }} {{ l.reviews|plural_ru:_("отзыв,отзыва,отзывов") }}){% endif %}{% if l.partner %} <span class="dir__badge dir__badge--partner">{% translate "Партнёр" %}</span>{% endif %}</li>{% endfor %}
+              </ul>
+              <p class="imm-lawyers__all"><a href="{{ lawyers_url }}">{% translate "Все юристы справочника →" %}</a></p>
+            </div>
+            {% endif %}
+            <form class="imm-feedback" method="post" action="{% url 'immigration:feedback' q.pk %}">
+              {% csrf_token %}
+              <span>{% translate "Ответ полезен?" %}</span>
+              <button type="submit" name="value" value="1" class="imm-vote{% if q.feedback == 1 %} is-on{% endif %}" aria-label="{% translate "Да" %}" aria-pressed="{% if q.feedback == 1 %}true{% else %}false{% endif %}">👍</button>
+              <button type="submit" name="value" value="-1" class="imm-vote{% if q.feedback == -1 %} is-on{% endif %}" aria-label="{% translate "Нет" %}" aria-pressed="{% if q.feedback == -1 %}true{% else %}false{% endif %}">👎</button>
+            </form>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+
+      {% if messages %}<div class="imm-messages" role="status">{% for m in messages %}<p class="imm-msg imm-msg--{{ m.tags }}">{{ m }}</p>{% endfor %}</div>{% endif %}
+
+      <form class="imm-ask" method="post" action="{% url 'immigration:page' %}#chat" data-chat-form data-typing="{% translate "Помощник печатает…" %}">
+        {% csrf_token %}
+        {% for e in form.non_field_errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}
+        {% if need_email %}
+        <div class="imm-ask__guest">
+          <p class="imm-ask__intro">{% translate "Чтобы начать, оставьте e-mail: мы проверим, что адрес настоящий. Писем подтверждать не нужно." %}</p>
+          <div class="imm-ask__fields">
+            <label class="imm-ask__field"><span>{{ form.email.label }}</span>{{ form.email }}</label>
+            <label class="imm-ask__field"><span>{{ form.region.label }}</span>{{ form.region }}</label>
+          </div>
+          {% for e in form.email.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}
+          <label class="imm-ask__consent">{{ form.consent }} <span>{{ form.consent.label }}</span></label>
+          {% for e in form.consent.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}
+          <div class="imm-ask__trap" aria-hidden="true">{{ form.company }}</div>
+        </div>
+        {% elif chat_email %}
+        <p class="imm-ask__who">{% blocktranslate with email=chat_email %}Вы пишете как {{ email }}{% endblocktranslate %} · <button class="imm-linkbtn" type="submit" form="imm-forget">{% translate "сменить" %}</button></p>
+        {% endif %}
+        <label class="visually-hidden" for="{{ form.question.id_for_label }}">{{ form.question.label }}</label>
+        <div class="imm-ask__row">
+          {{ form.question }}
+          <button class="btn imm-ask__send" type="submit">{% translate "Отправить" %}</button>
+        </div>
+        {% for e in form.question.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}
+        <p class="imm-ask__hint">{% translate "Не пишите имя, A-number, номер дела и SSN: номера мы всё равно скрываем." %}{% if left_today is not None %} {% blocktranslate trimmed count n=left_today %}Сегодня можно задать ещё {{ n }} вопрос.{% plural %}Сегодня можно задать ещё {{ n }} вопросов.{% endblocktranslate %}{% endif %}</p>
+      </form>
+      <form id="imm-forget" method="post" action="{% url 'immigration:forget-email' %}" hidden>{% csrf_token %}</form>
+    </section>
+
+
+    <div class="imm-account">
+      {% if history %}<form method="post" action="{% url 'immigration:delete-history' %}">{% csrf_token %}<button class="btn btn--ghost" type="submit">{% translate "Удалить историю" %}</button></form>{% endif %}
+      {% if user.is_authenticated %}<form method="post" action="{% url 'immigration:logout' %}">{% csrf_token %}<button class="btn btn--ghost" type="submit">{% translate "Выйти" %}</button></form>{% endif %}
+      {% if user.is_authenticated and not user.is_staff %}<a class="imm-account__delete" href="{% url 'immigration:delete-account' %}">{% translate "Удалить аккаунт" %}</a>{% endif %}
+      <p class="imm-account__note">{% blocktranslate trimmed with days=conf.retention_days %}Вопросы, ответы и e-mail хранятся {{ days }} дней, потом удаляются автоматически. E-mail мы не публикуем и не передаём третьим лицам.{% endblocktranslate %}</p>
+    </div>
+    {% endif %}
 
     <aside class="imm-limits" aria-labelledby="imm-not-h">
       <h2 id="imm-not-h">{% translate "Чего помощник не делает" %}</h2>
@@ -21,84 +102,6 @@
       </ul>
       <p>{% translate "Это справочник, а не юридическая консультация. Для своей ситуации обратитесь к иммиграционному адвокату:" %} <a href="{{ lawyers_url }}">{% translate "адвокаты в нашем справочнике" %}</a> · <a href="{{ eoir_url }}" target="_blank" rel="noopener">{% translate "бесплатная юридическая помощь (EOIR)" %}</a></p>
     </aside>
-
-    {% if messages %}<div class="imm-messages" role="status">{% for m in messages %}<p class="imm-msg imm-msg--{{ m.tags }}">{{ m }}</p>{% endfor %}</div>{% endif %}
-
-    {% if not user.is_authenticated %}
-    <div class="imm-box">
-      <h2>{% translate "Войдите, чтобы задать вопрос" %}</h2>
-      {% if email_ready %}
-      <p>{% translate "Без пароля: пришлём код на e-mail. Имя, номер дела и A-number не нужны." %}</p>
-      <p><a class="btn" href="{% url 'immigration:login' %}">{% translate "Войти по e-mail" %}</a></p>
-      {% else %}
-      <p>{% translate "Вход для читателей скоро откроется." %}</p>
-      {% endif %}
-    </div>
-    {% elif closed_beta %}
-    <div class="imm-box">
-      <h2>{% translate "Помощник в закрытой проверке" %}</h2>
-      <p>{% translate "Мы проверяем ответы перед открытием для всех. Ваш аккаунт сохранён — как только помощник откроется, вы сможете задавать вопросы." %}</p>
-    </div>
-    {% elif allowed %}
-      {% if needs_region %}
-      <form class="imm-region" method="post" action="{% url 'immigration:region' %}">
-        {% csrf_token %}
-        <label for="id_region">{% translate "Где вы живёте? Чтобы при необходимости показать адвокатов рядом." %}</label>
-        <div class="imm-region__row">{{ region_form.region }}<button class="btn btn--ghost" type="submit">{% translate "Сохранить" %}</button></div>
-      </form>
-      {% endif %}
-      <form class="imm-ask" method="post" action="{% url 'immigration:page' %}">
-        {% csrf_token %}
-        <label for="{{ form.question.id_for_label }}">{{ form.question.label }}</label>
-        {{ form.question }}
-        {% for e in form.question.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}
-        <p class="imm-ask__hint">{% translate "Не пишите имя, A-number, номер дела и SSN: номера мы всё равно скрываем." %}{% if left_today is not None %} {% blocktranslate trimmed count n=left_today %}Сегодня можно задать ещё {{ n }} вопрос.{% plural %}Сегодня можно задать ещё {{ n }} вопросов.{% endblocktranslate %}{% endif %}</p>
-        <button class="btn" type="submit">{% translate "Спросить" %}</button>
-      </form>
-    {% endif %}
-
-    {% if history %}
-    <section class="imm-history" aria-labelledby="imm-hist-h">
-      <h2 id="imm-hist-h">{% translate "Ваши вопросы" %}</h2>
-      {% for q in history %}
-      <article class="imm-qa" id="q-{{ q.pk }}">
-        <p class="imm-qa__q">{{ q.question }}</p>
-        <div class="imm-qa__a imm-qa__a--{{ q.kind }}">{{ q|answer_html }}</div>
-        {% if q.sources %}
-        <ol class="imm-sources">
-          {% for s in q.sources %}<li id="q{{ q.pk }}-s{{ s.n }}" value="{{ s.n }}"><a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.title }}</a> <span class="imm-sources__meta">{{ s.agency }}{% if s.checked %} · {% blocktranslate with date=s.checked %}проверено {{ date }}{% endblocktranslate %}{% endif %}</span></li>{% endfor %}
-        </ol>
-        {% endif %}
-        {% if q.lawyers %}
-        <div class="imm-lawyers-box">
-          {% if q.kind == "answered" or q.kind == "no_sources" %}<p class="imm-lawyers__lead">{% translate "Это общая информация, а не юридическая консультация. Что делать именно в вашей ситуации, подскажет иммиграционный адвокат. Адвокаты из нашего справочника по рейтингу отзывов:" %}</p>{% endif %}
-          <ul class="imm-lawyers">
-            {% for l in q.lawyers %}<li><a href="{{ l.url }}"{% if l.external %} target="_blank" rel="noopener"{% endif %}>{{ l.name }}</a>{% if l.city %} · {{ l.city }}{% endif %}{% if l.reviews %} · <span class="cmt-rating__stars" aria-hidden="true">{{ l.rating|stars }}</span> <b>{{ l.rating|floatformat:1 }}</b> ({{ l.reviews }} {{ l.reviews|plural_ru:_("отзыв,отзыва,отзывов") }}){% endif %}{% if l.partner %} <span class="dir__badge dir__badge--partner">{% translate "Партнёр" %}</span>{% endif %}</li>{% endfor %}
-          </ul>
-          <p class="imm-lawyers__all"><a href="{{ lawyers_url }}">{% translate "Все юристы справочника →" %}</a></p>
-        </div>
-        {% else %}
-        <p class="imm-disclaimer">{% translate "Это общая информация, а не юридическая консультация. Для вашей ситуации обратитесь к" %} <a href="{{ lawyers_url }}">{% translate "иммиграционному адвокату" %}</a>.</p>
-        {% endif %}
-        <form class="imm-feedback" method="post" action="{% url 'immigration:feedback' q.pk %}">
-          {% csrf_token %}
-          <span>{% translate "Ответ полезен?" %}</span>
-          <button type="submit" name="value" value="1" class="imm-vote{% if q.feedback == 1 %} is-on{% endif %}" aria-label="{% translate "Да" %}" aria-pressed="{% if q.feedback == 1 %}true{% else %}false{% endif %}">👍</button>
-          <button type="submit" name="value" value="-1" class="imm-vote{% if q.feedback == -1 %} is-on{% endif %}" aria-label="{% translate "Нет" %}" aria-pressed="{% if q.feedback == -1 %}true{% else %}false{% endif %}">👎</button>
-        </form>
-      </article>
-      {% endfor %}
-    </section>
-    {% endif %}
-
-    {% if user.is_authenticated %}
-    <div class="imm-account">
-      <form method="post" action="{% url 'immigration:logout' %}">{% csrf_token %}<button class="btn btn--ghost" type="submit">{% translate "Выйти" %}</button></form>
-      {% if history %}<form method="post" action="{% url 'immigration:delete-history' %}">{% csrf_token %}<button class="btn btn--ghost" type="submit">{% translate "Удалить историю" %}</button></form>{% endif %}
-      {% if not user.is_staff %}<a class="imm-account__delete" href="{% url 'immigration:delete-account' %}">{% translate "Удалить аккаунт" %}</a>{% endif %}
-      <p class="imm-account__note">{% blocktranslate trimmed with days=conf.retention_days %}Вопросы и ответы хранятся {{ days }} дней, потом удаляются автоматически.{% endblocktranslate %}</p>
-    </div>
-    {% endif %}
   </section>
 </div>
 {% endblock %}
