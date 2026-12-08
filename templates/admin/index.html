@@ -12,6 +12,11 @@
   .db { max-width: 1400px; }
   .db-head { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: baseline; justify-content: space-between; margin-bottom: 16px; }
   .db-head h1 { margin: 0; }
+  .db-head__left { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+  .db-mail { display: inline-flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 10px; background: var(--db-accent); color: #fff !important; font-size: 16px; font-weight: 700; text-decoration: none; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+  .db-mail:hover, .db-mail:focus { filter: brightness(1.1); text-decoration: none; }
+  .db-mail__n { background: #fff; color: var(--db-accent); border-radius: 999px; padding: 1px 9px; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .db-mail--off { background: transparent; color: var(--db-serious) !important; border: 2px solid var(--db-serious); box-shadow: none; }
   .db-head__meta { color: var(--body-quiet-color); font-size: 13px; }
   .db-grid { display: grid; gap: 16px; grid-template-columns: repeat(12, 1fr); margin-bottom: 16px; }
   .db-box { border: 1px solid var(--border-color); border-radius: 8px; padding: 14px 16px; min-width: 0; grid-column: span 12; }
@@ -81,7 +86,14 @@
 {% block content %}
 <div class="db">
   <div class="db-head">
-    <h1>Сводка</h1>
+    <div class="db-head__left">
+      <h1>Сводка</h1>
+      {% if perms.inbox.use_mailbox and mail.ms.can_read %}
+      <a class="db-mail" href="{% url 'admin:inbox-list' %}">✉ Почта{% if mail.unseen.n %} <span class="db-mail__n" title="непрочитанных на {{ mail.unseen.at|date:'H:i' }}">{{ mail.unseen.n }}</span>{% endif %}</a>
+      {% elif perms.inbox.change_mailsettings %}
+      <a class="db-mail db-mail--off" href="{% url 'admin:inbox-settings' %}">✉ Почта не настроена — настроить</a>
+      {% endif %}
+    </div>
     <div class="db-head__meta">
       {{ now|date:"l, j E, H:i" }} (Флорида) ·
       следующий проход конвейера ≈ {{ pipeline.next_run|date:"j E, H:i" }} ·
