@@ -29,8 +29,17 @@ def cursor(moment: datetime) -> str:
     return f"{moment.timestamp():.6f}"
 
 
+def images_prefetch():
+    """Картинки постов без байтов до проверки (поле data бывает тяжёлым)."""
+    from django.db.models import Prefetch
+
+    from .models import PostImage
+
+    return Prefetch("images", queryset=PostImage.objects.defer("data"))
+
+
 def posts_qs(user=None):
-    qs = Post.objects.published().select_related("author__lenta_profile", "region")
+    qs = Post.objects.published().select_related("author__lenta_profile", "region").prefetch_related(images_prefetch())
     if user is not None and user.is_authenticated:
         qs = qs.annotate(liked=Exists(Like.objects.filter(user=user, post=OuterRef("pk"))))
     return qs
@@ -84,5 +93,7 @@ def own_unpublished(user, hours: int = 24):
 
     if not user.is_authenticated:
         return []
-    return list(Post.objects.filter(author=user, status__in=[Status.PENDING, Status.REJECTED, Status.HIDDEN],
-                                    created_at__gte=timezone.now() - timedelta(hours=hours)).order_by("-created_at")[:3])
+    mine = Post.objects.prefetch_related(images_prefetch()).filter(
+        author=user, status__in=[Status.PENDING, Status.REJECTED, Status.HIDDEN],
+        created_at__gte=timezone.now() - timedelta(hours=hours))
+    return list(mine.order_by("-created_at")[:3])

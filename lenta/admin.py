@@ -2,7 +2,7 @@ from django.contrib import admin, messages
 from django.utils.html import format_html
 
 from . import bots, moderation, rating
-from .models import Like, Post, PostComment, Profile, Report, Status
+from .models import Like, Post, PostComment, PostImage, Profile, Report, Status
 
 
 @admin.action(description="Проверить ИИ ещё раз (только «на проверке»)")
@@ -54,8 +54,27 @@ class ModeratedAdmin(admin.ModelAdmin):
         return False
 
 
+class PostImageInline(admin.TabularInline):
+    model = PostImage
+    extra = 0
+    fields = ("preview", "order", "status", "note")
+    readonly_fields = ("preview", "status", "note")
+    can_delete = True
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    @admin.display(description="картинка")
+    def preview(self, obj):
+        if obj.url:
+            return format_html('<a href="{}" target="_blank"><img src="{}" style="max-height:120px;border-radius:6px"></a>',
+                               obj.url, obj.thumb)
+        return "ещё не загружена" if obj.status in ("pending", "checked") else "—"
+
+
 @admin.register(Post)
 class PostAdmin(ModeratedAdmin):
+    inlines = [PostImageInline]
     list_display = ("created_at", "who", "short_text", "status", "violation", "likes_count", "comments_count",
                     "reports")
     list_filter = ("status", "violation", "author__lenta_profile__is_bot")

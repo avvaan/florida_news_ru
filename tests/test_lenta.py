@@ -502,3 +502,112 @@ def test_blog_only_member_is_shown_only_in_blogs(client, article):
     assert "Евангелие дня" in client.get(f"/blogi/{slug}/").content.decode()
     login(client, nina)
     assert "Евангелие дня" in client.get("/lenta/").content.decode()  # автор свои посты в ленте видит
+
+
+# --- Фото к постам ----------------------------------------------------------------------
+
+def png(color="red", name="pic.png"):
+    import io
+
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 30), color).save(buf, "PNG")
+    return SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
+
+
+def image_ok(ok=True, violation="none"):
+    from core.images import ImageVerdict
+
+    return ImageVerdict(ok=ok, violation=violation, reason="тест", text_on_image="")
+
+
+@pytest.fixture
+def image_keys():
+    from core import images
+
+    uploads = []
+
+    def fake_upload(data, name, folder):
+        uploads.append((name, folder))
+        return f"https://ik.imagekit.io/x/{folder}/{name}.jpg", f"id-{name}"
+
+    with mock.patch.object(images, "can_publish_images", return_value=True), \
+            mock.patch.object(images, "storage_available", return_value=True), \
+            mock.patch.object(images, "upload", side_effect=fake_upload), \
+            mock.patch.object(images, "delete") as deleted:
+        yield {"uploads": uploads, "deleted": deleted}
+
+
+def test_post_with_photos_is_checked_and_published(client, image_keys):
+    from core import images
+    from lenta.models import PostImage
+
+    anna = member()
+    login(client, anna)
+    with mock.patch.object(images, "check_many", return_value=[image_ok(), image_ok(False, "unreadable")]) as check:
+        resp, _ = write(client, images=[png("red", "a.png"), png("blue", "b.jpg")])
+    assert resp.status_code == 302 and check.call_args.kwargs["purpose"] == moderation.PURPOSE
+    post = Post.objects.get(author=anna)
+    assert post.status == Status.APPROVED
+    pics = list(post.images.order_by("order"))
+    assert [p.status for p in pics] == [PostImage.Status.PUBLISHED, PostImage.Status.REJECTED]
+    assert pics[0].data is None and image_keys["uploads"] == [(f"post-{post.pk}-1", "lenta")]
+    page = client.get("/lenta/").content.decode()
+    assert f'src="https://ik.imagekit.io/x/lenta/post-{post.pk}-1.jpg?tr=w-900,q-80"' in page
+    assert "post-pics--1" in page
+    assert "ik.imagekit.io" in client.get(f"/lenta/post/{post.pk}/").content.decode()
+
+    # удалил пост — картинка ушла из ImageKit
+    client.post(f"/lenta/udalit/post/{post.pk}/")
+    image_keys["deleted"].assert_called_with(f"id-post-{post.pk}-1")
+    assert not PostImage.objects.filter(post=post).exists()
+
+
+def test_indecent_photo_rejects_the_whole_post(client, image_keys):
+    from core import images
+    from lenta.models import PostImage
+
+    login(client, member())
+    with mock.patch.object(images, "check_many", return_value=[image_ok(False, "adult")]):
+        write(client, images=[png()])
+    post = Post.objects.get()
+    assert post.status == Status.REJECTED and post.violation == "adult"
+    assert not PostImage.objects.exists() and not image_keys["uploads"]
+
+
+def test_photos_wait_without_keys_then_pipeline_publishes_them(client):
+    from core import images
+    from lenta.models import PostImage
+
+    anna = member()
+    login(client, anna)
+    with mock.patch.object(images, "can_publish_images", return_value=False):
+        write(client, images=[png()])
+    post = Post.objects.get()
+    assert post.status == Status.APPROVED and post.images.get().status == PostImage.Status.PENDING
+    page = client.get("/lenta/").content.decode()
+    assert "Фото проверяются" in page and "post-pics" not in page
+    client.logout()
+    assert "Фото проверяются" not in client.get("/lenta/").content.decode()
+
+    with mock.patch.object(images, "can_publish_images", return_value=True), \
+            mock.patch.object(images, "storage_available", return_value=True), \
+            mock.patch.object(images, "check_many", return_value=[image_ok()]), \
+            mock.patch.object(images, "upload", return_value=("https://ik.imagekit.io/x/p.jpg", "fid")):
+        moderation.moderate_pending()
+    assert post.images.get().status == PostImage.Status.PUBLISHED
+    assert "https://ik.imagekit.io/x/p.jpg" in client.get("/lenta/").content.decode()
+
+
+def test_photo_upload_limits(client):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    login(client, member())
+    resp, _ = write(client, images=[png(name=f"{i}.png") for i in range(5)])
+    assert resp.status_code == 400 and "Не больше 4 фото" in resp.content.decode() and not Post.objects.exists()
+    resp, _ = write(client, images=[SimpleUploadedFile("doc.pdf", b"%PDF-1.4", content_type="application/pdf")])
+    assert resp.status_code == 400 and "JPG, PNG или WebP" in resp.content.decode()
+    page = client.get("/lenta/").content.decode()
+    assert 'enctype="multipart/form-data"' in page and "Добавить фото" in page

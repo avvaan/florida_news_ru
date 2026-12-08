@@ -1569,3 +1569,21 @@ a.imm-banner:focus-visible { outline: 3px solid var(--gulf); outline-offset: 2px
   .imm-banner__icon img { width: 42px; height: 42px; }
 }
 @media print { .imm-banner { display: none !important; } }
+
+/* Фото к постам ленты */
+.composer__pics { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
+.composer__pick { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 99px; box-shadow: inset 0 0 0 2px var(--line); color: var(--gulf-deep); font-weight: 600; cursor: pointer; }
+.composer__pick:hover { background: var(--mist); }
+.composer__pick:focus-within { outline: 2px solid var(--gulf); outline-offset: 2px; }
+.composer__pick input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.composer__picked { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+.post-pics { display: grid; gap: 4px; margin: 12px 0 4px; border-radius: 12px; overflow: hidden; }
+.post-pics a { display: block; background: var(--mist); }
+.post-pics img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.post-pics--1 img { height: auto; max-height: 560px; }
+.post-pics--2 { grid-template-columns: 1fr 1fr; }
+.post-pics--2 a, .post-pics--4 a { aspect-ratio: 1 / 1; }
+.post-pics--3 { grid-template-columns: 2fr 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); aspect-ratio: 3 / 2; }
+.post-pics--3 a:first-child { grid-row: span 2; }
+.post-pics--4 { grid-template-columns: 1fr 1fr; }
+.post-card__note { color: var(--muted); font-size: .875rem; margin: 8px 0 0; }

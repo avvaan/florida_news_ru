@@ -52,7 +52,25 @@ class SetupForm(ProfileForm):
     agree = forms.BooleanField(label=_("Согласен с правилами ленты"))
 
 
+class MultipleImageInput(forms.ClearableFileInput):
+    allow_multiple_selected = True
+
+
+class MultipleImageField(forms.FileField):
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("widget", MultipleImageInput(attrs={"accept": "image/jpeg,image/png,image/webp"}))
+        super().__init__(*args, **kwargs)
+
+    def clean(self, data, initial=None):
+        single = super().clean
+        if isinstance(data, (list, tuple)):
+            return [single(d, initial) for d in data if d]
+        return [single(data, initial)] if data else []
+
+
 class PostForm(forms.ModelForm):
+    images = MultipleImageField(label=_("Фото"), required=False)
+
     class Meta:
         model = Post
         fields = ["title", "text", "region"]
@@ -65,12 +83,29 @@ class PostForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.image_bytes: list[bytes] = []
         self.fields["region"].queryset = Region.objects.all()
         self.fields["region"].empty_label = _("Вся Флорида")
         self.fields["region"].required = False
 
     def clean_title(self):
         return _no_links(" ".join(self.cleaned_data["title"].split()))
+
+    def clean_images(self):
+        from core import images
+
+        from .models import PostImage
+
+        uploads = self.cleaned_data.get("images") or []
+        if len(uploads) > PostImage.MAX_PER_POST:
+            raise forms.ValidationError(_("Не больше %(n)s фото к одному посту.") % {"n": PostImage.MAX_PER_POST})
+        self.image_bytes = []
+        for upload in uploads:
+            try:
+                self.image_bytes.append(images.prepare(upload))
+            except images.ImageError as exc:
+                raise forms.ValidationError(str(exc)) from exc
+        return uploads
 
     def clean_text(self):
         text = self.cleaned_data["text"].strip()

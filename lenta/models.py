@@ -168,8 +168,52 @@ class Post(Moderated):
         return "post"
 
     @property
+    def shown_images(self) -> list:
+        """Одобренные картинки (берутся из prefetch images, если он есть)."""
+        return [i for i in self.images.all() if i.status == "published" and i.url]
+
+    @property
+    def waiting_images(self) -> int:
+        """Сколько картинок ещё на проверке — автору показываем «фото проверяются»."""
+        return sum(1 for i in self.images.all() if i.status in ("pending", "checked"))
+
+    @property
     def sort_time(self):
         return self.created_at
+
+
+class PostImage(models.Model):
+    """Картинка поста. До проверки ИИ со зрением хранится в базе; на сайт идёт только одобренная (ImageKit)."""
+
+    MAX_PER_POST = 4
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "ждёт проверки"
+        CHECKED = "checked", "проверена, ждёт загрузки"
+        PUBLISHED = "published", "опубликована"
+        REJECTED = "rejected", "отклонена"
+
+    post = models.ForeignKey(Post, verbose_name="пост", on_delete=models.CASCADE, related_name="images")
+    order = models.PositiveSmallIntegerField("порядок", default=0)
+    status = models.CharField("статус", max_length=10, choices=Status.choices, default=Status.PENDING)
+    data = models.BinaryField("картинка до проверки", null=True, blank=True, editable=False)
+    url = models.URLField("картинка (ImageKit)", max_length=500, blank=True)
+    file_id = models.CharField("ImageKit fileId", max_length=80, blank=True)
+    note = models.CharField("проверка", max_length=500, blank=True)
+
+    class Meta:
+        ordering = ["order", "pk"]
+        verbose_name = "картинка поста"
+        verbose_name_plural = "картинки постов"
+
+    def __str__(self):
+        return f"Картинка {self.order + 1} · {self.get_status_display()}"
+
+    @property
+    def thumb(self) -> str:
+        from core.images import resized
+
+        return resized(self.url, 900)
 
 
 class PostComment(Moderated):

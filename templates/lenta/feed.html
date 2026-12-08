@@ -28,7 +28,7 @@
           {% if p.status == "pending" %}<b>{% translate "Ваш пост на проверке." %}</b> {% if mine_fresh %}{% translate "Обычно это несколько секунд — страница обновится сама." %}{% else %}{% translate "Проверка задерживается — пост появится в ленте, как только её пройдёт." %}{% endif %}
           {% elif p.status == "rejected" %}<b>{% translate "Пост не опубликован." %}</b> {{ p.public_reason }}
           {% else %}<b>{% translate "Пост скрыт по жалобам читателей." %}</b> {% translate "Редакция посмотрит его." %}{% endif %}
-          <span class="lenta-mine__text">«{{ p.text|truncatechars:120 }}»</span>
+          <span class="lenta-mine__text">«{{ p.text|truncatechars:120 }}»{% if p.waiting_images %} · {% blocktranslate trimmed count n=p.waiting_images %}{{ n }} фото{% plural %}{{ n }} фото{% endblocktranslate %}{% endif %}</span>
         </div>
         {% endfor %}
         {% if mine_fresh %}<script>setTimeout(function () { location.reload(); }, 6000);</script>{% endif %}
