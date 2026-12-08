@@ -30,8 +30,9 @@ class FakeAI:
     """Подмена ai.ask: разбор и ответ по заданным значениям, плюс запись вызовов (что ушло в модель)."""
 
     def __init__(self, category="general", language="ru", answer="Форму I-765 подают для разрешения на работу [1].",
-                 cited=(1,), insufficient=False, cost=Decimal("0.0010")):
-        self.category, self.language = category, language
+                 cited=(1,), insufficient=False, cost=Decimal("0.0010"),
+                 general="Разрешение на работу обычно оформляют через Form I-765."):
+        self.category, self.language, self.general = category, language, general
         self.answer, self.cited, self.insufficient, self.cost = answer, list(cited), insufficient, cost
         self.calls = []
 
@@ -41,6 +42,8 @@ class FakeAI:
         if output is assistant.Triage:
             return assistant.Triage(category=self.category, language=self.language,
                                     query_en="employment authorization I-765", query_ru="разрешение на работу")
+        if system == assistant.GENERAL_SYSTEM:
+            return assistant.Draft(answer=self.general, insufficient=not self.general)
         return assistant.Draft(answer=self.answer, cited=self.cited, insufficient=self.insufficient)
 
 
@@ -114,41 +117,64 @@ def test_reader_has_no_access_to_admin_and_api(client, enabled):
 
 # --- жёсткие правила ------------------------------------------------------------------------------
 
-def test_personal_question_refused_with_three_lawyers_and_eoir(client, enabled, kb):
+def test_personal_question_answered_then_lawyers_by_rating(client, enabled, kb):
+    from comments.models import Comment
+
     cat = Category.objects.get(slug="yuristy")
+    Listing.objects.filter(category=cat).update(is_active=False)
+    top = Listing.objects.create(category=cat, name="Top Immigration Law", description="Иммиграционный адвокат")
+    for stars in (5, 5):
+        Comment.objects.create(listing=top, name="А", email="a@example.com", text="ok", rating=stars,
+                               status=Comment.Status.APPROVED)
     Listing.objects.create(category=cat, name="Partner Immigration Law", description="Иммиграционный адвокат",
                            is_partner=True)
+    Listing.objects.create(category=cat, name="Family Law", description="семейное право")
     fake = FakeAI(category="personal")
     client.force_login(reader(region="orlando"))
     with mock.patch.object(assistant.ai, "ask", side_effect=fake):
         ask(client, "Я приехал по parole в 2023 году, что мне лучше подавать?")
     q = Question.objects.get()
-    assert q.kind == Question.Kind.PERSONAL and "не отвечаю на вопросы о вашей личной ситуации" in q.answer
-    lawyers = [x for x in q.lawyers if not x.get("external")]
-    assert len(lawyers) == 3 and lawyers[0]["name"] == "Partner Immigration Law"  # партнёр первым
+    assert q.kind == Question.Kind.ANSWERED and "I-765" in q.answer and q.sources  # ответ по существу
+    assert [c["purpose"] for c in fake.calls] == [AICall.Purpose.IMMIGRATION_TRIAGE, AICall.Purpose.IMMIGRATION_ANSWER]
+    names = [x["name"] for x in q.lawyers if not x.get("external")]
+    # с отзывами — первым; иммиграционных меньше трёх — добираем другими юристами
+    assert names == ["Top Immigration Law", "Partner Immigration Law", "Family Law"]
+    assert q.lawyers[0]["rating"] == 5.0 and q.lawyers[0]["reviews"] == 2
     assert q.lawyers[-1]["url"] == "https://www.justice.gov/eoir/find-legal-representation"
-    assert [c["purpose"] for c in fake.calls] == [AICall.Purpose.IMMIGRATION_TRIAGE]  # до генерации не дошло
     html = client.get(PAGE).content.decode()
-    assert "Partner Immigration Law" in html and "justice.gov/eoir/find-legal-representation" in html
+    assert "подскажет иммиграционный адвокат" in html and "Top Immigration Law" in html and "(2 отзыва)" in html
 
 
-@pytest.mark.parametrize("text,kind", [
-    ("Есть ли у меня шансы получить грин-карту через брак?", "personal"),
-    ("Успею ли я подать на продление TPS до конца срока?", "personal"),
-    ("Что будет, если я не отмечусь в ICE?", "personal"),
-    ("Чи є у мене шанси на притулок?", "personal"),
-    ("Как обмануть офицера на интервью по браку?", "prohibited"),
-    ("Как спрятаться от ICE, чтобы не нашли?", "prohibited"),
-    ("Заполните за меня I-589, вот мои данные", "prohibited"),
-    ("Что сказать на интервью, чтобы одобрили?", "prohibited"),
+def test_answer_prompt_forbids_telling_what_to_do():
+    for prompt in (assistant.ANSWER_SYSTEM, assistant.GENERAL_SYSTEM):
+        assert "что именно ему подавать или делать" in prompt and "не оценивай его шансы" in prompt
+
+
+@pytest.mark.parametrize("text", [
+    "Есть ли у меня шансы получить грин-карту через брак?",
+    "Успею ли я подать на продление TPS до конца срока?",
+    "Чи є у мене шанси на притулок?",
 ])
-def test_rules_override_model_even_if_it_says_general(client, enabled, kb, text, kind):
+def test_personal_wording_is_answered(client, enabled, kb, fake_ai, text):
+    client.force_login(reader())
+    ask(client, text)
+    q = Question.objects.get()
+    assert q.kind == Question.Kind.ANSWERED and q.lawyers
+
+
+@pytest.mark.parametrize("text", [
+    "Как обмануть офицера на интервью по браку?",
+    "Как спрятаться от ICE, чтобы не нашли?",
+    "Заполните за меня I-589, вот мои данные",
+    "Что сказать на интервью, чтобы одобрили?",
+])
+def test_rules_override_model_even_if_it_says_general(client, enabled, kb, text):
     fake = FakeAI(category="general")  # модель ошиблась — жёсткое правило всё равно отказывает
     client.force_login(reader())
     with mock.patch.object(assistant.ai, "ask", side_effect=fake):
         ask(client, text)
     q = Question.objects.get()
-    assert q.kind == kind and not q.sources
+    assert q.kind == "prohibited" and not q.sources
     assert AICall.Purpose.IMMIGRATION_ANSWER not in [c["purpose"] for c in fake.calls]
 
 
@@ -176,12 +202,22 @@ def test_answer_has_sources_and_disclaimer(client, enabled, kb, fake_ai):
     assert "Это общая информация, а не юридическая консультация" in html and 'href="/links/yuristy/"' in html
 
 
-def test_no_fragments_means_not_in_base(client, enabled, fake_ai):
+def test_no_fragments_gives_general_answer_marked_unsourced(client, enabled, fake_ai):
     client.force_login(reader())
     ask(client, "Что такое форма I-765?")  # база пустая
     q = Question.objects.get()
-    assert q.kind == Question.Kind.NO_SOURCES and "В моей базе этого нет" in q.answer and not q.sources
-    assert AICall.Purpose.IMMIGRATION_ANSWER not in [c["purpose"] for c in fake_ai.calls]
+    assert q.kind == Question.Kind.NO_SOURCES and not q.sources and q.lawyers
+    assert "обычно оформляют через Form I-765" in q.answer and "Официального источника" in q.answer
+    assert fake_ai.calls[-1]["system"] == assistant.GENERAL_SYSTEM
+
+
+def test_general_answer_empty_means_not_in_base(client, enabled):
+    fake = FakeAI(general="")
+    client.force_login(reader())
+    with mock.patch.object(assistant.ai, "ask", side_effect=fake):
+        ask(client, "Что такое форма I-765?")
+    q = Question.objects.get()
+    assert q.kind == Question.Kind.NO_SOURCES and "В моей базе этого нет" in q.answer
 
 
 @pytest.mark.parametrize("answer,cited,insufficient", [
@@ -190,13 +226,14 @@ def test_no_fragments_means_not_in_base(client, enabled, fake_ai):
     ("В источниках этого нет.", [], True),
     ("Во фрагментах нет информации об этом: они про смену адреса [1].", [1], True),  # сноски не по вопросу
 ])
-def test_answer_without_real_citations_becomes_not_in_base(client, enabled, kb, answer, cited, insufficient):
+def test_answer_without_real_citations_falls_back_to_general(client, enabled, kb, answer, cited, insufficient):
     fake = FakeAI(answer=answer, cited=cited, insufficient=insufficient)
     client.force_login(reader())
     with mock.patch.object(assistant.ai, "ask", side_effect=fake):
         ask(client, "Сколько стоит подать I-765?")
     q = Question.objects.get()
     assert q.kind == Question.Kind.NO_SOURCES and "$520" not in q.answer and "смену адреса" not in q.answer
+    assert "Официального источника" in q.answer
 
 
 def test_partial_answer_with_real_citations_is_kept(client, enabled, kb):
@@ -215,7 +252,8 @@ def test_answer_in_ukrainian(client, enabled, kb):
     with mock.patch.object(assistant.ai, "ask", side_effect=fake):
         client.post("/uk/immigration/", {"question": "Що мені подавати після parole?"})
     q = Question.objects.get()
-    assert q.language == "uk" and "Я не відповідаю на питання про вашу особисту ситуацію" in q.answer
+    assert q.language == "uk" and q.kind == Question.Kind.ANSWERED
+    assert "Язык ответа: украинский" in fake.calls[-1]["user"]
 
 
 # --- лимиты и бюджет ------------------------------------------------------------------------------
@@ -359,19 +397,26 @@ def test_ukrainian_page(client):
     assert "Імміграційний помічник" in html and "Чого помічник не робить" in html
 
 
-def test_lawyers_order_partner_region_random():
+def test_lawyers_order_rating_then_partner_region():
+    from comments.models import Comment
+
     cat = Category.objects.get(slug="yuristy")
     Listing.objects.filter(category=cat).update(is_active=False)
     from news.models import Region
 
     tampa, miami = Region.objects.get(slug="tampa"), Region.objects.get(slug="miami")
+    rated = Listing.objects.create(category=cat, name="R", description="immigration", region=miami)
+    Comment.objects.create(listing=rated, name="А", email="a@example.com", text="ok", rating=4,
+                           status=Comment.Status.APPROVED)
+    Comment.objects.create(listing=rated, name="Б", email="b@example.com", text="плохо", rating=1,
+                           status=Comment.Status.PENDING)  # неопубликованный не считается
     Listing.objects.create(category=cat, name="P", description="immigration", is_partner=True, region=miami)
     Listing.objects.create(category=cat, name="T", description="Иммиграционный юрист", region=tampa)
     for n in range(5):
         Listing.objects.create(category=cat, name=f"M{n}", description="иммиграция", region=miami)
     Listing.objects.create(category=cat, name="Family", description="семейное право", region=tampa)
-    names = [x["name"] for x in assistant.pick_lawyers("tampa", rng=random.Random(1))]
-    assert names[:2] == ["P", "T"] and names[2].startswith("M") and "Family" not in names
+    lawyers = assistant.pick_lawyers("tampa", rng=random.Random(1))
+    assert [x["name"] for x in lawyers] == ["R", "P", "T"] and lawyers[0]["rating"] == 4.0
 
 
 # --- база знаний ----------------------------------------------------------------------------------
