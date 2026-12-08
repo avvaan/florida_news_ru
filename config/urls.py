@@ -8,6 +8,7 @@ from django.urls import include, path, re_path
 from django.views.static import serve
 from django.views.decorators.cache import cache_page
 
+from agents import views as agent_views
 from core import views as core_views
 from news.sitemaps import SITEMAPS, google_news_items
 from stats import views as stats_views
@@ -28,6 +29,13 @@ urlpatterns = [
     path("news-sitemap.xml", cache_page(300)(news_sitemap), name="news_sitemap"),
     path("robots.txt", core_views.robots_txt),
     path("llms.txt", core_views.llms_txt, name="llms-txt"),
+    # Публичный MCP-сервер для ИИ-агентов (agents/mcp.py) — вне /api/, без общего кода с закрытым Agent API.
+    path("mcp", agent_views.mcp_endpoint, name="mcp"),
+    path("mcp/", agent_views.mcp_endpoint),
+    path(".well-known/mcp-registry-auth", core_views.mcp_registry_auth),
+    # Вопрос обычным языком (по образцу NLWeb): ответ только по материалам сайта, со сносками (agents/ask.py).
+    path("ask", agent_views.ask_endpoint, name="ask"),
+    path("ask/", agent_views.ask_endpoint),
     path("healthz", core_views.healthz),
     path("stats/hit/", stats_views.hit, name="stats-hit"),
 ]
