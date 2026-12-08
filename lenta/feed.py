@@ -51,6 +51,9 @@ def page(*, user=None, show: str = "all", before: datetime | None = None, region
     items = []
     if show in ("all", "posts"):
         qs = posts_qs(user)
+        # «Только в блогах» — не в общей ленте (кроме собственных постов автора)
+        own = user.pk if user is not None and user.is_authenticated else None
+        qs = qs.exclude(Q(author__lenta_profile__blog_only=True) & ~Q(author_id=own))
         if region is not None:
             qs = qs.filter(Q(region=region) | Q(region__isnull=True))
         if before:

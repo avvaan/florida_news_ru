@@ -104,8 +104,8 @@ def action_temp_password(modeladmin, request, queryset):
 
 @admin.register(Profile)
 class ProfileAdmin(admin.ModelAdmin):
-    list_display = ("name", "login", "slug", "city", "rating", "is_bot", "is_banned", "created_at")
-    list_filter = ("is_bot", "is_banned")
+    list_display = ("name", "login", "slug", "city", "rating", "is_bot", "blog_only", "is_banned", "created_at")
+    list_filter = ("is_bot", "blog_only", "is_banned")
     search_fields = ("name", "slug", "login", "user__email")
     raw_id_fields = ("user",)
     readonly_fields = ("rating", "replies_seen_at", "ip_hash", "created_at")
