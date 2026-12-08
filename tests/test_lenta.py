@@ -74,6 +74,143 @@ def test_login_by_code_then_setup_profile(client):
     assert profile.slug == "olga" and str(profile.title) == "Блог: Ольга"
 
 
+def code_from_mail(n=-1):
+    return next(w for w in mail.outbox[n].subject.split() if w.isdigit())
+
+
+REG = {"login": "Olga.T", "password1": "pelmeni-v-tampe-42", "password2": "pelmeni-v-tampe-42",
+       "name": "Ольга Т.", "city": "Тампа", "agree": "on"}
+
+
+def test_register_with_login_and_password(client):
+    resp = client.post("/lenta/registraciya/", {**REG, "next": "/blogi/"})
+    assert resp.status_code == 302 and resp["Location"] == "/blogi/"
+    profile = Profile.objects.get(login="olga.t")
+    user = profile.user
+    assert user.username == "u:olga.t" and user.check_password("pelmeni-v-tampe-42") and not user.is_staff
+    assert profile.name == "Ольга Т." and profile.city == "Тампа" and user.email == "" and not mail.outbox
+    assert client.get("/kabinet/").status_code == 200  # сразу в системе, без шага «как подписывать»
+    client.post("/lenta/vyhod/")
+    resp = client.post("/lenta/vhod/", {"method": "password", "pw-login": " OLGA.T ", "pw-password": "pelmeni-v-tampe-42",
+                                        "next": "/blogi/"})
+    assert resp.status_code == 302 and resp["Location"] == "/blogi/"
+
+
+@pytest.mark.parametrize("change, error", [
+    ({"login": "ab"}, "от 3 до 30"),
+    ({"login": "ольга"}, "от 3 до 30"),
+    ({"login": "admin"}, "занят"),
+    ({"password2": "другой-пароль-123"}, "не совпадают"),
+    ({"password1": "12345678", "password2": "12345678"}, "пароль"),
+    ({"agree": ""}, "Нужно подтвердить"),
+])
+def test_register_rejects(client, change, error):
+    resp = client.post("/lenta/registraciya/", {**REG, **change})
+    assert resp.status_code == 200 and error in resp.content.decode() and not Profile.objects.filter(is_bot=False).exists()
+
+
+def test_register_taken_login_honeypot_and_daily_limit(client):
+    member(login="olga.t")
+    resp = client.post("/lenta/registraciya/", REG)
+    assert "занят" in resp.content.decode()
+    client.post("/lenta/registraciya/", {**REG, "login": "bot1", "company": "Spam LLC"})
+    assert not Profile.objects.filter(login="bot1").exists()
+    for i in range(5):
+        client.post("/lenta/registraciya/", {**REG, "login": f"user{i}", "name": f"Участник {i}"})
+        client.post("/lenta/vyhod/")
+    resp = client.post("/lenta/registraciya/", {**REG, "login": "user9", "name": "Ещё один"})
+    assert "Попробуйте завтра" in resp.content.decode() and not Profile.objects.filter(login="user9").exists()
+
+
+def test_password_login_failures_lockout_and_staff(client):
+    client.post("/lenta/registraciya/", REG)
+    client.post("/lenta/vyhod/")
+    bad = client.post("/lenta/vhod/", {"method": "password", "pw-login": "olga.t", "pw-password": "не тот"})
+    assert bad.status_code == 200 and "Неверный логин или пароль" in bad.content.decode()
+    unknown = client.post("/lenta/vhod/", {"method": "password", "pw-login": "nobody", "pw-password": "x"})
+    assert "Неверный логин или пароль" in unknown.content.decode()
+    for _ in range(9):
+        client.post("/lenta/vhod/", {"method": "password", "pw-login": "olga.t", "pw-password": "не тот"})
+    locked = client.post("/lenta/vhod/", {"method": "password", "pw-login": "olga.t", "pw-password": REG["password1"]})
+    assert "Слишком много неудачных попыток" in locked.content.decode()
+    assert "_auth_user_id" not in client.session
+    # сотрудник с логином в ленте через публичную форму не входит
+    staff = get_user_model().objects.create_user("editor", password="Very-long-pass-77", is_staff=True)
+    Profile.objects.create(user=staff, name="Редактор", login="editor1")
+    resp = client.post("/lenta/vhod/", {"method": "password", "pw-login": "editor1", "pw-password": "Very-long-pass-77"})
+    assert "Неверный логин или пароль" in resp.content.decode()
+
+
+def test_email_member_sets_login_and_password_in_cabinet(client):
+    client.post("/lenta/vhod/", {"email": "olga@example.com"})
+    client.post("/lenta/vhod/kod/", {"code": code_from_mail()})
+    user = get_user_model().objects.get(username="r:olga@example.com")
+    Profile.objects.create(user=user, name="Ольга")
+    page = client.get("/kabinet/profile/").content.decode()
+    assert "Задать логин и пароль" in page and "Текущий пароль" not in page
+    resp = client.post("/kabinet/vhod/parol/", {"login": "olga", "password1": "pelmeni-v-tampe-42",
+                                                "password2": "pelmeni-v-tampe-42"})
+    assert resp.status_code == 302 and Profile.objects.get(user=user).login == "olga"
+    assert client.get("/kabinet/").status_code == 200  # не выкинуло после смены пароля
+    # теперь пароль меняют только со старым
+    page = client.get("/kabinet/profile/").content.decode()
+    assert "Текущий пароль" in page
+    resp = client.post("/kabinet/vhod/parol/", {"login": "olga", "current": "неверный", "password1": "novyj-parol-2027",
+                                                "password2": "novyj-parol-2027"})
+    assert resp.status_code == 200 and "Текущий пароль неверный" in resp.content.decode()
+    client.post("/lenta/vyhod/")
+    resp = client.post("/lenta/vhod/", {"method": "password", "pw-login": "olga", "pw-password": "pelmeni-v-tampe-42"})
+    assert resp.status_code == 302 and client.session["_auth_user_id"] == str(user.pk)
+
+
+def test_login_member_links_email_then_recovers_password(client):
+    client.post("/lenta/registraciya/", REG)
+    user = Profile.objects.get(login="olga.t").user
+    get_user_model().objects.create(username="r:taken@example.com", email="taken@example.com")
+    taken = client.post("/kabinet/vhod/email/", {"email": "taken@example.com"})
+    assert "уже привязан" in taken.content.decode() and not mail.outbox
+    client.post("/kabinet/vhod/email/", {"email": "Olga@Mail.example"})
+    assert mail.outbox[-1].to == ["olga@mail.example"]
+    assert "Введите код из письма" in client.get("/kabinet/profile/").content.decode()
+    client.post("/kabinet/vhod/email/kod/", {"code": code_from_mail()})
+    user.refresh_from_db()
+    assert user.email == "olga@mail.example"
+
+    # забыла пароль: код приходит на привязанный адрес, на странице кода адрес скрыт
+    client.post("/lenta/vyhod/")
+    resp = client.post("/lenta/vhod/zabyl-parol/", {"login": "olga.t"})
+    assert resp.status_code == 302 and mail.outbox[-1].to == ["olga@mail.example"]
+    page = client.get("/lenta/vhod/kod/").content.decode()
+    assert "o***@mail.example" in page and "olga@mail.example" not in page
+    resp = client.post("/lenta/vhod/kod/", {"code": code_from_mail()})
+    assert resp.status_code == 302 and "/kabinet/profile/" in resp["Location"]
+    assert client.session["_auth_user_id"] == str(user.pk)  # та же учётка, не новая r:
+    assert "Текущий пароль" not in client.get("/kabinet/profile/").content.decode()
+    client.post("/kabinet/vhod/parol/", {"login": "olga.t", "password1": "novyj-parol-2027", "password2": "novyj-parol-2027"})
+    user.refresh_from_db()
+    assert user.check_password("novyj-parol-2027")
+    assert not get_user_model().objects.filter(username="r:olga@mail.example").exists()
+
+
+def test_recover_unknown_login_says_nothing(client):
+    sent = len(mail.outbox)
+    resp = client.post("/lenta/vhod/zabyl-parol/", {"login": "nobody"})
+    assert resp.status_code == 302 and len(mail.outbox) == sent
+    resp = client.post("/lenta/vhod/kod/", {"code": "123456"})
+    assert resp.status_code == 200 and "_auth_user_id" not in client.session
+
+
+@override_settings(EMAIL_CONFIGURED=False)
+def test_password_login_works_without_mail(client):
+    from inbox import conf
+
+    conf.forget()
+    page = client.get("/lenta/vhod/").content.decode()
+    assert "По логину и паролю" in page and "По коду на e-mail" not in page
+    assert client.get("/lenta/registraciya/").status_code == 200
+    conf.forget()
+
+
 def test_staff_email_gets_no_code(client):
     get_user_model().objects.create(username="editor", email="ed@example.com", is_staff=True)
     resp = client.post("/lenta/vhod/", {"email": "ed@example.com"})
@@ -82,7 +219,7 @@ def test_staff_email_gets_no_code(client):
 
 def test_guest_is_sent_to_login(client, article):
     page = client.get("/lenta/").content.decode()
-    assert "Войти по e-mail" in page and 'name="text"' not in page
+    assert "Зарегистрироваться" in page and "/lenta/registraciya/" in page and 'name="text"' not in page
     resp = client.post("/lenta/novyj-post/", {"text": "Привет всем, это мой первый пост"})
     assert resp.status_code == 302 and resp["Location"].startswith("/lenta/vhod/")
     resp = client.post(f"/lenta/like/news/{article.pk}/")
@@ -324,3 +461,19 @@ def test_front_banner(client, article):
                        "ok")
     html = client.get("/").content.decode()
     assert "бородинский хлеб" in html and 'href="/blogi/"' in html
+
+
+def test_admin_temp_password(client):
+    client.post("/lenta/registraciya/", REG)
+    client.post("/lenta/vyhod/")
+    boss = get_user_model().objects.create_superuser("boss", "boss@example.com", "x")
+    client.force_login(boss)
+    profile = Profile.objects.get(login="olga.t")
+    resp = client.post("/admin/lenta/profile/", {"action": "action_temp_password", "_selected_action": [profile.pk]},
+                       follow=True)
+    import re as _re
+
+    password = _re.search(r"временный пароль ([0-9a-f-]+)", resp.content.decode()).group(1)
+    client.logout()
+    resp = client.post("/lenta/vhod/", {"method": "password", "pw-login": "olga.t", "pw-password": password})
+    assert resp.status_code == 302

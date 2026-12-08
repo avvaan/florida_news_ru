@@ -85,14 +85,31 @@ def action_recalc(modeladmin, request, queryset):
     modeladmin.message_user(request, "Готово", messages.SUCCESS)
 
 
+@admin.action(description="🔑 Временный пароль (участник забыл пароль, а e-mail не привязан)")
+def action_temp_password(modeladmin, request, queryset):
+    import secrets
+
+    for profile in queryset.select_related("user"):
+        user = profile.user
+        if profile.is_bot or user.is_staff or user.is_superuser or not profile.login:
+            modeladmin.message_user(request, f"{profile.name}: пропущен (бот, сотрудник или без логина)",
+                                    messages.WARNING)
+            continue
+        password = "-".join(secrets.token_hex(3) for _ in range(3))
+        user.set_password(password)
+        user.save(update_fields=["password"])
+        modeladmin.message_user(request, f"{profile.name}: логин {profile.login}, временный пароль {password} — "
+                                "передайте участнику и попросите сменить его в кабинете", messages.SUCCESS)
+
+
 @admin.register(Profile)
 class ProfileAdmin(admin.ModelAdmin):
-    list_display = ("name", "slug", "city", "rating", "is_bot", "is_banned", "created_at")
+    list_display = ("name", "login", "slug", "city", "rating", "is_bot", "is_banned", "created_at")
     list_filter = ("is_bot", "is_banned")
-    search_fields = ("name", "slug", "user__email")
+    search_fields = ("name", "slug", "login", "user__email")
     raw_id_fields = ("user",)
     readonly_fields = ("rating", "replies_seen_at", "ip_hash", "created_at")
-    actions = [action_bot_post, action_recalc]
+    actions = [action_bot_post, action_recalc, action_temp_password]
 
 
 @admin.register(Report)

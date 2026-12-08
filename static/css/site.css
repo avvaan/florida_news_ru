@@ -1532,3 +1532,9 @@ a.byline__name:hover { text-decoration: underline; }
 .imm-lawyers-box .imm-lawyers { margin-top: 8px; }
 .imm-lawyers__all { margin: 8px 0 0; }
 .imm-lawyers-box a { color: var(--gulf-deep); }
+
+/* Вход: по логину и паролю и по коду на e-mail */
+.login-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; margin: 8px 0 16px; }
+.login-way { border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 0; }
+.login-way__title { font-size: 1.125rem; margin: 0 0 12px; }
+.composer__guest-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 4px 0 8px; }

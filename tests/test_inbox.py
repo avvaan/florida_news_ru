@@ -231,13 +231,12 @@ def test_password_is_encrypted_and_survives_only_with_the_same_key(configured):
 
 @override_settings(EMAIL_CONFIGURED=False)
 def test_login_opens_once_mail_is_configured_in_admin(client):
-    response = client.get("/lenta/vhod/")
-    assert response.status_code == 302 and response["Location"].endswith("/lenta/")
+    assert "По коду на e-mail" not in client.get("/lenta/vhod/").content.decode()  # только логин и пароль
     ms = MailSettings(address="info@tutflorida.com")
     ms.password = "app-pass"
     ms.save()
     conf.forget()
-    assert client.get("/lenta/vhod/").status_code == 200
+    assert "По коду на e-mail" in client.get("/lenta/vhod/").content.decode()
     assert client.get("/immigration/vhod/", follow=False).status_code in (200, 302)
 
 

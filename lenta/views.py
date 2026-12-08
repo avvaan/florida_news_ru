@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from django.contrib import messages
-from django.contrib.auth import login, logout
+from django.contrib.auth import get_user_model, login, logout, update_session_auth_hash
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef, Q
@@ -23,12 +23,17 @@ from inbox.conf import email_ready
 from news.models import Article, Region
 
 from . import feed as feed_mod
-from . import moderation, rating
-from .forms import CodeForm, CommentForm, LoginForm, PostForm, ProfileForm, SetupForm
+from . import auth, moderation, rating
+from .forms import (CodeForm, CommentForm, EmailAddForm, LoginForm, PasswordLoginForm, PostForm, ProfileForm,
+                    RecoverForm, RegisterForm, SetLoginForm, SetupForm)
 from .models import Like, Post, PostComment, Profile, Status
 
 SESSION_EMAIL = "lenta_login_email"
 SESSION_NEXT = "lenta_login_next"
+SESSION_EMAIL_SHOWN = "lenta_login_email_shown"  # на странице кода: адрес целиком или замаскированный
+SESSION_CODE_LOGIN_AT = "lenta_code_login_at"  # вход по коду: 15 минут можно сменить пароль без старого
+SESSION_ADD_EMAIL = "lenta_add_email"  # адрес, который участник подтверждает кодом в кабинете
+FRESH_CODE_LOGIN = 15 * 60
 BLOGS_PER_PAGE = 24
 TABS = ("posts", "comments", "replies", "rating", "profile")
 
@@ -320,23 +325,157 @@ def cabinet(request, tab="posts"):
             messages.success(request, _("Профиль сохранён."))
             return redirect("lenta:cabinet-tab", tab="profile")
         context["form"] = form
+        context.update(access_context(request, profile))
     return render(request, "lenta/cabinet.html", context)
+
+
+def need_current_password(request) -> bool:
+    """Старый пароль спрашиваем, если он есть и участник не входил только что по коду из письма."""
+    fresh = request.session.get(SESSION_CODE_LOGIN_AT, 0) > timezone.now().timestamp() - FRESH_CODE_LOGIN
+    return request.user.has_usable_password() and not fresh
+
+
+def access_context(request, profile, login_form=None, email_form=None, code_form=None) -> dict:
+    user = request.user
+    pending = request.session.get(SESSION_ADD_EMAIL)
+    return {
+        "login_form": login_form or SetLoginForm(user=user, need_current=need_current_password(request),
+                                                  initial={"login": profile.login or ""}),
+        "email_form": email_form or EmailAddForm(),
+        "code_form": code_form or (CodeForm() if pending else None),
+        "pending_email": pending,
+        "email_login": user.username.startswith(accounts.READER_PREFIX),
+        "email_ready": email_ready(),
+    }
+
+
+def _cabinet_profile(request, profile, **forms):
+    context = {"profile": profile, "tab": "profile", "unread": unread_replies(request.user, profile),
+               "form": ProfileForm(instance=profile)}
+    context.update(access_context(request, profile, **forms))
+    return render(request, "lenta/cabinet.html", context)
+
+
+@require_POST
+def cabinet_login(request):
+    """Кабинет: задать или сменить логин и пароль."""
+    if not request.user.is_authenticated:
+        return redirect("lenta:login")
+    profile = profile_of(request.user)
+    if profile is None or profile.is_bot or request.user.is_staff:
+        raise Http404
+    form = SetLoginForm(request.POST, user=request.user, need_current=need_current_password(request))
+    if not form.is_valid():
+        return _cabinet_profile(request, profile, login_form=form)
+    user = request.user
+    try:
+        with transaction.atomic():
+            profile.login = form.cleaned_data["login"]
+            profile.save(update_fields=["login"])
+            user.set_password(form.cleaned_data["password1"])
+            user.save(update_fields=["password"])
+    except IntegrityError:
+        form.add_error("login", _("Этот логин занят. Выберите другой."))
+        return _cabinet_profile(request, profile, login_form=form)
+    update_session_auth_hash(request, user)  # остаёмся в системе на этом устройстве
+    request.session.pop(SESSION_CODE_LOGIN_AT, None)
+    messages.success(request, _("Сохранено: теперь можно входить по логину %(login)s и паролю.")
+                     % {"login": profile.login})
+    return redirect(reverse("lenta:cabinet-tab", args=["profile"]) + "#vhod")
+
+
+@require_POST
+def cabinet_email(request):
+    """Кабинет: привязать e-mail для восстановления пароля — шлём код на новый адрес."""
+    if not request.user.is_authenticated:
+        return redirect("lenta:login")
+    profile = profile_of(request.user)
+    if profile is None or request.user.username.startswith(accounts.READER_PREFIX):
+        raise Http404
+    form = EmailAddForm(request.POST)
+    if form.is_valid():
+        email = accounts.normalize(form.cleaned_data["email"])
+        User = get_user_model()
+        taken = User.objects.filter(username=f"{accounts.READER_PREFIX}{email}").exists() or \
+            User.objects.filter(email__iexact=email).exclude(pk=request.user.pk).exists()
+        if taken:
+            form.add_error("email", _("Этот e-mail уже привязан к другой учётной записи. Войдите по коду "
+                                      "на этот адрес, чтобы пользоваться той учётной записью."))
+        elif not email_ready():
+            form.add_error(None, _("Отправка писем пока не работает. Попробуйте позже."))
+        elif accounts.too_many_codes(email, request):
+            form.add_error(None, _("Слишком много запросов кода. Попробуйте через 15 минут."))
+        else:
+            try:
+                accounts.send_code(email, request, where=_("в ленту и блоги TutFlorida"))
+            except Exception:  # noqa: BLE001
+                form.add_error(None, _("Не получилось отправить письмо. Попробуйте позже."))
+            else:
+                request.session[SESSION_ADD_EMAIL] = email
+                messages.success(request, _("Код отправлен на %(email)s.") % {"email": email})
+                return redirect(reverse("lenta:cabinet-tab", args=["profile"]) + "#email")
+    return _cabinet_profile(request, profile, email_form=form)
+
+
+@require_POST
+def cabinet_email_code(request):
+    if not request.user.is_authenticated:
+        return redirect("lenta:login")
+    profile = profile_of(request.user)
+    email = request.session.get(SESSION_ADD_EMAIL)
+    if profile is None or not email:
+        return redirect("lenta:cabinet-tab", tab="profile")
+    form = CodeForm(request.POST)
+    if form.is_valid() and accounts.check_code(email, form.cleaned_data["code"]):
+        User = get_user_model()
+        if User.objects.filter(email__iexact=email).exclude(pk=request.user.pk).exists():
+            form.add_error("code", _("Этот e-mail уже привязан к другой учётной записи."))
+        else:
+            request.user.email = email
+            request.user.save(update_fields=["email"])
+            request.session.pop(SESSION_ADD_EMAIL, None)
+            messages.success(request, _("E-mail подтверждён: на него придёт код, если забудете пароль."))
+            return redirect(reverse("lenta:cabinet-tab", args=["profile"]) + "#email")
+    elif form.is_valid():
+        form.add_error("code", _("Код неверный или устарел. Запросите новый."))
+    return _cabinet_profile(request, profile, code_form=form)
 
 
 # --- Вход ------------------------------------------------------------------------
 
 @never_cache
 def login_start(request):
+    """Вход: по логину и паролю или по коду на e-mail (если почта настроена)."""
     nxt = safe_next(request, reverse("lenta:feed"))
     if request.user.is_authenticated:
         return redirect(nxt)
-    if not email_ready():
-        messages.error(request, _("Вход пока не настроен. Загляните позже."))
-        return redirect("lenta:feed")
-    form = LoginForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
+    mail_ok = email_ready()
+    method = (request.POST.get("method") or ("email" if "email" in request.POST else "password")) \
+        if request.method == "POST" else ""
+    pw_form = PasswordLoginForm(request.POST if method == "password" else None, prefix="pw")
+    form = LoginForm(request.POST if method == "email" else None)
+    if method == "password" and pw_form.is_valid():
+        login_value = pw_form.cleaned_data["login"]
+        if auth.locked(login_value, request):
+            pw_form.add_error(None, _("Слишком много неудачных попыток. Попробуйте через 15 минут "
+                                      "или войдите по коду на e-mail."))
+        else:
+            user = auth.check(login_value, pw_form.cleaned_data["password"])
+            if user is None:
+                auth.failed(login_value, request)
+                pw_form.add_error(None, _("Неверный логин или пароль."))
+            else:
+                auth.forget_fails(login_value)
+                login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+                if profile_of(user) is None:
+                    return redirect(f"{reverse('lenta:setup')}?next={nxt}")
+                return redirect(nxt)
+    elif method == "email" and not mail_ok:
+        form.add_error(None, _("Вход по коду пока не работает. Войдите по логину и паролю."))
+    elif method == "email" and form.is_valid():
         email = accounts.normalize(form.cleaned_data["email"])
         request.session[SESSION_NEXT] = nxt
+        request.session[SESSION_EMAIL_SHOWN] = email
         if form.cleaned_data.get("company"):  # ловушка для ботов
             return redirect("lenta:login-code")
         if accounts.is_staff_email(email):
@@ -353,7 +492,77 @@ def login_start(request):
             else:
                 request.session[SESSION_EMAIL] = email
                 return redirect("lenta:login-code")
-    return render(request, "lenta/login.html", {"form": form, "next": nxt})
+    return render(request, "lenta/login.html", {"form": form, "pw_form": pw_form, "next": nxt,
+                                                "email_ready": mail_ok, "method": method or "password"})
+
+
+@never_cache
+def register(request):
+    """Регистрация по логину и паролю: сразу с именем, без письма."""
+    nxt = safe_next(request, reverse("lenta:feed"))
+    if request.user.is_authenticated:
+        return redirect(nxt)
+    form = RegisterForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        if form.cleaned_data.get("company"):  # ловушка для ботов: делаем вид, что всё прошло
+            return redirect("lenta:feed")
+        if not auth.signups_left(request):
+            form.add_error(None, _("С этого адреса сегодня уже регистрировались несколько раз. Попробуйте завтра."))
+        else:
+            login_value = form.cleaned_data["login"]
+            try:
+                with transaction.atomic():
+                    user = get_user_model().objects.create_user(f"{auth.LOGIN_PREFIX}{login_value}"[:150])
+                    user.set_password(form.cleaned_data["password1"])
+                    user.save()
+                    profile = form.save(commit=False)
+                    profile.user, profile.login, profile.ip_hash = user, login_value, ip_hash(request)
+                    profile.save()
+            except IntegrityError:
+                form.add_error("login", _("Этот логин занят. Выберите другой."))
+            else:
+                auth.signed_up(request)
+                login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+                messages.success(request, _("Добро пожаловать в ленту, %(name)s! Чтобы не потерять доступ, "
+                                            "добавьте e-mail в кабинете.") % {"name": profile.name})
+                return redirect(nxt)
+    return render(request, "lenta/register.html", {"form": form, "next": nxt})
+
+
+@never_cache
+def recover(request):
+    """Забыли пароль: код на привязанный e-mail → вход → новый пароль в кабинете."""
+    if request.user.is_authenticated:
+        return redirect("lenta:cabinet-tab", tab="profile")
+    mail_ok = email_ready()
+    form = RecoverForm(request.POST or None)
+    if request.method == "POST" and form.is_valid() and mail_ok:
+        value = form.cleaned_data["login"].strip()
+        request.session[SESSION_NEXT] = reverse("lenta:cabinet-tab", args=["profile"]) + "#vhod"
+        if "@" in value:
+            email = accounts.normalize(value)
+            profile = Profile.objects.filter(user__email__iexact=email, login__isnull=False).first()
+        else:
+            profile = Profile.objects.filter(login=auth.normalize(value)).select_related("user").first()
+            email = accounts.normalize(profile.user.email) if profile and profile.user.email else ""
+        request.session[SESSION_EMAIL_SHOWN] = auth.mask_email(email) if email else _("ваш e-mail")
+        bad = (form.cleaned_data.get("company") or profile is None or not email or profile.is_bot
+               or accounts.is_staff_email(email))
+        if bad:
+            # Отвечаем как всем: по ответу нельзя узнать, есть ли такой логин и привязан ли e-mail.
+            request.session[SESSION_EMAIL] = "-"
+            return redirect("lenta:login-code")
+        if accounts.too_many_codes(email, request):
+            form.add_error(None, _("Слишком много запросов кода. Попробуйте через 15 минут."))
+        else:
+            try:
+                accounts.send_code(email, request, where=_("в ленту и блоги TutFlorida"))
+            except Exception:  # noqa: BLE001
+                form.add_error(None, _("Не получилось отправить письмо. Попробуйте позже."))
+            else:
+                request.session[SESSION_EMAIL] = email
+                return redirect("lenta:login-code")
+    return render(request, "lenta/recover.html", {"form": form, "email_ready": mail_ok})
 
 
 @never_cache
@@ -363,16 +572,18 @@ def login_code(request):
         return redirect("lenta:login")
     form = CodeForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        if accounts.check_code(email, form.cleaned_data["code"]):
+        if email != "-" and accounts.check_code(email, form.cleaned_data["code"]):
             user = accounts.user_for(email)
             login(request, user, backend="django.contrib.auth.backends.ModelBackend")
             nxt = request.session.pop(SESSION_NEXT, None) or reverse("lenta:feed")
             request.session.pop(SESSION_EMAIL, None)
+            request.session.pop(SESSION_EMAIL_SHOWN, None)
+            request.session[SESSION_CODE_LOGIN_AT] = timezone.now().timestamp()
             if profile_of(user) is None:
                 return redirect(f"{reverse('lenta:setup')}?next={nxt}")
             return redirect(nxt)
         form.add_error("code", _("Код неверный или устарел. Запросите новый."))
-    return render(request, "lenta/code.html", {"form": form, "email": email})
+    return render(request, "lenta/code.html", {"form": form, "email": request.session.get(SESSION_EMAIL_SHOWN, email)})
 
 
 @never_cache

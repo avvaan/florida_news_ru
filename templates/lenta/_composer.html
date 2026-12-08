@@ -22,7 +22,8 @@
 {% else %}
 <div class="composer composer--guest">
   <p class="composer__label">{% translate "Пишите в ленту, ведите свой блог, комментируйте и ставьте лайки" %}</p>
-  {% if email_ready %}<a class="btn" href="{% url 'lenta:login' %}?next={{ request.path }}">{% translate "Войти по e-mail" %}</a>
-  <p class="dir-form__help">{% translate "Пароль не нужен — пришлём код на почту. Первый вход — это и есть регистрация." %}</p>{% else %}<p class="dir-form__help">{% translate "Регистрация откроется совсем скоро." %}</p>{% endif %}
+  <div class="composer__guest-actions"><a class="btn" href="{% url 'lenta:register' %}?next={{ request.path }}">{% translate "Зарегистрироваться" %}</a>
+  <a class="btn btn--ghost" href="{% url 'lenta:login' %}?next={{ request.path }}">{% translate "Войти" %}</a></div>
+  <p class="dir-form__help">{% translate "По логину и паролю — e-mail не обязателен." %}{% if email_ready %} {% translate "Или по коду на почту, без пароля." %}{% endif %}</p>
 </div>
 {% endif %}

@@ -93,3 +93,110 @@ class CommentForm(forms.ModelForm):
         if len(text) < 2:
             raise forms.ValidationError(_("Комментарий пустой."))
         return _no_links(text)
+
+
+# --- Вход по логину и паролю -----------------------------------------------------
+
+def clean_login_value(value: str, exclude_user=None) -> str:
+    from . import auth
+
+    login = auth.normalize(value)
+    if not auth.LOGIN_RE.match(login):
+        raise forms.ValidationError(_("Логин — от 3 до 30 латинских букв, цифр, точек, дефисов или "
+                                      "подчёркиваний, начинается с буквы или цифры."))
+    if login in auth.RESERVED:
+        raise forms.ValidationError(_("Этот логин занят. Выберите другой."))
+    if auth.login_taken(login, exclude_user=exclude_user):
+        raise forms.ValidationError(_("Этот логин занят. Выберите другой."))
+    return login
+
+
+class NewPasswordMixin(forms.Form):
+    password1 = forms.CharField(label=_("Пароль"), strip=False, widget=forms.PasswordInput(attrs={
+        "autocomplete": "new-password"}))
+    password2 = forms.CharField(label=_("Пароль ещё раз"), strip=False, widget=forms.PasswordInput(attrs={
+        "autocomplete": "new-password"}))
+
+    def password_user(self):
+        """Пользователь для проверки «пароль не похож на логин и имя»."""
+        from django.contrib.auth import get_user_model
+
+        return get_user_model()(username=self.cleaned_data.get("login") or "")
+
+    def clean(self):
+        from django.contrib.auth.password_validation import validate_password
+
+        data = super().clean()
+        p1, p2 = data.get("password1"), data.get("password2")
+        if p1 and p2 and p1 != p2:
+            self.add_error("password2", _("Пароли не совпадают."))
+        elif p1:
+            try:
+                validate_password(p1, user=self.password_user())
+            except forms.ValidationError as exc:
+                self.add_error("password1", exc)
+        return data
+
+
+class PasswordLoginForm(forms.Form):
+    login = forms.CharField(label=_("Логин"), max_length=30, widget=forms.TextInput(attrs={
+        "autocomplete": "username", "autocapitalize": "none", "spellcheck": "false"}))
+    password = forms.CharField(label=_("Пароль"), strip=False, widget=forms.PasswordInput(attrs={
+        "autocomplete": "current-password"}))
+
+
+class RegisterForm(NewPasswordMixin, ProfileForm):
+    login = forms.CharField(label=_("Логин"), max_length=30, help_text=_(
+        "Латиница, цифры, точка, дефис или подчёркивание. Логин не показываем — на сайте видно только имя."),
+        widget=forms.TextInput(attrs={"autocomplete": "username", "autocapitalize": "none", "spellcheck": "false"}))
+    agree = forms.BooleanField(label=_("Согласен с правилами ленты"))
+    company = forms.CharField(required=False, widget=forms.TextInput(attrs={"autocomplete": "off", "tabindex": "-1"}))
+
+    class Meta(ProfileForm.Meta):
+        fields = ["name", "city"]
+
+    field_order = ["login", "password1", "password2", "name", "city", "agree"]
+
+    def clean_login(self):
+        return clean_login_value(self.cleaned_data["login"])
+
+
+class SetLoginForm(NewPasswordMixin):
+    """Кабинет: задать или сменить логин и пароль."""
+
+    login = forms.CharField(label=_("Логин"), max_length=30, widget=forms.TextInput(attrs={
+        "autocomplete": "username", "autocapitalize": "none", "spellcheck": "false"}))
+    current = forms.CharField(label=_("Текущий пароль"), strip=False, required=False,
+                              widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}))
+    field_order = ["login", "current", "password1", "password2"]
+
+    def __init__(self, *args, user=None, need_current=False, **kwargs):
+        self.user, self.need_current = user, need_current
+        super().__init__(*args, **kwargs)
+        if not need_current:
+            del self.fields["current"]
+        self.fields["password1"].label = _("Новый пароль")
+        self.fields["password2"].label = _("Новый пароль ещё раз")
+
+    def password_user(self):
+        return self.user
+
+    def clean_login(self):
+        return clean_login_value(self.cleaned_data["login"], exclude_user=self.user)
+
+    def clean_current(self):
+        value = self.cleaned_data.get("current") or ""
+        if self.need_current and not self.user.check_password(value):
+            raise forms.ValidationError(_("Текущий пароль неверный."))
+        return value
+
+
+class EmailAddForm(forms.Form):
+    email = forms.EmailField(label=_("E-mail для восстановления пароля"), widget=forms.EmailInput(attrs={
+        "autocomplete": "email", "inputmode": "email", "placeholder": "name@example.com"}))
+
+
+class RecoverForm(forms.Form):
+    login = forms.CharField(label=_("Логин или e-mail"), max_length=254, widget=forms.TextInput(attrs={
+        "autocomplete": "username", "autocapitalize": "none", "spellcheck": "false"}))
+    company = forms.CharField(required=False, widget=forms.TextInput(attrs={"autocomplete": "off", "tabindex": "-1"}))
