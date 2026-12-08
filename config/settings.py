@@ -90,6 +90,7 @@ INSTALLED_APPS = [
     "immigration",
     "agents",
     "lenta",
+    "inbox",
     "rest_framework",
     "rest_framework.authtoken",
     "drf_spectacular",
@@ -346,10 +347,10 @@ EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
 EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", False)
 EMAIL_TIMEOUT = 20
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "TutFlorida <no-reply@tutflorida.com>")
-if EMAIL_HOST:
-    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-elif DEBUG:
-    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"  # локально код печатается в консоль
+# Почту можно настроить и в админке («Почта» → «Настройки почты»): тогда она главнее EMAIL_HOST.
+# inbox.backend выбирает SMTP из админки, иначе из окружения, иначе печатает письмо в консоль.
+EMAIL_BACKEND = "inbox.backend.EmailBackend"
+# Готова ли почта по окружению. Полная проверка (с настройками из админки) — inbox.conf.email_ready().
 EMAIL_CONFIGURED = bool(EMAIL_HOST) or DEBUG
 
 # --- API для удалённого управления ----------------------------------------------

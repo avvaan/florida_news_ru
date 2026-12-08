@@ -1,0 +1,61 @@
+{% extends "admin/inbox/_base.html" %}
+{% block mail %}
+<div class="mx-set">
+  <div class="mx-bar"><h1>Настройки почты</h1>{% if ms.can_read %}<a href="{% url 'admin:inbox-list' %}">Открыть ящик →</a>{% endif %}</div>
+
+  <div class="mx-state {% if login_open %}ok{% else %}bad{% endif %}">
+    {% if ms.can_send %}Сайт отправляет письма (коды входа читателям) через <strong>{{ ms.address }}</strong>.{% elif env_host %}Сайт отправляет письма по настройкам сервера (EMAIL_HOST={{ env_host }}). Заполните форму ниже, чтобы отправлять через свой ящик.{% else %}Почта не настроена: читатели не могут войти в ленту, блоги и иммиграционный помощник.{% endif %}
+    {% if ms.last_check_at %}<pre>Последняя проверка {{ ms.last_check_at|date:"j E, H:i" }}:
+{{ ms.last_check_message }}</pre>{% endif %}
+  </div>
+
+  <form method="post" autocomplete="off">{% csrf_token %}
+    <input type="hidden" name="action" value="save">
+    {% if form.non_field_errors %}<div class="mx-err">{{ form.non_field_errors }}</div>{% endif %}
+    <fieldset><legend>Ящик</legend>
+      {% include "admin/inbox/_field.html" with f=form.address %}
+      {% include "admin/inbox/_field.html" with f=form.password %}
+      {% if ms.has_password %}<div class="row"><label></label><div class="help">Пароль сохранён{% if not ms.password %}, но не расшифровывается — введите заново{% endif %}. {{ form.forget_password }} {{ form.forget_password.label }}</div></div>{% endif %}
+      {% include "admin/inbox/_field.html" with f=form.from_name %}
+      {% include "admin/inbox/_field.html" with f=form.enabled %}
+    </fieldset>
+    <fieldset><legend>Отправка (SMTP)</legend>
+      {% include "admin/inbox/_field.html" with f=form.smtp_host %}
+      {% include "admin/inbox/_field.html" with f=form.smtp_port %}
+      {% include "admin/inbox/_field.html" with f=form.smtp_security %}
+    </fieldset>
+    <fieldset><legend>Чтение (IMAP)</legend>
+      {% include "admin/inbox/_field.html" with f=form.imap_host %}
+      {% include "admin/inbox/_field.html" with f=form.imap_port %}
+      {% include "admin/inbox/_field.html" with f=form.save_sent_copy %}
+    </fieldset>
+    <fieldset><legend>Подпись</legend>
+      {% include "admin/inbox/_field.html" with f=form.signature %}
+    </fieldset>
+    <div class="submit-row" style="display:flex;gap:10px;align-items:center">
+      <input type="submit" class="default" value="Сохранить и проверить">
+    </div>
+  </form>
+
+  {% if ms.can_send %}
+  <fieldset style="margin-top:20px"><legend>Проверка</legend>
+    <form method="post" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">{% csrf_token %}
+      <input type="hidden" name="action" value="check">
+      <input type="submit" value="Проверить вход на SMTP и IMAP"> <span class="help">ничего не отправляет</span>
+    </form>
+    <form method="post" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">{% csrf_token %}
+      <input type="hidden" name="action" value="test">
+      {{ test_form.to }} <input type="submit" value="Отправить тестовое письмо">{{ test_form.to.errors }}
+    </form>
+  </fieldset>
+  {% endif %}
+
+  <details style="margin-top:20px"><summary>Подсказка: Zoho Mail (info@tutflorida.com)</summary>
+    <ol style="line-height:1.6">
+      <li>Тариф Zoho Mail должен разрешать IMAP/SMTP (на бесплатном тарифе их нет). В Zoho Mail: Настройки → «Почтовые клиенты» (IMAP Access) — включить IMAP.</li>
+      <li>Если включена двухфакторная защита — создать пароль приложения: accounts.zoho.com → Security → App Passwords. Обычный пароль тогда не подходит.</li>
+      <li>Адрес — info@tutflorida.com, SMTP — smtppro.zoho.com, порт 587, STARTTLS; IMAP — imappro.zoho.com, порт 993. Для аккаунтов в европейском центре Zoho — smtppro.zoho.eu и imappro.zoho.eu.</li>
+    </ol>
+  </details>
+</div>
+{% endblock %}

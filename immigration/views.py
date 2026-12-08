@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.http import Http404
@@ -9,6 +8,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from core.i18n import current_language
+from inbox.conf import email_ready
 
 from . import accounts, assistant
 from .forms import AskForm, CodeForm, LoginForm, RegionForm
@@ -44,7 +44,7 @@ def page(request):
     return render(request, "immigration/page.html", {
         "conf": conf, "allowed": allowed, "form": form, "history": history, "reader": reader,
         "needs_region": allowed and isinstance(reader, Reader) and not reader.region,
-        "region_form": RegionForm(), "login_form": LoginForm(), "email_ready": settings.EMAIL_CONFIGURED,
+        "region_form": RegionForm(), "login_form": LoginForm(), "email_ready": email_ready(),
         "closed_beta": user.is_authenticated and not user.is_staff and not conf.enabled,
         "left_today": (max(conf.daily_questions - assistant.asked_today(user), 0)
                        if allowed and not user.is_staff else None),
@@ -54,7 +54,7 @@ def page(request):
 
 @never_cache
 def login_start(request):
-    if not settings.EMAIL_CONFIGURED:
+    if not email_ready():
         messages.error(request, _("Вход для читателей пока не настроен. Загляните позже."))
         return redirect("immigration:page")
     form = LoginForm(request.POST or None)
