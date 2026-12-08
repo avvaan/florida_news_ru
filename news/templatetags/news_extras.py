@@ -386,3 +386,10 @@ def event_jsonld(event) -> str:
 def media_sized(item, width) -> str:
     """Фото из медиатеки нужной ширины: {{ photo|media_sized:800 }}"""
     return item.sized(int(width)) if item else ""
+
+
+@register.filter
+def money(value) -> str:
+    """{{ 1234.5|money }} → «$1 234,50», как в гайдах."""
+    from guides.visit_cost import money as fmt
+    return "" if value is None or value == "" else fmt(value)
