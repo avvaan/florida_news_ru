@@ -454,8 +454,12 @@ def test_weekend_events_post():
 
 def test_front_banner(client, article):
     html = client.get("/").content.decode()
-    assert 'class="lenta-banner"' in html and "Открыть ленту" in html
-    assert 'class="lenta-banner__link" href="/blogi/"' in html and 'class="lenta-banner__link" href="/zhivaya-muzyka/"' in html
+    assert 'class="lenta-pick"' in html and "Открыть ленту" in html
+    assert 'href="/blogi/"' in html and 'href="/zhivaya-muzyka/"' in html
+    # карточка стоит в правой колонке (дайджест), а не под главной темой
+    digest = html[html.index('class="digest"'):html.index('id="digest-h"')]
+    assert 'class="lenta-pick"' in digest
+    assert 'class="lenta-pick"' not in html[html.index('class="lead'):html.index('class="digest"')]
     anna = member()
     # баннер закэширован на 5 минут, но публикация поста сбрасывает кэш
     moderation.approve(Post.objects.create(author=anna, text="Кто знает, где купить настоящий бородинский хлеб в Тампе?"),

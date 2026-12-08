@@ -49,7 +49,6 @@
         {% for a in lead_more %}{% include "includes/lead_more_item.html" %}{% endfor %}
       </ul>
       {% endif %}
-      {% if lenta_banner %}{% include "includes/lenta_banner.html" with b=lenta_banner %}{% endif %}
     </article>
 
     {% if ads.top %}<div class="promo-top promo-top--lead">{% include "includes/ad.html" with ad=ads.top wide=True %}</div>{% endif %}
@@ -82,6 +81,7 @@
         </span>
       </a>
       {% endif %}
+      {% if lenta_banner %}{% include "includes/lenta_banner.html" with b=lenta_banner %}{% endif %}
       <h2 class="digest__h" id="digest-h">{% translate "Самое важное за сутки" %}</h2>
       {% if most_important %}
       <ol class="digest__list">
