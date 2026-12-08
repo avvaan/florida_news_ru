@@ -1,0 +1,11 @@
+{% load i18n static %}
+{# Баннер иммиграционного помощника: справочник (/links/) и другие страницы, где читатель ищет юриста. #}
+<a class="imm-banner" href="{% url 'immigration:page' %}">
+  <span class="imm-banner__icon"><img src="{% static 'directory/dokumenty-i-immigraciya.webp' %}" alt="" width="64" height="64" loading="lazy" decoding="async"></span>
+  <span class="imm-banner__text">
+    <span class="imm-banner__label">{% translate "Бесплатно · по-русски и по-украински" %}</span>
+    <b class="imm-banner__title">{% translate "Вопрос об иммиграции? Спросите нашего помощника" %}</b>
+    <span class="imm-banner__sub">{% translate "Визы, грин-карта, гражданство, TPS, parole: объяснит, как это устроено, даст ссылки на официальные источники и подскажет адвокатов из справочника." %}</span>
+  </span>
+  <span class="imm-banner__cta">{% translate "Задать вопрос" %}<svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></span>
+</a>
