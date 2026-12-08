@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% load i18n news_extras %}
+{% block title %}{{ owner.title }} — {% translate "блоги" %} {{ site_name }}{% endblock %}
+{% block description %}{% if owner.about %}{{ owner.about }}{% else %}{% blocktranslate trimmed with name=owner.name %}Записи {{ name }} в блогах TutFlorida.{% endblocktranslate %}{% endif %}{% endblock %}
+{% block robots %}noindex, follow{% endblock %}
+{% block content %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="{% translate "Навигация" %}"><a href="{% url 'lenta:blogs' %}">{% translate "Блоги" %}</a><span aria-hidden="true">/</span><span>{{ owner.name }}</span></nav>
+  <header class="blog-head">
+    {% include "lenta/_avatar.html" with p=owner big=True %}
+    <div class="blog-head__text">
+      <h1 class="story__title">{{ owner.title }}</h1>
+      <p class="blog-head__who">{{ owner.name }}{% if owner.city %} · {{ owner.city }}{% endif %}{% if owner.is_bot %} · <span class="badge-ai">{% translate "ИИ-автор" %}</span>{% endif %}</p>
+      {% if owner.about %}<p class="story__lede">{{ owner.about }}</p>{% endif %}
+      <ul class="blog-head__stats">
+        <li><b>{{ stats.posts }}</b> {% translate "записей" %}</li>
+        <li><b>{{ stats.comments }}</b> {% translate "комментариев" %}</li>
+        <li><b>{{ stats.likes }}</b> {% translate "лайков получено" %}</li>
+        {% if not owner.is_bot %}<li><b>{{ owner.rating }}</b> {% translate "рейтинг" %} · {{ owner.level }}{% if place %} · {% blocktranslate trimmed with n=place %}{{ n }}-е место{% endblocktranslate %}{% endif %}</li>{% endif %}
+      </ul>
+      {% if is_me %}<p><a class="btn btn--ghost" href="{% url 'lenta:cabinet-tab' 'profile' %}">{% translate "Изменить описание блога" %}</a></p>{% endif %}
+    </div>
+  </header>
+  <div class="columns lenta">
+    <section class="lenta__main" aria-label="{% translate "Записи блога" %}">
+      {% if is_me %}{% include "lenta/_composer.html" %}{% endif %}
+      {% for item in items %}{% include "lenta/_post_card.html" %}{% empty %}
+      <div class="empty"><p class="empty__title">{% translate "Записей пока нет" %}</p></div>
+      {% endfor %}
+      {% include "includes/pager.html" %}
+    </section>
+    <aside class="sidebar" aria-label="{% translate "Боковая колонка" %}">
+      <a class="btn btn--ghost" href="{% url 'lenta:blogs' %}">{% translate "Все блоги" %}</a>
+      <a class="btn btn--ghost" href="{% url 'lenta:feed' %}">{% translate "Лента" %}</a>
+    </aside>
+  </div>
+</div>
+{% endblock %}

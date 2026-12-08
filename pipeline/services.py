@@ -719,9 +719,23 @@ def run_pipeline(*, fetch: bool = True, write: bool = True, run: PipelineRun | N
             except Exception as exc:  # noqa: BLE001 — сбой комментариев не мешает новостям
                 say(f"Комментарии: сбой — {type(exc).__name__}: {exc}")
                 log.exception("Сбой модерации комментариев")
+            try:
+                from lenta.moderation import moderate_pending as moderate_lenta
+
+                stats["lenta_moderated"] = moderate_lenta(say)
+            except Exception as exc:  # noqa: BLE001 — сбой ленты не мешает новостям
+                say(f"Лента: сбой модерации — {type(exc).__name__}: {exc}")
+                log.exception("Сбой модерации ленты")
             stats["classified"] = classify_new(say)
             stats["written"] = write_pending(say)
             say(f"Отбор: {stats['classified']}, написано заметок: {stats['written']}")
+            try:
+                from lenta.bots import run_bots
+
+                stats["lenta_bot_posts"] = run_bots(say)  # после новых заметок: дайджесту есть что пересказать
+            except Exception as exc:  # noqa: BLE001 — сбой ботов ленты не мешает новостям
+                say(f"Лента: сбой ботов — {type(exc).__name__}: {exc}")
+                log.exception("Сбой ботов ленты")
             try:
                 from core.translation import translate_pending
 

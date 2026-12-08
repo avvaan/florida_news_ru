@@ -49,6 +49,7 @@
         {% for a in lead_more %}{% include "includes/lead_more_item.html" %}{% endfor %}
       </ul>
       {% endif %}
+      {% if lenta_banner %}{% include "includes/lenta_banner.html" with b=lenta_banner %}{% endif %}
     </article>
 
     {% if ads.top %}<div class="promo-top promo-top--lead">{% include "includes/ad.html" with ad=ads.top wide=True %}</div>{% endif %}
