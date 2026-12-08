@@ -31,6 +31,13 @@ class AIError(RuntimeError):
     pass
 
 
+# DeepSeek (и flash, и pro) по умолчанию сначала «думает», и эти токены входят в max_tokens. На коротких
+# задачах — отбор, сверка, модерация, извлечение данных — рассуждения не нужны: ответ — маленький JSON,
+# а модель иногда уходит в длинные рассуждения и съедает весь лимит («Ответ обрезан по max_tokens»).
+# Рассуждения оставляем только там, где они помогают качеству текста.
+THINKING_PURPOSES = {AICall.Purpose.WRITE, AICall.Purpose.GUIDE, AICall.Purpose.IMMIGRATION_ANSWER}
+
+
 def estimate_cost(model: str, input_tokens: int, output_tokens: int,
                   cache_read: int = 0, cache_write: int = 0) -> Decimal:
     """Стоимость вызова в долларах. input_tokens — токены входа без попаданий в кэш."""
@@ -78,20 +85,24 @@ def get_client(provider: str | None = None):
 
 
 def ask(*, purpose: str, model: str, system: str, user: str | list, output: type[T],
-        max_tokens: int = 2000, story=None, effort: str | None = None, provider: str | None = None) -> T:
+        max_tokens: int = 2000, story=None, effort: str | None = None, provider: str | None = None,
+        thinking: bool | None = None) -> T:
     """Один запрос со структурированным ответом. Каждый вызов логируется в AICall.
 
     provider — провайдер для этого вызова (по умолчанию AI_PROVIDER): так проверка дублей идёт
     в Claude Haiku, даже если основной конвейер работает на DeepSeek.
     user — текст или список блоков Anthropic (текст + картинки); картинки понимает только Anthropic.
+    thinking — рассуждения DeepSeek перед ответом; по умолчанию включены только для THINKING_PURPOSES.
     """
     if (provider or settings.AI_PROVIDER) == "anthropic":
         return _ask_anthropic(purpose=purpose, model=model, system=system, user=user, output=output,
                               max_tokens=max_tokens, story=story, effort=effort)
     if not isinstance(user, str):
         raise AIError("Картинки в запросе поддерживает только провайдер anthropic")
+    if thinking is None:
+        thinking = purpose in THINKING_PURPOSES
     return _ask_deepseek(purpose=purpose, model=model, system=system, user=user, output=output,
-                         max_tokens=max_tokens, story=story)
+                         max_tokens=max_tokens, story=story, thinking=thinking)
 
 
 def _finish(call: AICall, parsed, raise_error: bool = True):
@@ -118,23 +129,29 @@ def json_instruction(output: type[BaseModel]) -> str:
     )
 
 
-def _ask_deepseek(*, purpose, model, system, user, output, max_tokens, story):
+def _ask_deepseek(*, purpose, model, system, user, output, max_tokens, story, thinking=False):
     # Схема дописывается в конец системного промпта: префикс промпта не меняется
     # между вызовами одной задачи, и DeepSeek берёт его из кэша (дешевле в ~10 раз).
     messages = [
         {"role": "system", "content": system + json_instruction(output)},
         {"role": "user", "content": user},
     ]
-    # Один повтор, если модель вернула пустой или битый JSON (у DeepSeek такое бывает).
-    call, parsed, retryable = _deepseek_once(purpose, model, messages, output, max_tokens, story)
-    if not call.success and retryable:
+    # Один повтор: если модель вернула пустой или битый JSON (у DeepSeek такое бывает) или ушла
+    # в рассуждения и не успела ответить — тогда повторяем уже без рассуждений.
+    call, parsed, retryable = _deepseek_once(purpose, model, messages, output, max_tokens, story, thinking)
+    truncated_thinking = thinking and call.error == TRUNCATED
+    if not call.success and (retryable or truncated_thinking):
         _finish(call, None, raise_error=False)
         log.info("Повтор запроса к DeepSeek после ошибки: %s", call.error)
-        call, parsed, _ = _deepseek_once(purpose, model, messages, output, max_tokens, story)
+        call, parsed, _ = _deepseek_once(purpose, model, messages, output, max_tokens, story,
+                                         thinking and not truncated_thinking)
     return _finish(call, parsed)
 
 
-def _deepseek_once(purpose, model, messages, output, max_tokens, story):
+TRUNCATED = "Ответ обрезан по max_tokens"
+
+
+def _deepseek_once(purpose, model, messages, output, max_tokens, story, thinking=False):
     """Возвращает (AICall, parsed | None, можно ли повторить)."""
     import openai
 
@@ -143,6 +160,7 @@ def _deepseek_once(purpose, model, messages, output, max_tokens, story):
         response = get_client("deepseek").chat.completions.create(
             model=model, messages=messages, max_tokens=max_tokens,
             response_format={"type": "json_object"},
+            extra_body={"thinking": {"type": "enabled" if thinking else "disabled"}},
         )
     except openai.APIError as exc:
         call.success = False
@@ -160,7 +178,7 @@ def _deepseek_once(purpose, model, messages, output, max_tokens, story):
 
     choice = response.choices[0]
     if choice.finish_reason == "length":
-        call.success, call.error = False, "Ответ обрезан по max_tokens"
+        call.success, call.error = False, TRUNCATED
         return call, None, False
     if choice.finish_reason == "content_filter":
         call.success, call.error = False, "Ответ заблокирован фильтром содержимого"
