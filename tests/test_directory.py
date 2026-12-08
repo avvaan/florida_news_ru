@@ -356,3 +356,9 @@ def test_thin_business_card_is_noindex_until_reviews_or_description(client):
     assert robots(thin).startswith("index")
     cache.clear()
     assert thin.get_absolute_url() in client.get("/sitemap.xml").content.decode()
+
+
+def test_directory_index_has_immigration_assistant_banner(client):
+    html = client.get("/links/").content.decode()
+    assert 'class="imm-banner" href="/immigration/"' in html and "Спросите нашего помощника" in html
+    assert 'class="imm-banner" href="/uk/immigration/"' in client.get("/uk/links/").content.decode()
