@@ -140,6 +140,11 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
         most_important = [a for a in most_important if a.pk != featured.pk][:4]
     # Если редакция ничего не поставила — на этом месте «Гайд дня», каждый день другой.
     daily_guide = Guide.objects.of_the_day() if region is None and topic is None and first_page and lead and not featured else None
+    # Гайды для блоков страницы — одним запросом (без текстов).
+    all_guides = list(Guide.objects.cards())
+    # В ленте — баннер гайдов: новый гайд неделю после публикации, потом случайные гайды.
+    guide_banner = (Guide.objects.banner(exclude=[daily_guide], guides=all_guides)
+                    if region is None and topic is None and first_page else None)
     # Под ней — случайное объявление из действующих, на каждый показ страницы своё.
     classified = random_classified() if region is None and topic is None and first_page and lead else None
 
@@ -149,6 +154,7 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
         "lead": lead,
         "featured": featured,
         "daily_guide": daily_guide,
+        "guide_banner": guide_banner,
         "classified": classified,
         "top": top,
         "feed": feed,
@@ -162,9 +168,9 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
         "section_feed": (reverse("news:rss-region", args=[region.slug]) if region else
                          reverse("news:rss-topic", args=[topic.slug]) if topic and topic.slug not in HIDDEN_IN_NAV
                          else ""),
-        "guides": Guide.objects.featured(),
+        "guides": Guide.objects.featured(guides=all_guides),
         "business_latest": list(cards().filter(topic__slug=BUSINESS)[:4]) if region is None and topic is None else [],
-        "guide_sections": Guide.objects.by_section() if region is None and topic is None and first_page else [],
+        "guide_sections": Guide.objects.by_section(all_guides) if region is None and topic is None and first_page else [],
         **(extra or {}),
     }
     return render(request, template, context)

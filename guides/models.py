@@ -1,7 +1,7 @@
 """Гайды — постоянные полезные статьи. Создаются только черновиками, публикует редактор вручную."""
 
 import random
-from datetime import date
+from datetime import date, timedelta
 
 from django.db import models
 from django.urls import reverse
@@ -14,6 +14,10 @@ from core.text import make_slug
 from . import markup
 
 
+BANNER_FRESH_DAYS = 7  # столько дней после публикации новый гайд висит в баннере на главной
+BANNER_RANDOM = 3       # потом баннер показывает столько случайных гайдов
+
+
 class GuideQuerySet(models.QuerySet):
     def published(self):
         return self.filter(status=Guide.Status.PUBLISHED, published_at__isnull=False)
@@ -22,9 +26,12 @@ class GuideQuerySet(models.QuerySet):
         """Опубликованные гайды для списков и блоков: без текста (гайд — до 6000 слов, в списке нужен заголовок)."""
         return self.published().defer("body", "body_uk", "brief", "review_notes")
 
-    def by_section(self) -> list[dict]:
-        """Опубликованные гайды по разделам в порядке разделов: [{"slug", "name", "guides"}]."""
-        guides = list(self.cards().order_by("order", "title"))
+    def by_section(self, guides: list | None = None) -> list[dict]:
+        """Опубликованные гайды по разделам в порядке разделов: [{"slug", "name", "guides"}].
+
+        guides — уже загруженный список cards(), чтобы страница не запрашивала гайды несколько раз.
+        """
+        guides = sorted(self.cards() if guides is None else guides, key=lambda g: (g.order, g.title))
         sections = []
         for value, label in Guide.Section.choices:
             if items := [g for g in guides if g.section == value]:
@@ -33,13 +40,32 @@ class GuideQuerySet(models.QuerySet):
             sections.append({"slug": "other", "name": "Другие гайды", "guides": rest})
         return sections
 
-    def featured(self, limit: int = 8) -> list:
+    def featured(self, limit: int = 8, guides: list | None = None) -> list:
         """Блок «Полезное»: первый гайд каждого раздела в порядке разделов, затем остальные по алфавиту."""
         sections = [value for value, _ in Guide.Section.choices]
-        guides = sorted(self.cards(), key=lambda g: (
+        guides = sorted(self.cards() if guides is None else guides, key=lambda g: (
             g.order != 1, sections.index(g.section) if g.section in sections else len(sections), g.order, g.title,
         ))
         return guides[:limit]
+
+    def banner(self, now=None, exclude=(), guides: list | None = None) -> dict | None:
+        """Баннер на главной: {"fresh": гайд или None, "guides": [...]}.
+
+        Новый гайд (с обложкой) неделю после публикации показывается один, крупно. Когда свежих нет —
+        несколько случайных гайдов, на каждый показ страницы свои; гайды из exclude (например, «Гайд дня»)
+        не повторяются.
+        """
+        now = now or timezone.now()
+        guides = list(self.cards()) if guides is None else guides
+        since = now - timedelta(days=BANNER_FRESH_DAYS)
+        if fresh := max((g for g in guides if g.cover and g.published_at >= since),
+                        key=lambda g: g.published_at, default=None):
+            return {"fresh": fresh, "guides": []}
+        skip = {g.pk for g in exclude if g}
+        pool = [g for g in guides if g.pk not in skip]
+        if not pool:
+            return None
+        return {"fresh": None, "guides": random.sample(pool, min(BANNER_RANDOM, len(pool)))}
 
     def of_the_day(self, day: date | None = None):
         """«Гайд дня» на главной: случайный опубликованный гайд с обложкой, свой на каждый день.

@@ -110,6 +110,7 @@
       <h2 class="feed__h" id="feed-h">{% if page_obj.number > 1 %}{% blocktranslate trimmed with n=page_obj.number %}Лента · страница {{ n }}{% endblocktranslate %}{% else %}{% translate "Лента новостей" %}{% endif %}</h2>
       {% for a in feed %}
         {% include "includes/row.html" %}
+        {% if guide_banner and forloop.counter == 3 %}{% include "includes/guide_banner.html" with banner=guide_banner %}{% endif %}
         {% if forloop.counter == 5 and ads.infeed %}{% include "includes/ad.html" with ad=ads.infeed %}{% endif %}
       {% empty %}
         {% if not lead %}
@@ -120,6 +121,7 @@
         </div>
         {% endif %}
       {% endfor %}
+      {% if guide_banner and feed|length < 3 %}{% include "includes/guide_banner.html" with banner=guide_banner %}{% endif %}
       {% include "includes/pager.html" %}
     </section>
 

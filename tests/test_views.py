@@ -256,3 +256,41 @@ def test_guide_of_the_day_right_of_lead_when_no_editorial_pick(client):
     site.featured_article = None
     site.save()
     assert "class=\"pick" not in client.get("/").content.decode().split('class="digest"')[1].split("</aside>")[0]
+
+
+def test_guide_banner_shows_new_guide_for_a_week_then_random_guides(client):
+    from datetime import timedelta
+
+    from guides.models import BANNER_RANDOM, Guide
+
+    Guide.objects.all().delete()
+    now = timezone.now()
+    for n in range(4):
+        Article.objects.create(title=f"Заметка {n}", teaser="t", body="b", status="published",
+                               published_at=now - timedelta(hours=n + 1))
+    old = [Guide.objects.create(title=f"Старый гайд {n}", slug=f"old-{n}", cover=f"guides/old-{n}",
+                                status=Guide.Status.PUBLISHED, published_at=now - timedelta(days=30)) for n in range(5)]
+    new = Guide.objects.create(title="Домашний бюджет", slug="budget", cover="guides/budget", teaser="Как считать деньги",
+                               status=Guide.Status.PUBLISHED, published_at=now - timedelta(days=2))
+    Guide.objects.create(title="Черновик", slug="draft", cover="guides/draft", published_at=now)
+
+    banner = Guide.objects.banner()
+    assert banner == {"fresh": new, "guides": []}
+    page = client.get("/").content.decode()
+    assert 'class="guide-banner"' in page and "Новый гайд" in page and new.get_absolute_url() in page
+    assert "guide-banner" not in client.get(reverse("news:topic", args=["weather"])).content.decode()
+
+    # Через неделю после публикации — случайные опубликованные гайды, без «Гайда дня».
+    later = now + timedelta(days=6)
+    banner = Guide.objects.banner(now=later, exclude=[old[0]])
+    assert banner["fresh"] is None and len(banner["guides"]) == BANNER_RANDOM
+    assert old[0] not in banner["guides"] and all(g.is_published for g in banner["guides"])
+
+    new.published_at = now - timedelta(days=8)
+    new.save()
+    page = client.get("/").content.decode()
+    assert "guide-banner--list" in page and "Полезные гайды" in page and "Новый гайд" not in page
+
+    Guide.objects.all().delete()
+    assert Guide.objects.banner() is None
+    assert "guide-banner" not in client.get("/").content.decode()
