@@ -18,6 +18,8 @@
       {% for c in business_categories %}{% if c.listings.all %}<a class="chip" href="{{ c.get_absolute_url }}">{{ c.tr.name }}</a>{% endif %}{% endfor %}
     </nav>
 
+    {% include "includes/imm_banner.html" %}
+
     <section class="guides__section" id="business" aria-labelledby="business-h">
       <div class="section-head"><h2 class="section-head__h" id="business-h">{% translate "Рекомендации бизнесов" %}</h2></div>
       <p class="dir__intro">{% translate "Приходы, врачи, юристы, магазины и мастера, где говорят по-русски или по-украински. Мы добавляем места после проверки; платное размещение всегда отмечено меткой «Партнёр»." %}</p>

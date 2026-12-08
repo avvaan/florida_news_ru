@@ -1547,3 +1547,24 @@ a.byline__name:hover { text-decoration: underline; }
 .login-way { border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 0; }
 .login-way__title { font-size: 1.125rem; margin: 0 0 12px; }
 .composer__guest-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 4px 0 8px; }
+
+/* Баннер иммиграционного помощника (includes/imm_banner.html) */
+.imm-banner { display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: center; margin-block: 22px 6px;
+  padding: 16px 18px; border-radius: 14px; background: var(--sun-soft); border: 1px solid var(--sun); color: var(--ink); text-decoration: none; }
+.imm-banner__icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 12px; background: var(--paper); }
+.imm-banner__icon img { width: 52px; height: 52px; }
+.imm-banner__text { display: grid; gap: 4px; min-width: 0; }
+.imm-banner__label { font: 800 .72rem/1 var(--display); letter-spacing: .07em; text-transform: uppercase; color: var(--gulf-deep); }
+.imm-banner__title { font-size: 1.15rem; line-height: 1.25; letter-spacing: -.01em; }
+.imm-banner__sub { color: var(--ink); opacity: .8; line-height: 1.45; font-size: .94rem; }
+.imm-banner__cta { display: inline-flex; align-items: center; gap: 6px; padding: 10px 16px; border-radius: 999px; background: var(--gulf-deep); color: #fff; font-weight: 700; white-space: nowrap; }
+.imm-banner__cta .i { width: 16px; height: 16px; }
+a.imm-banner:hover .imm-banner__title { text-decoration: underline; text-decoration-color: var(--gulf-deep); text-underline-offset: 3px; }
+a.imm-banner:focus-visible { outline: 3px solid var(--gulf); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .imm-banner { grid-template-columns: auto 1fr; align-items: start; }
+  .imm-banner__cta { grid-column: 1 / -1; justify-self: start; }
+  .imm-banner__icon { width: 52px; height: 52px; }
+  .imm-banner__icon img { width: 42px; height: 42px; }
+}
+@media print { .imm-banner { display: none !important; } }
