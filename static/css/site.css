@@ -1353,7 +1353,16 @@ a.guide-banner:hover .guide-banner__title, .guide-banner__links a:hover, .guide-
 
 /* ---- Лента и блоги (lenta/) ---------------------------------------------------- */
 .count { display: inline-grid; place-items: center; min-width: 1.4em; height: 1.4em; padding: 0 .35em; border-radius: 99px; background: var(--storm); color: #fff; font-size: .75rem; font-weight: 700; line-height: 1; }
-@media (max-width: 600px) { .member-link { font-size: 0; gap: 0; } .member-link .i { width: 20px; height: 20px; } .member-link .count { font-size: .7rem; margin-left: 2px; } }
+.auth-btn { display: inline-flex; align-items: center; padding: 5px 14px; border-radius: 99px; background: var(--gulf-deep); color: #fff; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.auth-btn:hover { background: var(--ink); color: #fff; }
+.member-link { white-space: nowrap; }
+@media (max-width: 600px) {
+  .masthead__date, .staff-link, .tg-link__text { display: none; }
+  .masthead__top { justify-content: flex-end; }
+  .member-link .i { width: 18px; height: 18px; }
+  .member-link .count { font-size: .7rem; margin-left: 2px; }
+  .auth-btn { padding: 4px 10px; font-size: .875rem; }
+}
 
 .ava { flex: none; display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--gulf); color: #fff; font: 800 1.05rem/1 var(--font); text-transform: uppercase; }
 .ava--big { width: 64px; height: 64px; font-size: 1.6rem; }
