@@ -560,7 +560,8 @@ def test_post_with_photos_is_checked_and_published(client, image_keys):
     assert pics[0].data is None and image_keys["uploads"] == [(f"post-{post.pk}-1", "lenta")]
     page = client.get("/lenta/").content.decode()
     assert f'src="https://ik.imagekit.io/x/lenta/post-{post.pk}-1.jpg?tr=w-900,q-80"' in page
-    assert "post-pics--1" in page
+    assert "post-pics--1" in page and "data-lightbox" in page and 'target="_blank"' not in page.split("post-pics")[1][:600]
+    assert "js/lightbox" in page
     assert "ik.imagekit.io" in client.get(f"/lenta/post/{post.pk}/").content.decode()
 
     # удалил пост — картинка ушла из ImageKit
