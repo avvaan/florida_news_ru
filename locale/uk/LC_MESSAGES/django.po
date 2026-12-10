@@ -5942,3 +5942,12 @@ msgid_plural "%(n)s фото"
 msgstr[0] "%(n)s фото"
 msgstr[1] "%(n)s фото"
 msgstr[2] "%(n)s фото"
+
+msgid "Закрыть"
+msgstr "Закрити"
+
+msgid "Предыдущее фото"
+msgstr "Попереднє фото"
+
+msgid "Следующее фото"
+msgstr "Наступне фото"

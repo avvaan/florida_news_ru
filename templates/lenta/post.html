@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% load i18n news_extras %}
+{% load i18n static news_extras %}
 {% block title %}{% if post.title %}{{ post.title }}{% else %}{{ post.text|truncatechars:70 }}{% endif %} — {% if author %}{{ author.name }}{% endif %} — {{ site_name }}{% endblock %}
 {% block description %}{{ post.text|truncatechars:160 }}{% endblock %}
 {% block robots %}noindex, follow{% endblock %}
+{% block scripts %}<script defer src="{% static 'js/lightbox.js' %}"></script>{% endblock %}
 {% block content %}
 <div class="wrap">
   <nav class="crumbs" aria-label="{% translate "Навигация" %}"><a href="{% url 'lenta:feed' %}">{% translate "Лента" %}</a><span aria-hidden="true">/</span>{% if author %}<a href="{{ author.get_absolute_url }}">{{ author.title }}</a>{% endif %}</nav>

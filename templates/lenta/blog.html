@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% load i18n news_extras %}
+{% load i18n static news_extras %}
 {% block title %}{{ owner.title }} — {% translate "блоги" %} {{ site_name }}{% endblock %}
 {% block description %}{% if owner.about %}{{ owner.about }}{% else %}{% blocktranslate trimmed with name=owner.name %}Записи {{ name }} в блогах TutFlorida.{% endblocktranslate %}{% endif %}{% endblock %}
 {% block robots %}noindex, follow{% endblock %}
+{% block scripts %}<script defer src="{% static 'js/lightbox.js' %}"></script>{% endblock %}
 {% block content %}
 <div class="wrap">
   <nav class="crumbs" aria-label="{% translate "Навигация" %}"><a href="{% url 'lenta:blogs' %}">{% translate "Блоги" %}</a><span aria-hidden="true">/</span><span>{{ owner.name }}</span></nav>

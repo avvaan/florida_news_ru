@@ -1,9 +1,10 @@
 {% extends "base.html" %}
-{% load i18n news_extras %}
+{% load i18n static news_extras %}
 {% block title %}{% translate "Лента: новости и посты русскоязычной Флориды" %} — {{ site_name }}{% endblock %}
 {% block description %}{% translate "Новости Флориды вперемешку с постами читателей: истории, советы, вопросы и обсуждения. Пишите сами, комментируйте и ставьте лайки." %}{% endblock %}
 {% block robots %}{% if not is_first or show != "all" or region %}noindex, follow{% else %}{{ block.super }}{% endif %}{% endblock %}
 {% block head %}{% url 'news:home' as home_url %}{% url 'lenta:feed' as feed_url %}{% translate "Главная" as home_name %}{% translate "Лента" as feed_name %}{% breadcrumbs_jsonld home_name home_url feed_name feed_url %}{% endblock %}
+{% block scripts %}<script defer src="{% static 'js/lightbox.js' %}"></script>{% endblock %}
 {% block content %}
 <div class="wrap">
   <nav class="crumbs" aria-label="{% translate "Навигация" %}"><a href="{% url 'news:home' %}">{% translate "Главная" %}</a><span aria-hidden="true">/</span><span>{% translate "Лента" %}</span></nav>
