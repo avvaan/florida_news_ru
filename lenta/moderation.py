@@ -30,7 +30,7 @@ MAX_ATTEMPTS = 3
 REPORTS_TO_HIDE = 3
 
 # Лимиты участника (проверяются во view).
-POSTS_PER_DAY = 5
+POSTS_PER_DAY = 50
 COMMENTS_PER_HOUR = 15
 COMMENTS_PER_DAY = 60
 
