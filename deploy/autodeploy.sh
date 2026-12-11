@@ -14,7 +14,9 @@
 #      most BUILD_TIMEOUT), waits until the web container reports "healthy";
 #   4. success → that commit becomes the last good one. Failure → back to the
 #      last good commit, built and started again. The failed commit is not
-#      tried again; the next commit on main is.
+#      tried again; the next commit on main is;
+#   5. the crontab follows deploy/crontab.example of the last good commit (see
+#      sync_crontab): a job added there runs on mimi without crontab -e.
 # A run cut short (reboot, kill, full disk) leaves the checkout away from the
 # last good commit: the next run finishes the update or goes back.
 #
@@ -35,6 +37,7 @@
 #   BUILD_TIMEOUT   seconds for docker compose up --build   900
 #   HEALTH_TIMEOUT  seconds to wait for "healthy" after it  300
 #   HEALTH_POLL     seconds between health checks           5
+#   CRON_SYNC       0 → leave the crontab alone             1
 #
 # How-to (journal, pause, manual rollback, first setup): README.md →
 # "Automatic updates on mimi".
@@ -189,6 +192,67 @@ prune_old_images() {
         >> "$BUILD_LOG" 2>&1 || true
 }
 
+# --- crontab ---------------------------------------------------------------
+
+CRON_BEGIN="# >>> florida: managed by deploy/autodeploy.sh from deploy/crontab.example, do not edit >>>"
+CRON_END="# <<< florida <<<"
+
+# The user's crontab holds other sites' jobs too (ethnicfestivals, luckyladybloom).
+# Only our block between CRON_BEGIN and CRON_END is ours: it is rewritten from
+# deploy/crontab.example of commit $1 whenever the two differ, everything else
+# stays as it is. The block goes last, so its PATH= line reaches only our jobs.
+# Florida jobs written by hand before the block existed (job lines naming
+# $APP_DIR outside it) are removed and named in the journal, so nothing runs
+# twice. Never fatal: a problem is written to the journal and the run goes on.
+sync_crontab() {
+    local commit="$1" wanted current rest moved new err rc=0
+    if [ "${CRON_SYNC:-1}" = 0 ] || ! command -v crontab > /dev/null; then
+        return 0
+    fi
+    if ! wanted=$(git show "$commit:deploy/crontab.example" 2> /dev/null); then
+        return 0
+    fi
+    # A block without autodeploy itself would stop all future updates.
+    if ! grep -qE '^[^#]*deploy/autodeploy\.sh' <<< "$wanted"; then
+        log_once "crontab NOT synced: deploy/crontab.example in $(short "$commit") has no autodeploy.sh line"
+        return 0
+    fi
+    err="$HOME/.florida-crontab.err"
+    current=$(crontab -l 2> "$err") || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        if ! grep -qi "no crontab" "$err"; then
+            log_once "crontab NOT synced: crontab -l failed: $(head -n 1 "$err")"
+            return 0
+        fi
+        current=""
+    fi
+    # Everything but our block.
+    rest=$(awk -v b="$CRON_BEGIN" -v e="$CRON_END" '$0 == b {skip = 1; next} $0 == e {skip = 0; next} !skip' <<< "$current")
+    # Hand-written florida jobs (not comments or VAR= lines) that name the checkout.
+    moved=$(awk -v dir="$APP_DIR" 'index($0, dir) && $0 !~ /^[[:space:]]*(#|[A-Za-z_][A-Za-z0-9_]*=)/' <<< "$rest")
+    if [ -n "$moved" ]; then
+        rest=$(awk -v dir="$APP_DIR" '!(index($0, dir) && $0 !~ /^[[:space:]]*(#|[A-Za-z_][A-Za-z0-9_]*=)/)' <<< "$rest")
+    fi
+    # Without trailing blank lines, so the file does not grow run after run.
+    rest=$(printf '%s' "$rest" | awk '{ lines[NR] = $0 } NF { last = NR } END { for (i = 1; i <= last; i++) print lines[i] }')
+    if [ -n "$rest" ]; then
+        new=$(printf '%s\n\n%s\n%s\n%s' "$rest" "$CRON_BEGIN" "$wanted" "$CRON_END")
+    else
+        new=$(printf '%s\n%s\n%s' "$CRON_BEGIN" "$wanted" "$CRON_END")
+    fi
+    if [ "$new" = "$current" ]; then
+        return 0
+    fi
+    if printf '%s\n' "$new" | crontab - 2> "$err"; then
+        if [ -n "$moved" ]; then
+            log "crontab: hand-written florida jobs replaced by the managed block: $(paste -sd '|' <<< "$moved")"
+        fi
+        log "crontab synced from deploy/crontab.example of $(short "$commit")"
+    else
+        log_once "crontab NOT synced: crontab - failed: $(head -n 1 "$err")"
+    fi
+}
+
 # --- the update ------------------------------------------------------------
 
 # The first run after First setup (README) finds no $OK_FILE: the checked-out
@@ -224,6 +288,7 @@ deploy() {
         rm -f "$FAILED_FILE"
         log "deployed $(short "$target")"
         prune_old_images
+        sync_crontab "$target"
         return 0
     fi
 
@@ -316,6 +381,9 @@ main() {
         restore "$good" "$head"
         return
     fi
+    # Also on quiet runs: the run that deploys this very change still runs the
+    # old script, and a hand edit of our block is put back.
+    sync_crontab "$good"
     if [ -n "$reason" ]; then
         return 1
     fi

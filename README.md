@@ -102,8 +102,8 @@
   настройках рассылки, иначе админка покажет предупреждение.
 - **Включение.** 1) Заполните ящик info@tutflorida.com в «Почта → Настройки почты» (или `EMAIL_HOST` и
   т.д. в окружении). 2) Для доставляемости у домена tutflorida.com должны быть SPF, DKIM и DMARC для этого
-  почтового сервиса. 3) Добавьте строку `send_outreach` из `deploy/crontab.example` в crontab на mimi.
-  4) Пришлите себе образец. 5) Поставьте галочку «рассылка включена».
+  почтового сервиса. 3) Строка `send_outreach` из `deploy/crontab.example` попадает в crontab на mimi
+  сама (автодеплой). 4) Пришлите себе образец. 5) Поставьте галочку «рассылка включена».
 
 ---
 
@@ -423,7 +423,11 @@ luckyladybloom) в Docker Compose за Cloudflare Tunnel. Проект compose �
 - Все настройки и секреты — `deploy/.env.prod` (в git не попадает, список имён — `deploy/env.prod.example`,
   создаётся `bash deploy/init-env.sh`). Картинки рекламы и фото авторов — в томе `florida_media`,
   отдаются самим Django (`SERVE_MEDIA=1`).
-- cron (`deploy/crontab.example`, mimi в UTC):
+- cron (`deploy/crontab.example`, mimi в UTC). **Ставится сам:** `autodeploy.sh` держит в crontab блок
+  `# >>> florida …` равным `deploy/crontab.example` из последнего рабочего коммита, задачи других сайтов не
+  трогает. Новая задача — строка в этом файле и коммит в `main`; через ≈3 минуты она в crontab
+  (журнал: `crontab synced …` в `~/florida-deploy.log`). Выключить — `CRON_SYNC=0` перед `bash` в строке
+  autodeploy:
   - каждые 3 минуты `deploy/autodeploy.sh` — новый коммит в `main` выходит на сайт, как на Render;
     при неудаче откатывается к последнему рабочему коммиту. Журнал `~/florida-deploy.log`,
     вывод сборки `~/florida-deploy-build.log`, пауза — `touch ~/florida-deploy.paused`;
