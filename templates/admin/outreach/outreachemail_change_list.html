@@ -29,12 +29,12 @@
   <div class="or-state">
     {% if conf.enabled %}<span class="or-pill or-pill--on">Включена: {{ conf.per_day }} писем в день</span>
     {% else %}<span class="or-pill or-pill--off">Выключена</span>{% endif %}
-    {% if smtp_ready %}<span class="or-pill or-pill--on">SMTP настроен</span>
-    {% else %}<span class="or-pill or-pill--off">SMTP не настроен</span>{% endif %}
-    <span>От кого: <strong>{{ conf.from_email }}</strong></span>
+    {% if smtp_ready %}<span class="or-pill or-pill--on">Почта настроена</span>
+    {% else %}<span class="or-pill or-pill--off">Почта не настроена</span>{% endif %}
+    <span>От кого: <strong>{{ sender }}</strong></span>
     <a href="{% url 'admin:outreach_outreachsettings_change' conf.pk %}">Изменить текст и настройки →</a>
   </div>
-  {% if not smtp_ready %}<p class="or-warn">Чтобы письма уходили, задайте на сервере EMAIL_HOST, EMAIL_HOST_USER и EMAIL_HOST_PASSWORD (ящик {{ conf.from_email }}).</p>{% endif %}
+  {% if not smtp_ready %}<p class="or-warn">Чтобы письма уходили, заполните ящик info@tutflorida.com в разделе <a href="{% url 'admin:app_list' 'inbox' %}">Почта → Настройки почты</a>.</p>{% endif %}
   {% if not postal_address %}<p class="or-warn">В подвале письма нет почтового адреса отправителя — по закону CAN-SPAM он обязателен. Впишите его в настройках рассылки.</p>{% endif %}
 
   <div class="or-cards">

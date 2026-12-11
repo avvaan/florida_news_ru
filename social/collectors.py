@@ -1,4 +1,4 @@
-"""Сборщики сигналов: Perplexity (поиск по сети), Grok (поиск по X), публичные Telegram-каналы.
+"""Сборщики сигналов: поиск по сети (DeepSeek Flash, запасные — Claude и Perplexity), Grok (поиск по X), Telegram.
 
 Сигнал — подсказка «об этом говорят», а не факт. Текст храним коротким и только для
 сопоставления с сюжетами: на сайт он не попадает и автору заметок не передаётся.
@@ -207,10 +207,139 @@ def search_raw(*, api_url: str, api_key: str, model: str, instructions: str, que
     return data
 
 
+# Веб-поиск Claude (ключ Anthropic): $10 за 1000 поисков сверх токенов — сверьте с тарифами.
+CLAUDE_WEB_SEARCH_USD = Decimal("0.01")
+
+
+def search_claude_raw(*, instructions: str, query: str, model: str, purpose: str = AICall.Purpose.SIGNALS,
+                      max_uses: int = 5) -> dict:
+    """Запрос к Claude со встроенным веб-поиском. Ответ — в том же виде, что у Responses API
+    ({"output_text", "search_results"}), чтобы разбирать его теми же функциями, что Perplexity.
+    Каждый вызов — строка в «Расходах на ИИ»: токены по таблице цен плюс плата за каждый поиск."""
+    import anthropic
+
+    from pipeline.ai import AIError, get_client
+
+    call = AICall(purpose=purpose, model=model)
+    tool = {"type": "web_search_20250305", "name": "web_search", "max_uses": max_uses,
+            "user_location": {"type": "approximate", "region": "Florida", "country": "US",
+                              "timezone": "America/New_York"}}
+    try:
+        response = get_client("anthropic").messages.create(
+            model=model, max_tokens=8000, system=instructions, tools=[tool],
+            messages=[{"role": "user", "content": query}],
+        )
+    except (anthropic.APIError, AIError) as exc:
+        call.success, call.error = False, f"{type(exc).__name__}: {exc}"[:1000]
+        call.save()
+        raise CollectorError(f"Claude: {exc}") from exc
+    usage = response.usage
+    searches = getattr(getattr(usage, "server_tool_use", None), "web_search_requests", 0) or 0
+    call.input_tokens = usage.input_tokens or 0
+    call.output_tokens = usage.output_tokens or 0
+    call.cache_read_tokens = getattr(usage, "cache_read_input_tokens", 0) or 0
+    call.cache_write_tokens = getattr(usage, "cache_creation_input_tokens", 0) or 0
+    call.cost_usd = estimate_cost(model, call.input_tokens, call.output_tokens, call.cache_read_tokens,
+                                  call.cache_write_tokens) + CLAUDE_WEB_SEARCH_USD * searches
+    call.request_id = getattr(response, "id", "") or ""
+    if response.stop_reason == "refusal":
+        call.success, call.error = False, "refusal"
+    call.save()
+    texts, results = [], []
+    for block in response.content:
+        if block.type == "text":
+            texts.append(block.text)
+        elif block.type == "web_search_tool_result" and isinstance(getattr(block, "content", None), list):
+            results += [{"url": r.url, "title": getattr(r, "title", "") or "", "date": getattr(r, "page_age", "") or ""}
+                        for r in block.content if getattr(r, "url", "")]
+    return {"output_text": "\n".join(texts), "search_results": results}
+
+
+def search_deepseek_raw(*, instructions: str, query: str, purpose: str = AICall.Purpose.SIGNALS) -> dict:
+    """Запрос к DeepSeek Flash со встроенным веб-поиском (server tool deepseek_web_search): ищет и читает сам
+    сервис, поиски не тарифицируются — платим только токены. Ответ — в виде Responses API
+    ({"output_text", "search_results"}), как у Perplexity и Claude. Режим JSON с веб-поиском не работает,
+    поэтому JSON просим в тексте и разбираем из него."""
+    import openai
+
+    from pipeline.ai import AIError, get_client
+
+    model = settings.DEEPSEEK_SEARCH_MODEL
+    call = AICall(purpose=purpose, model=model)
+    try:
+        response = get_client("deepseek").chat.completions.create(
+            model=model, max_tokens=8000, tools=[{"type": "deepseek_web_search"}],
+            messages=[{"role": "system", "content": instructions}, {"role": "user", "content": query}],
+            extra_body={"thinking": {"type": "disabled"}},  # обычный поиск; «глубокий» — до 20 обращений, дороже
+        )
+    except (openai.APIError, AIError) as exc:
+        call.success, call.error = False, f"{type(exc).__name__}: {exc}"[:1000]
+        call.save()
+        raise CollectorError(f"DeepSeek: {exc}") from exc
+    usage = response.usage
+    hit = getattr(usage, "prompt_cache_hit_tokens", None) or 0
+    miss = getattr(usage, "prompt_cache_miss_tokens", None)
+    call.input_tokens = miss if miss is not None else max((usage.prompt_tokens or 0) - hit, 0)
+    call.cache_read_tokens = hit
+    call.output_tokens = usage.completion_tokens or 0
+    call.cost_usd = estimate_cost(model, call.input_tokens, call.output_tokens, call.cache_read_tokens)
+    call.request_id = getattr(response, "id", "") or ""
+    choice = response.choices[0]
+    if choice.finish_reason in ("length", "content_filter"):
+        call.success, call.error = False, f"finish_reason={choice.finish_reason}"
+    call.save()
+    message = choice.message
+    results = []
+    for step in getattr(message, "server_tool_calls", None) or []:
+        for tool_call in (step.get("calls") if isinstance(step, dict) else None) or []:
+            for source in tool_call.get("sources") or []:
+                if isinstance(source, dict) and source.get("url"):
+                    results.append({"url": source["url"], "title": source.get("title") or "",
+                                    "snippet": source.get("snippet") or "", "date": source.get("published_at") or ""})
+    for note in getattr(message, "annotations", None) or []:
+        cite = getattr(note, "url_citation", None)
+        if cite is not None and getattr(cite, "url", ""):
+            results.append({"url": cite.url, "title": getattr(cite, "title", "") or ""})
+    return {"output_text": message.content or "", "search_results": results}
+
+
+def perplexity_raw(*, instructions: str, query: str, purpose: str = AICall.Purpose.SIGNALS) -> dict:
+    return search_raw(api_url=settings.PERPLEXITY_API_URL, api_key=settings.PERPLEXITY_API_KEY,
+                      model=settings.PERPLEXITY_MODEL, instructions=instructions, query=query,
+                      tool={"type": "web_search"}, key_name="PERPLEXITY_API_KEY", purpose=purpose)
+
+
+def search_web(*, instructions: str, query: str, purpose: str, first: str = "deepseek") -> dict:
+    """Поиск по сети через первый доступный поисковик: заданный первым, потом остальные, у кого есть ключ.
+
+    DeepSeek Flash (поиски бесплатны, только токены), веб-поиск Claude ($0.01 за поиск), Perplexity
+    (API работает только с оплаченными кредитами, без них отвечает 403).
+    """
+    providers = {
+        "deepseek": (settings.DEEPSEEK_API_KEY, lambda: search_deepseek_raw(
+            instructions=instructions, query=query, purpose=purpose)),
+        "anthropic": (settings.ANTHROPIC_API_KEY, lambda: search_claude_raw(
+            instructions=instructions, query=query, model=settings.CLAUDE_SEARCH_MODEL, purpose=purpose)),
+        "perplexity": (settings.PERPLEXITY_API_KEY, lambda: perplexity_raw(
+            instructions=instructions, query=query, purpose=purpose)),
+    }
+    first = first if first in providers else "deepseek"
+    errors = []
+    for name in [first, *(n for n in providers if n != first)]:
+        key, run = providers[name]
+        if not key:
+            continue
+        try:
+            return run()
+        except CollectorError as exc:
+            errors.append(str(exc)[:300])
+    raise CollectorError("; ".join(errors) or "нет ключа ни DeepSeek, ни Anthropic, ни Perplexity")
+
+
 def search_perplexity(query: str) -> list[Item]:
-    return search(api_url=settings.PERPLEXITY_API_URL, api_key=settings.PERPLEXITY_API_KEY,
-                  model=settings.PERPLEXITY_MODEL, instructions=SEARCH_INSTRUCTIONS, query=query,
-                  tool={"type": "web_search"}, key_name="PERPLEXITY_API_KEY")
+    """Сигналы «поиск по сети» (вид источника называется по историческим причинам Perplexity)."""
+    return to_items(search_web(instructions=SEARCH_INSTRUCTIONS, query=query, purpose=AICall.Purpose.SIGNALS,
+                               first=settings.SIGNALS_SEARCH_PROVIDER))
 
 
 def search_grok(query: str) -> list[Item]:

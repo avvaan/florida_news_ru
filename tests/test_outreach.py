@@ -96,7 +96,7 @@ def test_disabled_or_no_smtp_sends_nothing(enabled):
     enabled.enabled = True
     enabled.save()
     with override_settings(EMAIL_HOST=""):
-        assert "SMTP" in mailer.run().notes[0]
+        assert "Почта не настроена" in mailer.run().notes[0]
     assert mail.outbox == []
 
 

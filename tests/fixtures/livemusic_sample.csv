@@ -1,0 +1,6 @@
+name,slug,kind,genre,city,address,lat,lng,days,starts_at,schedule_text,cover_text,ru_uk_music,description,phone,website,instagram,facebook,source_url,last_verified_at,editor_note
+Тестовый джаз-бар,,bar,dzhaz,Orlando,100 Test St,28.54,-81.38,пт;сб,19:00,Пт и сб с 19:00 — тестовое трио.,бесплатно,,Тестовая запись для проверки импорта.,(407) 000-0101,https://jazz.example.com/,,,https://jazz.example.com/music,2026-11-20,ТЕСТ
+Тестовый ресторан с романсами,test-romance,Ресторан,Разные жанры,Киссимми,,,,чт-сб,7:30 PM,Чт–сб вечером — тестовые песни на русском и украинском.,,да,Тестовая запись для проверки импорта.,,,https://www.instagram.com/test_romance/,,https://www.instagram.com/test_romance/,20.11.2026,ТЕСТ
+Тестовая пивоварня,,pivovarnya,rok,winter-park,,,,вс,,По воскресеньям — тестовые кавер-группы.,$5,нет,,,https://www.brew.example.com,,,,,ТЕСТ
+Тестовое кафе без расписания,,Кафе или кофейня,,Лонгвуд,,,,,,Расписание уточняется — тестовая запись.,,,,,https://cafe.example.com/,,,,,ТЕСТ
+Тестовый лаунж каждый день,,lounge,fortepiano,Sanford,,,,каждый день,20:00,Каждый вечер — тестовое фортепиано.,минимальный заказ $25,,,,,,https://facebook.com/test-lounge,,2026-11-20,ТЕСТ

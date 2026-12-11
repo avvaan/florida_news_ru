@@ -1,0 +1,43 @@
+{% load i18n %}{# Форма нового поста. Без профиля — приглашение войти. #}
+{% if profile %}
+<form class="composer" method="post" action="{% url 'lenta:post-create' %}" enctype="multipart/form-data">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="dir-form__error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+  <div class="composer__head">{% include "lenta/_avatar.html" with p=profile %}<label class="composer__label" for="{{ form.text.id_for_label }}">{% blocktranslate trimmed with name=profile.name %}Что у вас нового, {{ name }}?{% endblocktranslate %}</label></div>
+  {{ form.text }}
+  {% for e in form.text.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}
+  <details class="composer__more"{% if form.title.value or form.title.errors %} open{% endif %}>
+    <summary>{% translate "Заголовок и регион" %}</summary>
+    <div class="composer__row">
+      <label>{% translate "Заголовок (для записи в блоге)" %} {{ form.title }}</label>
+      <label>{% translate "Где" %} {{ form.region }}</label>
+    </div>
+    {% for e in form.title.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}
+  </details>
+  <div class="composer__pics">
+    <label class="composer__pick"><svg class="i" aria-hidden="true"><use href="#i-photo"/></svg><span>{% translate "Добавить фото" %}</span>{{ form.images }}</label>
+    <span class="composer__picked" data-none="{% translate "до 4 фото: JPG, PNG или WebP" %}">{% translate "до 4 фото: JPG, PNG или WebP" %}</span>
+  </div>
+  {% for e in form.images.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}
+  <div class="composer__foot">
+    <p class="dir-form__help">{% translate "Без рекламы, ссылок, грубости и чужих личных данных. Пост проверит автоматическая модерация." %}</p>
+    <button class="btn" type="submit">{% translate "Опубликовать" %}</button>
+  </div>
+</form>
+<script>
+  document.querySelectorAll(".composer__pick input[type=file]").forEach(input => {
+    input.addEventListener("change", () => {
+      const out = input.closest(".composer").querySelector(".composer__picked");
+      const n = input.files.length;
+      out.textContent = n ? Array.from(input.files).map(f => f.name).join(", ") : out.dataset.none;
+    });
+  });
+</script>
+{% else %}
+<div class="composer composer--guest">
+  <p class="composer__label">{% translate "Пишите в ленту, ведите свой блог, комментируйте и ставьте лайки" %}</p>
+  <div class="composer__guest-actions"><a class="btn" href="{% url 'lenta:register' %}?next={{ request.path }}">{% translate "Зарегистрироваться" %}</a>
+  <a class="btn btn--ghost" href="{% url 'lenta:login' %}?next={{ request.path }}">{% translate "Войти" %}</a></div>
+  <p class="dir-form__help">{% translate "По логину и паролю — e-mail не обязателен." %}{% if email_ready %} {% translate "Или по коду на почту, без пароля." %}{% endif %}</p>
+</div>
+{% endif %}

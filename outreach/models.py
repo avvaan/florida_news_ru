@@ -16,7 +16,7 @@ DEFAULT_BODY = """Здравствуйте!
 
 Ваш бизнес «{name}» уже есть в нашем справочнике: {listing_url}
 Размещение информации и ссылки на ваш бизнес сейчас бесплатно. Если что-то нужно поправить или \
-дополнить — просто ответьте на это письмо.
+дополнить, это можно сделать здесь: {update_url} — или просто ответьте на это письмо.
 
 Мы будем рады, если вы станете пользователями нашего портала и посоветуете его другим.
 
@@ -33,13 +33,15 @@ class OutreachSettings(models.Model):
     )
     per_day = models.PositiveSmallIntegerField("писем в день", default=20)
     from_email = models.CharField(
-        "от кого", max_length=200, default="tutflorida.com <info@tutflorida.com>",
-        help_text="Адрес должен совпадать с ящиком, через который настроен SMTP (EMAIL_HOST_USER)",
+        "от кого", max_length=200, blank=True,
+        help_text="Пусто — от ящика из «Почта → Настройки почты» (например, info@tutflorida.com). "
+        "Другой адрес почтовый сервер обычно не пропустит",
     )
     subject = models.CharField("тема письма", max_length=200, default=DEFAULT_SUBJECT)
     body = models.TextField(
         "текст письма", default=DEFAULT_BODY,
-        help_text="Подстановки: {name} — название бизнеса, {listing_url} — его страница на сайте. "
+        help_text="Подстановки: {name} — название бизнеса, {listing_url} — его страница на сайте, "
+        "{update_url} — ссылка, где владелец сам обновит данные. "
         "Строку про отписку и почтовый адрес мы добавляем в конец сами",
     )
     postal_address = models.CharField(

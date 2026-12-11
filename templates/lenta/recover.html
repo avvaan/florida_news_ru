@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Восстановление пароля" %} — {{ site_name }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block content %}
+<div class="wrap">
+  <section class="story story--page dir-form">
+    <h1 class="story__title">{% translate "Забыли пароль?" %}</h1>
+    {% if email_ready %}
+    <p class="story__lede">{% translate "Укажите логин или e-mail. Если к учётной записи привязан e-mail, пришлём на него код: по нему вы войдёте и зададите новый пароль в кабинете." %}</p>
+    <form class="dir-form__form" method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="dir-form__error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+      <div class="dir-form__trap" aria-hidden="true"><label for="id_company">{% translate "Компания" %}</label>{{ form.company }}</div>
+      {% include "classifieds/_field.html" with field=form.login %}
+      <button class="btn" type="submit">{% translate "Получить код" %}</button>
+    </form>
+    {% else %}
+    <p class="story__lede">{% translate "Восстановление по e-mail временно не работает. Напишите в редакцию — поможем." %}</p>
+    {% endif %}
+    <p class="dir-form__help">{% translate "Если e-mail не был привязан, восстановить пароль сами вы не сможете — напишите в редакцию." %} <a href="{% url 'lenta:login' %}">{% translate "Вернуться ко входу" %}</a></p>
+  </section>
+</div>
+{% endblock %}

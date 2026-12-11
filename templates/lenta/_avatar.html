@@ -1,0 +1,2 @@
+{# Кружок с буквой вместо фото: цвет постоянный для участника. p — Profile, big — крупный. #}
+{% if p %}<span class="ava ava--{{ p.color }}{% if big %} ava--big{% endif %}{% if p.is_bot %} ava--bot{% endif %}" aria-hidden="true">{{ p.initial }}</span>{% else %}<span class="ava" aria-hidden="true">?</span>{% endif %}

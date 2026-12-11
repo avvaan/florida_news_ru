@@ -1,6 +1,8 @@
 """Объявления: форма с фото, ИИ-модерация текста и фото, управление по ссылке, жалобы, фильтры, страницы."""
 
+import importlib
 import io
+import re
 from datetime import timedelta
 from unittest import mock
 
@@ -8,6 +10,7 @@ import pytest
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
+from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
@@ -33,6 +36,12 @@ def sync_moderation():
     with override_settings(DIRECTORY_MODERATION_SYNC=True):
         yield
     cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def without_seeded_ads():
+    """Тесты считают объявления с нуля, а миграция 0005 заливает объявления редакции."""
+    Ad.objects.all().delete()
 
 
 def png(color="orange", name="photo.png") -> SimpleUploadedFile:
@@ -93,6 +102,34 @@ def test_rubricator_is_seeded():
     assert Category.objects.get(slug="vakansii").price_label == "Зарплата"
 
 
+def test_editorial_ads_from_orlando_groups(client):
+    from django.apps import apps
+
+    seed = importlib.import_module("classifieds.migrations.0005_orlando_ads_2026_10")
+    seed.add_ads(apps, None)
+    seed.add_ads(apps, None)  # повторный прогон ничего не дублирует
+    assert Ad.objects.filter(status=Ad.Status.APPROVED).count() == len(seed.ADS) == 6
+    ad = Ad.objects.get(phone="+14076771101")
+    assert ad.category.slug == "vakansii" and ad.region.slug == "orlando" and ad.point
+    assert ad.slug and "лакомка" in ad.search
+    assert "добавила редакция" in client.get(ad.get_absolute_url()).content.decode()
+    truck = Ad.objects.get(category__slug="pereezdy")
+    assert truck.expires_at.date().isoformat() == "2026-11-08"
+
+
+def test_ad_without_photos_shows_rubric_illustration(client):
+    from classifieds.data import SECTIONS
+
+    assert all(Category.objects.get(slug=slug).illustration for _, _, _, rubrics in SECTIONS for slug, _, _ in rubrics)
+    ad = make_ad()  # «Мебель», без фото
+    listing = client.get("/obyavleniya/").content.decode()
+    assert "classifieds/rubrics/mebel-480.webp" in listing and "ad-card__img--none" not in listing
+    html = client.get(ad.get_absolute_url()).content.decode()
+    assert "classifieds/rubrics/mebel.webp" in html and "Иллюстрация рубрики «Мебель»" in html
+    assert re.search(r'og:image" content="[^"]+/static/classifieds/rubrics/mebel\.jpg"', html)
+    assert Category(slug="novaya-rubrika").illustration == ""  # рубрика без картинки — буква, как раньше
+
+
 def test_pages_and_nav(client):
     html = client.get("/obyavleniya/").content.decode()
     assert "Объявления" in html and "Сдам квартиру или дом" in html and 'href="/obyavleniya/add/"' in html
@@ -146,7 +183,14 @@ def test_approved_ad_with_photos_is_published(client):
     assert ad.views == 1 and ad.contact_views == 1
     assert client.get(f"/obyavleniya/{ad.pk}-wrong-slug/").status_code == 301
     cache.clear()
+    # короткий текст объявления — тонкая страница: видна людям, но закрыта от поиска и не в sitemap
+    assert ad.get_absolute_url() not in client.get("/sitemap.xml").content.decode()
+    assert 'content="noindex, follow"' in detail
+    ad.description = " ".join(["слово"] * 80)
+    ad.save(update_fields=["description"])
+    cache.clear()
     assert ad.get_absolute_url() in client.get("/sitemap.xml").content.decode()
+    assert 'content="noindex, follow"' not in client.get(ad.get_absolute_url()).content.decode()
     cache.clear()
 
 
@@ -476,3 +520,27 @@ def test_vague_photo_problem_drops_only_photo(client):
     ad = Ad.objects.get()
     assert ad.status == Ad.Status.APPROVED and ad.photos.get().status == Photo.Status.REJECTED and not up.called
     assert "не опубликовано: не подходит для семейного сайта" in client.get(ad.get_manage_url()).content.decode()
+
+
+def test_random_ad_on_home_right_of_lead(client):
+    from news.models import Article
+
+    now = timezone.now()
+    Article.objects.create(title="Главная тема дня", teaser="t", body="b", score=9, status="published",
+                           published_at=now - timedelta(hours=1))
+    assert 'class="board-pick"' not in client.get("/").content.decode()  # нет действующих объявлений — нет и блока
+
+    make_ad(title="Просроченный стол", expires_at=now - timedelta(days=1))
+    make_ad(title="Стол на модерации", status=Ad.Status.PENDING)
+    assert 'class="board-pick"' not in client.get("/").content.decode()
+
+    ads = [make_ad(title=f"Диван {n}", price=n * 100) for n in range(1, 4)]
+    shown = set()
+    for _ in range(30):
+        page = client.get("/").content.decode()
+        assert page.count('class="board-pick"') == 1 and "Просроченный стол" not in page and "Стол на модерации" not in page
+        assert page.index('class="lead') < page.index('class="board-pick"') < page.index('id="digest-h"')
+        shown |= {a.title for a in ads if a.get_absolute_url() in page}
+    assert len(shown) > 1  # случайное, а не всегда одно и то же
+    assert "Оголошення" in client.get("/uk/").content.decode()
+    assert 'class="board-pick"' not in client.get(reverse("news:topic", args=["weather"])).content.decode()

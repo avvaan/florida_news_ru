@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from core.models import SiteSettings
 from directory.models import Category, Listing
+from inbox import conf as inbox_conf
 
 from . import finder
 from .models import OptOut, OutreachEmail, OutreachSettings
@@ -55,8 +56,25 @@ def postal_address(conf: OutreachSettings) -> str:
     return conf.postal_address.strip() or " ".join(SiteSettings.load().dmca_agent_address.split())
 
 
+def mailbox():
+    """Настройки почтового ящика из админки («Почта → Настройки почты»), если они заполнены."""
+    try:
+        ms = inbox_conf.mail_settings()
+    except Exception:  # noqa: BLE001 — до миграций таблицы нет
+        return None
+    return ms if ms.can_send else None
+
+
 def smtp_ready() -> bool:
-    return bool(settings.EMAIL_HOST and settings.EMAIL_HOST_USER and settings.EMAIL_HOST_PASSWORD)
+    """Письма уйдут по-настоящему: ящик настроен в админке или задан EMAIL_HOST (иначе — только в консоль)."""
+    return bool(mailbox() or settings.EMAIL_HOST)
+
+
+def sender(conf: OutreachSettings) -> str:
+    if conf.from_email:
+        return conf.from_email
+    ms = mailbox()
+    return ms.from_header if ms else settings.DEFAULT_FROM_EMAIL
 
 
 def unsubscribe_url(record: OutreachEmail) -> str:
@@ -64,7 +82,8 @@ def unsubscribe_url(record: OutreachEmail) -> str:
 
 
 def render(conf: OutreachSettings, listing: Listing, record: OutreachEmail) -> tuple[str, str]:
-    values = {"name": listing.name, "listing_url": settings.SITE_URL + listing.get_absolute_url()}
+    values = {"name": listing.name, "listing_url": settings.SITE_URL + listing.get_absolute_url(),
+              "update_url": settings.SITE_URL + listing.get_update_url()}
     body = conf.body
     for key, value in values.items():
         body = body.replace("{" + key + "}", value)
@@ -78,7 +97,7 @@ def render(conf: OutreachSettings, listing: Listing, record: OutreachEmail) -> t
 def build_message(conf: OutreachSettings, listing: Listing, record: OutreachEmail, connection=None) -> EmailMessage:
     subject, body = render(conf, listing, record)
     link = unsubscribe_url(record)
-    from_addr = conf.from_email or settings.DEFAULT_FROM_EMAIL
+    from_addr = sender(conf)
     return EmailMessage(
         subject=subject, body=body, from_email=from_addr, to=[record.email], reply_to=[from_addr],
         connection=connection,
@@ -93,7 +112,7 @@ def run(dry_run: bool = False, force: bool = False) -> Result:
         result.notes.append("Рассылка выключена в настройках — ничего не отправлено")
         return result
     if not smtp_ready() and not dry_run:
-        result.notes.append("Не настроен SMTP (EMAIL_HOST, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD) — ничего не отправлено")
+        result.notes.append("Почта не настроена (Админка → Почта → Настройки почты) — ничего не отправлено")
         return result
     if not postal_address(conf):
         result.notes.append("Нет почтового адреса отправителя в подвале письма (требование CAN-SPAM)")
@@ -148,6 +167,7 @@ def stats() -> dict:
     return {
         "conf": conf,
         "smtp_ready": smtp_ready(),
+        "sender": sender(conf),
         "postal_address": postal_address(conf),
         "sent_today": sent_today(),
         "sent_total": OutreachEmail.objects.filter(status=OutreachEmail.Status.SENT).count(),

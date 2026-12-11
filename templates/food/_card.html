@@ -1,0 +1,27 @@
+{% load i18n %}{# Карточка ресторана. Стили — общие с «Живой музыкой» (lm-*). Координаты — для «Рядом со мной» и карты, только в браузере. #}
+<li class="dir__card lm-card fd-card" id="{{ r.anchor }}"{% with p=r.point %}{% if p %} data-lat="{{ p.0|stringformat:".5f" }}" data-lng="{{ p.1|stringformat:".5f" }}"{% if not r.point_is_exact %} data-approx="1"{% endif %}{% endif %}{% endwith %}>
+  <p class="lm-card__meta">{% if r.cuisine %}<span class="lm-card__kind">{{ r.cuisine_label }}</span> · {% endif %}{% if r.city %}<svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>{{ r.city.tr.name }}{% endif %}{% if r.price %} · <span class="fd-card__price" title="{{ r.price_label }}">{{ r.get_price_display }}</span>{% endif %}<span class="lm-card__dist" data-near-dist hidden></span></p>
+  <h3 class="dir__card-h lm-card__h">{{ r.name }}</h3>
+  {% if r.speaks_ru_uk or not r.is_fresh %}<p class="dir__badges lm-card__badges">
+    {% if r.speaks_ru_uk %}<span class="dir__badge">{% translate "Говорят по-русски или по-украински" %}</span>{% endif %}
+    {% if not r.is_fresh %}<span class="dir__badge lm-badge--stale">{% blocktranslate trimmed count n=r.verified_days_ago %}Информация могла устареть: проверяли {{ n }} день назад{% plural %}Информация могла устареть: проверяли {{ n }} дней назад{% endblocktranslate %}</span>{% endif %}
+  </p>{% endif %}
+  {% if r.description %}<p class="fd-card__text">{{ r.tr.description }}</p>{% endif %}
+  {% if r.occasions %}<p class="fd-card__occasions" aria-label="{% translate "Для какого повода" %}">{% for o in r.occasions %}<span class="fd-card__occasion">{{ o }}</span>{% endfor %}</p>{% endif %}
+  <dl class="dir__facts lm-card__facts">
+    <div><dt>{% translate "Часы" %}</dt><dd>{% if r.hours_text %}{{ r.tr.hours_text }}{% else %}{% translate "не указано" %}{% endif %}</dd></div>
+    <div><dt>{% translate "Адрес" %}</dt><dd>{% if r.route_url %}<a href="{{ r.route_url }}" target="_blank" rel="noopener nofollow">{% if r.address %}{{ r.address }}{% else %}{% translate "Маршрут" %}{% endif %}</a>{% elif r.city %}{{ r.city.tr.name }}{% else %}{% translate "не указано" %}{% endif %}</dd></div>
+  </dl>
+  {% if r.website or r.instagram or r.facebook or r.phone %}
+  <p class="lm-card__links">
+    {% if r.website %}<a href="{{ r.website }}" target="_blank" rel="noopener nofollow">{% blocktranslate trimmed with domain=r.domain %}Сайт: {{ domain }}{% endblocktranslate %}</a>{% endif %}
+    {% if r.instagram %}<a href="{{ r.instagram }}" target="_blank" rel="noopener nofollow">Instagram</a>{% endif %}
+    {% if r.facebook %}<a href="{{ r.facebook }}" target="_blank" rel="noopener nofollow">Facebook</a>{% endif %}
+    {% if r.phone %}<a href="{{ r.phone_href }}">{{ r.phone }}</a>{% endif %}
+  </p>
+  {% endif %}
+  <p class="lm-card__verified">
+    {% if r.last_verified_at.year == today.year %}{% firstof r.last_verified_at|date:"j E" as vdate %}{% else %}{% firstof r.last_verified_at|date:"j E Y" as vdate %}{% endif %}{% if r.verified_by == "bot" %}{% blocktranslate trimmed with date=vdate %}Сверено с сайтом ресторана {{ date }}{% endblocktranslate %}{% else %}{% blocktranslate trimmed with date=vdate %}Проверено {{ date }}{% endblocktranslate %}{% endif %}{% if r.source_url %} · <a href="{{ r.source_url }}" target="_blank" rel="noopener nofollow">{% translate "источник" %}</a>{% endif %}
+    · <a href="{{ r.get_report_url }}" rel="nofollow">{% translate "Сообщить об ошибке" %}</a>
+  </p>
+</li>

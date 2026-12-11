@@ -66,8 +66,7 @@ class OutreachEmailAdmin(admin.ModelAdmin):
             self.message_user(request, "У вашей учётной записи не указан e-mail", messages.ERROR)
             return back
         if not mailer.smtp_ready():
-            self.message_user(request, "SMTP не настроен: задайте EMAIL_HOST, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD",
-                              messages.ERROR)
+            self.message_user(request, "Почта не настроена: Админка → Почта → Настройки почты", messages.ERROR)
             return back
         conf = OutreachSettings.load()
         sample = mailer.queue().first() or Listing.objects.filter(category__kind="business", is_active=True).first()
@@ -76,7 +75,7 @@ class OutreachEmailAdmin(admin.ModelAdmin):
             return back
         subject, body = mailer.render(conf, sample, OutreachEmail())
         try:
-            send_mail(f"[ТЕСТ] {subject}", body, conf.from_email, [request.user.email])
+            send_mail(f"[ТЕСТ] {subject}", body, mailer.sender(conf), [request.user.email])
         except Exception as exc:  # показать администратору причину, а не страницу 500
             self.message_user(request, f"Не отправилось: {exc}", messages.ERROR)
         else:

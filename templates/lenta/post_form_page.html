@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Новый пост" %} — {{ site_name }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block content %}
+<div class="wrap"><section class="lenta__main lenta-narrow">
+  <h1 class="story__title">{% translate "Новый пост" %}</h1>
+  {% include "lenta/_composer.html" %}
+  <p><a href="{% url 'lenta:feed' %}">{% translate "← В ленту" %}</a></p>
+</section></div>
+{% endblock %}

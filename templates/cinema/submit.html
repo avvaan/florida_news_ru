@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Добавить кинотеатр" %} — {{ site_name }}{% endblock %}
+{% block description %}{% translate "Бесплатно добавьте кинотеатр во Флориде в раздел «Что посмотреть». Редакция проверит данные перед публикацией." %}{% endblock %}
+{% block robots %}noindex, follow{% endblock %}
+{% block content %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="{% translate "Навигация" %}">
+    <a href="{% url 'news:home' %}">{% translate "Главная" %}</a><span aria-hidden="true">/</span><a href="{% url 'cinema:list' %}">{% translate "Что посмотреть" %}</a>
+  </nav>
+  <section class="story story--page dir-form">
+    <h1 class="story__title">{% translate "Добавить кинотеатр" %}</h1>
+    <p class="story__lede">{% translate "Бесплатно — для кинотеатров и для зрителей. Редакция проверит данные и опубликует карточку; после этого бот будет каждое утро сверять репертуар с сайтом кинотеатра." %}</p>
+
+    <details class="dir-form__rules">
+      <summary>{% translate "Что мы публикуем" %}</summary>
+      <p>{% translate "Кинотеатры во Флориде — сетевые и независимые, а также площадки, где регулярно показывают кино на русском или украинском. Разовый показ лучше добавить в «Афишу»." %}</p>
+      <p>{% translate "Самое полезное — ссылка на страницу с сеансами: по ней мы каждый день узнаём, какие фильмы идут." %}</p>
+    </details>
+
+    <form class="dir-form__form" method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="dir-form__error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+      <div class="dir-form__trap" aria-hidden="true"><label for="id_company">{% translate "Компания" %}</label>{{ form.company }}</div>
+      {% for field in form %}{% if field.name != "company" and field.name != "agree" %}
+      {% if field.name == "submitter_role" %}
+      <fieldset class="dir-form__field kids-form__choices{% if field.errors %} has-error{% endif %}">
+        <legend>{{ field.label }} <span aria-hidden="true">*</span></legend>
+        {{ field }}
+        {% for e in field.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}
+      </fieldset>
+      {% elif field.name == "shows_ru_uk" %}
+      <div class="dir-form__field dir-form__check"><label>{{ field }} {{ field.label }}</label></div>
+      {% else %}
+      {% include "classifieds/_field.html" %}
+      {% endif %}
+      {% endif %}{% endfor %}
+      <div class="dir-form__field dir-form__check{% if form.agree.errors %} has-error{% endif %}">
+        <label>{{ form.agree }} {{ form.agree.label }}</label>
+        {% for e in form.agree.errors %}<p class="dir-form__field-error">{% translate "Нужно подтвердить." %}</p>{% endfor %}
+      </div>
+      <button class="btn" type="submit">{% translate "Отправить на проверку" %}</button>
+      <p class="dir-form__help">{% translate "Поля со звёздочкой обязательны." %}</p>
+    </form>
+  </section>
+</div>
+{% endblock %}
