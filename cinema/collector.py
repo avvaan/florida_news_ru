@@ -1,4 +1,4 @@
-"""Бот «Что посмотреть» (команда cinema_collect, раз в день утром).
+"""Бот «Что посмотреть» (команда cinema_collect, утром; репертуар кинотеатра — раз в CHECK_EVERY_DAYS дня).
 
 1. Репертуар. Для каждого кинотеатра (кроме архива; сначала давно не сверенные) бот читает страницу сеансов на
    сайте кинотеатра (showtimes_url, иначе website) — с честным User-Agent и с уважением к robots.txt. ИИ вынимает
@@ -48,6 +48,7 @@ log = logging.getLogger(__name__)
 
 PURPOSE = AICall.Purpose.CINEMA
 MAX_CINEMAS_PER_RUN = 40         # кинотеатров за утренний проход
+CHECK_EVERY_DAYS = 3             # репертуар кинотеатра сверяем раз в столько дней (считая и неудачные попытки)
 MAX_ENRICH_PER_RUN = 15          # фильмов, о которых бот соберёт описание и факты за проход
 MAX_ENRICH_ATTEMPTS = 3          # после стольких неудач фильм ждёт редакцию
 DISCOVER_QUERIES_PER_RUN = 2     # поисковых запросов на новые кинотеатры за проход
@@ -330,7 +331,13 @@ def check_cinemas(report: Report, on: date, limit: int = MAX_CINEMAS_PER_RUN, sa
     session = make_session()
     robots = RobotsCache(session)
     cinemas = Cinema.objects.exclude(status=Status.ARCHIVED).select_related("city")
-    cinemas = cinemas.filter(pk__in=only) if only else cinemas.exclude(last_checked_at=on)
+    if only:
+        cinemas = cinemas.filter(pk__in=only)
+    else:  # утренний проход: только те, кого не сверяли (и не пытались) CHECK_EVERY_DAYS дней
+        # запас в полдня — чтобы проверка, сделанная чуть позже утреннего запуска, не сдвигала цикл на день
+        tried = timezone.now() - timedelta(days=CHECK_EVERY_DAYS) + timedelta(hours=12)
+        cinemas = (cinemas.exclude(last_checked_at__gt=on - timedelta(days=CHECK_EVERY_DAYS))
+                   .exclude(checks__created_at__gte=tried))
     cinemas = cinemas.order_by(F("last_checked_at").asc(nulls_first=True), "pk")
     for n, cinema in enumerate(cinemas):
         if n >= limit:

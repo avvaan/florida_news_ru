@@ -90,7 +90,7 @@ class CinemaSerializer(serializers.ModelSerializer):
         read_only_fields = ["status", "last_checked_at", "checked_on_site", "origin", "created_at", "updated_at"]
         extra_kwargs = {"slug": {"required": False},
                         "status": {"help_text": "Меняется действиями publish / unpublish / archive"},
-                        "showtimes_url": {"help_text": "Страница сеансов на сайте кинотеатра: её каждое утро читает "
+                        "showtimes_url": {"help_text": "Страница сеансов на сайте кинотеатра: её раз в три дня читает "
                                                        "бот"},
                         "description_uk": {"help_text": UK_HELP}}
 

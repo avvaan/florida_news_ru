@@ -85,7 +85,7 @@ class CinemaAdmin(admin.ModelAdmin):
         (None, {"fields": ("status", "name", "slug", "chain", "description", "shows_ru_uk")}),
         ("Где", {"fields": ("city", "address", ("lat", "lng"))}),
         ("Ссылки", {"fields": ("website", "showtimes_url", "phone"),
-                    "description": "Бот каждое утро читает «страницу сеансов» (иначе сайт). Не прочитал — ищет "
+                    "description": "Бот раз в три дня читает «страницу сеансов» (иначе сайт). Не прочитал — ищет "
                                    "репертуар поиском и помечает «по данным поиска»."}),
         ("Проверка", {"fields": (("last_checked_at", "checked_on_site"), "editor_note")}),
         ("Заявка с сайта", {"classes": ("collapse",),

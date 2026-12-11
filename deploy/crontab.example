@@ -30,8 +30,8 @@ PATH=/usr/local/bin:/usr/bin:/bin
 # LIVEMUSIC_BUDGET_PER_DAY ($0.50 по умолчанию); итог каждого утра — в ~/florida-livemusic.log.
 23 12 * * * cd /home/deploy/florida && docker compose exec -T web python manage.py livemusic_collect >> "$HOME/florida-livemusic.log" 2>&1
 
-# «Что посмотреть»: бот каждое утро сверяет репертуар кинотеатров с их сайтами, собирает описания и факты
-# о новых фильмах и ищет новые кинотеатры (cinema/collector.py). 12:53 UTC — после «Живой музыки». Расход — не
+# «Что посмотреть»: бот каждое утро сверяет с сайтами репертуар кинотеатров, которые не сверял 3 дня
+# (CHECK_EVERY_DAYS), собирает описания и факты о новых фильмах и ищет новые кинотеатры (cinema/collector.py). 12:53 UTC — после «Живой музыки». Расход — не
 # больше CINEMA_BUDGET_PER_DAY ($0.50 по умолчанию); итог — в ~/florida-cinema.log. Вручную — кнопкой
 # «Сверить все сейчас» в админке («Кинотеатры») или POST /api/v1/cinema/collect/.
 53 12 * * * cd /home/deploy/florida && docker compose exec -T web python manage.py cinema_collect >> "$HOME/florida-cinema.log" 2>&1
