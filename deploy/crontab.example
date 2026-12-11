@@ -1,6 +1,10 @@
-# Задачи cron на домашнем сервере (mimi). Ставятся пользователю `deploy`
-# (в группе docker): crontab -e → добавить рядом с ethnicfestivals и luckyladybloom.
-# Checkout — /home/deploy/florida. Часовой пояс mimi — UTC.
+# Задачи cron на домашнем сервере (mimi) пользователя `deploy` (в группе docker). Часовой пояс mimi — UTC.
+# Checkout — /home/deploy/florida.
+# Этот файл ставится САМ: deploy/autodeploy.sh после каждого деплоя (и на тихих запусках) переписывает
+# блок «# >>> florida … # <<< florida <<<» в crontab по этому файлу. Задачи ethnicfestivals и
+# luckyladybloom вне блока не трогаются. Править расписание — здесь, в git, а не через crontab -e:
+# правка внутри блока на сервере будет перезаписана. Выключить: CRON_SYNC=0 в строке autodeploy.
+# Самый первый раз (на сервере ещё нет строки autodeploy) — добавить её вручную через crontab -e.
 
 PATH=/usr/local/bin:/usr/bin:/bin
 
