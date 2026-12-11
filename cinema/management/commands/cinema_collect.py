@@ -1,7 +1,7 @@
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 
 from cinema import runs
-from cinema.collector import MAX_CINEMAS_PER_RUN, run, spent_today
+from cinema.collector import MAX_CINEMAS_PER_RUN, resolve_cities, run, spent_today
 
 
 class Command(BaseCommand):
@@ -16,12 +16,23 @@ class Command(BaseCommand):
         parser.add_argument("--limit", type=int, default=MAX_CINEMAS_PER_RUN, help="Сколько кинотеатров за проход")
         parser.add_argument("--cinema", type=int, nargs="+", default=[],
                             help="id кинотеатров: сверить только их, даже если сегодня уже сверяли")
+        parser.add_argument("--discover", nargs="+", default=[],
+                            help="Искать кинотеатры в этих городах (slug) или частях штата (yug, tsentr, zapad, sever)")
+        parser.add_argument("--mode", choices=["all", "major"], default="all",
+                            help="С --discover: все кинотеатры или только крупные")
         parser.add_argument("--by", default="cron", help="Кто запустил (для журнала)")
         parser.add_argument("--locked", action="store_true", help="Замок уже взят запустившим (runs.start)")
 
     def handle(self, *args, no_check=False, no_enrich=False, no_search=False, limit=MAX_CINEMAS_PER_RUN,
-               cinema=(), by="cron", locked=False, **options):
+               cinema=(), discover=(), mode="all", by="cron", locked=False, **options):
         started = runs.now_iso()
+
+        try:
+            cities = resolve_cities(discover) if discover else None
+        except ValueError as exc:
+            if locked:
+                runs.release()
+            raise CommandError(str(exc)) from exc
         if not locked and not runs.acquire({"started_at": started, "by": by, "cinemas": list(cinema),
                                             "search": not no_search and not cinema}):
             busy = runs.running() or {}
@@ -36,7 +47,8 @@ class Command(BaseCommand):
 
         try:
             report = run(check=not no_check, enrich=not no_enrich, search=not no_search and not cinema,
-                         limit=limit, say=say, only=list(cinema) or None)
+                         limit=limit, say=say, only=list(cinema) or None, discover_cities=cities,
+                         discover_mode=mode)
             for c in report.from_search:
                 say(f"~ {c.name}: репертуар по данным поиска (с сайта не прочитали)")
             for c in report.failed:

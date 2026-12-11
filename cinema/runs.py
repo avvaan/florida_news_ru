@@ -54,9 +54,12 @@ def status() -> dict:
     return {"running": running(), "last": last()}
 
 
-def start(*, cinemas: list[int] | None = None, search: bool = True, enrich: bool = True, by: str = "") -> dict:
-    """Запускает проход отдельным процессом. cinemas — сверить только эти (и сегодня уже сверенные тоже)."""
-    info = {"started_at": now_iso(), "by": by, "cinemas": cinemas or [], "search": search and not cinemas}
+def start(*, cinemas: list[int] | None = None, search: bool = True, enrich: bool = True, by: str = "",
+          discover: list[str] | None = None, mode: str = "all") -> dict:
+    """Запускает проход отдельным процессом. cinemas — сверить только эти (и сегодня уже сверенные тоже);
+    discover — сначала поискать кинотеатры в этих городах / частях штата (mode: all или major)."""
+    info = {"started_at": now_iso(), "by": by, "cinemas": cinemas or [], "search": search and not cinemas,
+            "discover": discover or [], "mode": mode}
     if not acquire(info):
         raise AlreadyRunning(running())
     cmd = [sys.executable, "manage.py", "cinema_collect", "--locked", "--by", by or "manual"]
@@ -66,6 +69,8 @@ def start(*, cinemas: list[int] | None = None, search: bool = True, enrich: bool
         cmd.append("--no-search")
     if not enrich:
         cmd.append("--no-enrich")
+    if discover:
+        cmd += ["--discover", *discover, "--mode", mode]
     try:
         proc = subprocess.Popen(  # noqa: S603 — команда целиком наша, id — числа
             cmd, cwd=settings.BASE_DIR, stdin=subprocess.DEVNULL,

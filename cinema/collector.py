@@ -478,10 +478,25 @@ def enrich_films(report: Report, on: date, limit: int = MAX_ENRICH_PER_RUN) -> N
 DISCOVER_INSTRUCTIONS = """Ты помогаешь редакции русскоязычного сайта о Флориде составить список кинотеатров.
 Найди по запросу реально работающие кинотеатры (сетевые и независимые). Для каждого — официальный сайт
 кинотеатра (для сетей — страница этого кинотеатра на сайте сети), не Fandango, не IMDb, не соцсеть и не
-путеводитель. Не выдумывай: адрес не знаешь — оставь пустым. Не больше 10 кинотеатров.
+путеводитель. Не выдумывай: адрес не знаешь — оставь пустым. В "city" — город, где кинотеатр стоит
+(по адресу). Не больше {limit} кинотеатров.
 Верни только JSON без пояснений и без markdown:
 {"cinemas": [{"name": "...", "chain": "AMC|Regal|Cinemark|...|", "city": "Orlando", "address": "...",
 "website": "https://...", "showtimes_url": "https://..."}]}"""
+
+
+# Ручной поиск по городам (POST /api/v1/cinema/collect/ {"discover": […]}): все кинотеатры или только крупные.
+DISCOVER_ALL = ("all movie theaters and cinemas in and around {city}, Florida: every chain multiplex (AMC, Regal, "
+                "Cinemark, Cinépolis, Studio Movie Grill, Touchstar, Epic, CMX, Marcus) and every independent, "
+                "art-house and dine-in cinema")
+DISCOVER_MAJOR = ("the largest movie theaters in {city}, Florida: big chain multiplexes (AMC, Regal, Cinemark, "
+                  "Cinépolis, CMX, Epic) and IMAX or premium large-format screens")
+DISCOVER_LIMIT = {"all": 20, "major": 6}
+
+
+def city_queries(cities, mode: str = "all") -> list[tuple[str, "City"]]:
+    template = DISCOVER_MAJOR if mode == "major" else DISCOVER_ALL
+    return [(template.format(city=c.name_en), c) for c in cities]
 
 
 def search_queries(on: date) -> list[str]:
@@ -510,8 +525,9 @@ def find_existing(name: str, city: City, website: str) -> Cinema | None:
     return Cinema.objects.filter(name__iexact=name, city=city).first()
 
 
-def cinema_from_search(raw: dict, query: str, on: date) -> Cinema | None:
-    name, city = _str(raw.get("name"), 160), _city(raw.get("city"))
+def cinema_from_search(raw: dict, query: str, on: date, near: City | None = None) -> Cinema | None:
+    """near — город запроса: кинотеатр в пригороде, которого нет в справочнике, относим к нему."""
+    name, city = _str(raw.get("name"), 160), _city(raw.get("city")) or near
     website, showtimes = clean_url(raw.get("website")), clean_url(raw.get("showtimes_url"))
     if not name or city is None or not is_own_site(website):
         return None
@@ -527,22 +543,32 @@ def cinema_from_search(raw: dict, query: str, on: date) -> Cinema | None:
     return cinema
 
 
-def discover(report: Report, on: date) -> None:
-    for query in search_queries(on):
+def discover(report: Report, on: date, cities=None, mode: str = "all", say=print) -> None:
+    """Поиск новых кинотеатров. Утром — по 2 запроса по кругу городов; cities — ручной поиск по этим городам."""
+    if cities:
+        queries, limit = city_queries(cities, mode), DISCOVER_LIMIT.get(mode, 20)
+    else:
+        queries, limit = [(q, None) for q in search_queries(on)], 10
+    instructions = DISCOVER_INSTRUCTIONS.replace("{limit}", str(limit))
+    from social.collectors import CollectorError, response_text, search_web
+
+    for query, near in queries:
         if not budget_left():
             report.notes.append("поиск кинотеатров: исчерпан дневной бюджет бота")
             break
-        from social.collectors import CollectorError, response_text, search_web
-
         try:
-            data = search_web(instructions=DISCOVER_INSTRUCTIONS, query=query, purpose=PURPOSE,
+            data = search_web(instructions=instructions, query=query, purpose=PURPOSE,
                               first=settings.CINEMA_SEARCH_PROVIDER)
         except CollectorError as exc:
             report.notes.append(f"поиск «{query}»: {exc}"[:300])
             continue
-        for raw in (parse_json(response_text(data)).get("cinemas") or [])[:10]:
-            if isinstance(raw, dict) and (cinema := cinema_from_search(raw, query, on)):
+        found = 0
+        for raw in (parse_json(response_text(data)).get("cinemas") or [])[:limit]:
+            if isinstance(raw, dict) and (cinema := cinema_from_search(raw, query, on, near)):
                 report.new_cinemas.append(cinema)
+                found += 1
+        if near is not None:
+            say(f"  поиск: {near.name} — новых кинотеатров {found}")
 
 
 def has_search_key() -> bool:
@@ -550,15 +576,33 @@ def has_search_key() -> bool:
 
 
 def run(*, check: bool = True, enrich: bool = True, search: bool = True, limit: int = MAX_CINEMAS_PER_RUN,
-        say=print, only: list[int] | None = None) -> Report:
+        say=print, only: list[int] | None = None, discover_cities=None, discover_mode: str = "all") -> Report:
     on = models.today()
     report = Report()
     if not has_search_key():
         report.notes.append("нет ключа ни DeepSeek, ни Anthropic, ни Perplexity: поиск недоступен")
+    if discover_cities and has_search_key():  # ручной поиск — сначала: найденное сразу и сверяется
+        discover(report, on, cities=discover_cities, mode=discover_mode, say=say)
     if check:
         check_cinemas(report, on, limit, say, only=only)
     if enrich and has_search_key():
         enrich_films(report, on)
-    if search and has_search_key():
-        discover(report, on)
+    if search and not discover_cities and has_search_key():
+        discover(report, on, say=say)
     return report
+
+
+def resolve_cities(codes) -> list[City]:
+    """slug городов и коды частей штата (yug, tsentr, zapad, sever) → города; неизвестное — ValueError."""
+    from livemusic.models import Region
+
+    cities, unknown = [], []
+    for code in codes:
+        found = list(City.objects.filter(is_active=True, region=code)) if code in Region.values else \
+            list(City.objects.filter(is_active=True, slug=code))
+        if not found:
+            unknown.append(code)
+        cities += [c for c in found if c not in cities]
+    if unknown:
+        raise ValueError("Нет таких городов или частей штата: " + ", ".join(unknown))
+    return cities

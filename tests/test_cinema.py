@@ -189,7 +189,7 @@ def bot(monkeypatch, settings):
     monkeypatch.setattr(collector, "ask_repertoire", fake_ask)
     monkeypatch.setattr(collector, "search_repertoire", fake_search_repertoire)
     monkeypatch.setattr(collector, "search_film", fake_search_film)
-    monkeypatch.setattr(collector, "discover", lambda report, on: None)
+    monkeypatch.setattr(collector, "discover", lambda report, on, **kw: None)
     monkeypatch.setattr(collector, "has_search_key", lambda: True)
     return calls
 
@@ -482,3 +482,47 @@ def test_check_only_rechecks_today(monkeypatch):
     checked.clear()
     collector.check_cinemas(collector.Report(), TODAY, only=[done.pk])
     assert checked == [done.pk]  # ручная проверка — сверяет
+
+
+def test_discover_by_cities(monkeypatch):
+    import json
+
+    import social.collectors as sc
+
+    asked = []
+
+    def fake_search_web(*, instructions, query, purpose, first):
+        asked.append((query, instructions))
+        return {"output_text": json.dumps({"cinemas": [
+            {"name": "AMC Disney Springs 24", "chain": "AMC", "city": "Lake Buena Vista",  # пригород — к Орландо
+             "website": "https://www.amctheatres.com/movie-theatres/orlando/amc-disney-springs-24"},
+            {"name": "Enzian Theater", "city": "Maitland", "website": "https://enzian.org/"},
+            {"name": "Fandango", "city": "Orlando", "website": "https://www.fandango.com/x"},  # не сайт кинотеатра
+        ]})}
+
+    monkeypatch.setattr(sc, "search_web", fake_search_web)
+    monkeypatch.setattr(collector, "budget_left", lambda: True)
+    report = collector.Report()
+    cities = collector.resolve_cities(["orlando"])
+    collector.discover(report, TODAY, cities=cities, mode="all", say=lambda *_: None)
+    found = {c.name: c.city.slug for c in report.new_cinemas}
+    assert found == {"AMC Disney Springs 24": "orlando", "Enzian Theater": "maitland"}
+    assert "Orlando" in asked[0][0] and "Не больше 20" in asked[0][1]
+    collector.discover(report, TODAY, cities=cities, mode="major", say=lambda *_: None)
+    assert "largest" in asked[1][0] and "Не больше 6" in asked[1][1]
+    assert len(report.new_cinemas) == 2  # повтор не заводит дубли
+
+    north = collector.resolve_cities(["sever"])
+    assert north and all(c.region == "sever" for c in north)
+    with pytest.raises(ValueError):
+        collector.resolve_cities(["atlantida"])
+
+
+def test_api_collect_discover(api, spawned):
+    resp = api.post("/api/v1/cinema/collect/", {"discover": ["atlantida"]}, content_type="application/json")
+    assert resp.status_code == 400 and not spawned
+    resp = api.post("/api/v1/cinema/collect/", {"discover": ["orlando", "sever"], "mode": "major"},
+                    content_type="application/json")
+    assert resp.status_code == 202
+    cmd = spawned[-1]
+    assert cmd[cmd.index("--discover") + 1:] == ["orlando", "sever", "--mode", "major"]

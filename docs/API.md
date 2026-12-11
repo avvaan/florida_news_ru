@@ -252,6 +252,7 @@ POST /api/v1/livemusic/venues/
 | Кинотеатры | `GET /cinema/cinemas/?status=draft&city=orlando&q=…`, `POST`, `PATCH /cinema/cinemas/{id}/` |
 | Репертуар | `GET /cinema/showings/?cinema=<slug>&current=1`; добавить показ — `POST /cinema/showings/` `{"cinema": "<slug>", "film": "<slug>", "times_text": "…"}` (та же пара обновляет показ, `method: "editor"`) |
 | Запустить бота вручную | `POST /cinema/collect/` `{}` — весь утренний проход; `{"cinemas": ["<slug>", …]}` — сверить только эти кинотеатры (даже если сегодня уже сверяли), `"search": false` — без поиска новых кинотеатров. Ответ 202; пока идёт прошлый проход (в том числе утренний) — 409 |
+| Найти кинотеатры в городах | `POST /cinema/collect/` `{"discover": ["orlando", "sever"], "mode": "all"}` — slug городов (как у «Живой музыки») или части штата (`yug`, `tsentr`, `zapad`, `sever`); `mode: "major"` — только крупные. Найденные заводятся черновиками и в том же проходе сверяются (до 40 за проход) |
 | Состояние бота | `GET /cinema/collect/` → `{"running": {…} или null, "last": {"started_at", "finished_at", "by", "success", "summary", "log"}}`. Проход идёт минуты |
 
 Поля фильма: `title` (название в русском прокате, иначе перевод), `original_title` (как в американском прокате —

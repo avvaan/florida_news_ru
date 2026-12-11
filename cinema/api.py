@@ -274,6 +274,11 @@ class CollectSerializer(serializers.Serializer):
                                               "Пусто — весь утренний проход")
     search = serializers.BooleanField(default=True, help_text="Искать новые кинотеатры (только для полного прохода)")
     enrich = serializers.BooleanField(default=True, help_text="Собрать описания и факты новых фильмов")
+    discover = serializers.ListField(child=serializers.SlugField(), required=False, max_length=60,
+                                     help_text="Сначала найти кинотеатры в этих городах (slug) или частях штата "
+                                               "(yug, tsentr, zapad, sever); найденные — черновики, сразу сверяются")
+    mode = serializers.ChoiceField(choices=["all", "major"], default="all",
+                                   help_text="С discover: all — все кинотеатры, major — только крупные")
 
 
 class CollectView(APIView):
@@ -295,8 +300,17 @@ class CollectView(APIView):
                 return Response({"cinemas": [f"Нет такого кинотеатра (или он в архиве): {', '.join(missing)}"]},
                                 status=status.HTTP_400_BAD_REQUEST)
             ids = list(found.values())
+        discover = ser.validated_data.get("discover") or None
+        if discover:
+            from .collector import resolve_cities
+
+            try:
+                resolve_cities(discover)
+            except ValueError as exc:
+                return Response({"discover": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
         try:
-            info = runs.start(cinemas=ids, search=ser.validated_data["search"],
+            info = runs.start(cinemas=ids, search=ser.validated_data["search"], discover=discover,
+                              mode=ser.validated_data["mode"],
                               enrich=ser.validated_data["enrich"], by=f"api:{request.user.get_username()}")
         except runs.AlreadyRunning as busy:
             return Response({"detail": "Бот уже работает — дождитесь конца", "running": busy.info},
