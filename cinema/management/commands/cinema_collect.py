@@ -58,6 +58,10 @@ class Command(BaseCommand):
             for film in report.enriched:
                 mark = "опубликован" if film in report.published else film.get_status_display()
                 say(f"  описание: {film.title} — {mark}")
+            for film in report.posters:
+                say(f"  постер: {film.title}")
+            for film in report.trailers_dropped:
+                say(f"  трейлер не найден на YouTube, ссылка убрана: {film.title}")
             for c in report.new_cinemas:
                 say(f"+ кинотеатр: {c.name} ({c.city}) — черновик")
             for note in report.notes:

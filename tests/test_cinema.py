@@ -190,6 +190,7 @@ def bot(monkeypatch, settings):
     monkeypatch.setattr(collector, "search_repertoire", fake_search_repertoire)
     monkeypatch.setattr(collector, "search_film", fake_search_film)
     monkeypatch.setattr(collector, "discover", lambda report, on, **kw: None)
+    monkeypatch.setattr("cinema.media.update_media", lambda report, on: None)  # без Википедии и YouTube
     monkeypatch.setattr(collector, "has_search_key", lambda: True)
     return calls
 
@@ -526,3 +527,89 @@ def test_api_collect_discover(api, spawned):
     assert resp.status_code == 202
     cmd = spawned[-1]
     assert cmd[cmd.index("--discover") + 1:] == ["orlando", "sever", "--mode", "major"]
+
+
+# --- Постеры и трейлеры -------------------------------------------------------
+
+class FakeResp:
+    def __init__(self, status=200, data=None):
+        self.status_code, self._data = status, data or {}
+
+    def json(self):
+        return self._data
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            import requests
+            raise requests.HTTPError(str(self.status_code))
+
+
+class FakeSession:
+    """oEmbed: живые видео — из множества alive; Википедия — заданные страницы."""
+
+    def __init__(self, alive=(), pages=()):
+        self.alive, self.pages, self.calls = set(alive), list(pages), []
+
+    def get(self, url, params=None, timeout=None):
+        self.calls.append((url, params))
+        if "oembed" in url:
+            video = params["url"].rsplit("=", 1)[-1]
+            return FakeResp(200 if video in self.alive else 404)
+        return FakeResp(200, {"query": {"pages": self.pages}})
+
+
+def wiki_page(title, description, index=1, thumb="https://upload.wikimedia.org/x/poster.jpg"):
+    return {"title": title, "description": description, "index": index, "thumbnail": {"source": thumb}}
+
+
+def test_youtube_id_and_trailer_check():
+    from cinema.media import verify_trailer, youtube_id
+
+    assert youtube_id("https://youtu.be/s1-pfiVMKAs?t=3") == "s1-pfiVMKAs"
+    assert youtube_id("https://m.youtube.com/watch?v=s1-pfiVMKAs&x=1") == "s1-pfiVMKAs"
+    assert youtube_id("https://www.youtube.com/embed/s1-pfiVMKAs") == "s1-pfiVMKAs"
+    assert youtube_id("https://www.youtube.com/watch?v=...") == ""
+    assert youtube_id("https://vimeo.com/123") == ""
+    session = FakeSession(alive={"s1-pfiVMKAs"})
+    assert verify_trailer("https://youtu.be/s1-pfiVMKAs", session) == "https://www.youtube.com/watch?v=s1-pfiVMKAs"
+    assert verify_trailer("https://www.youtube.com/watch?v=gC37e02iu4x", session) == ""  # видео нет
+
+
+def test_poster_from_wikipedia():
+    from cinema.media import find_poster
+
+    film = make_film("Супергёрл", "Supergirl", year=2026)
+    pages = [wiki_page("Supergirl (1984 film)", "1984 superhero film", 1, "https://w/1984.jpg"),
+             wiki_page("Supergirl (2026 film)", "2026 American superhero film", 2, "https://w/2026.jpg"),
+             wiki_page("Supergirl (TV series)", "American television series", 3, "https://w/tv.jpg")]
+    assert find_poster(film, FakeSession(pages=pages)) == "https://w/2026.jpg"  # того же года
+    other = [wiki_page("Superman (2025 film)", "2025 superhero film")]
+    assert find_poster(film, FakeSession(pages=other)) == ""  # другое название — не берём
+    twins = [wiki_page("Supergirl (1984 film)", "1984 film", 1, "https://w/a.jpg"),
+             wiki_page("Supergirl (1960 film)", "1960 film", 2, "https://w/b.jpg")]
+    assert find_poster(film, FakeSession(pages=twins)) == ""  # одноимённые, ни один не 2026 — не гадаем
+
+
+def test_update_media_and_card(client):
+    from cinema import media
+
+    good = make_film("Супергёрл", "Supergirl", year=2026, trailer_url="https://www.youtube.com/watch?v=s1-pfiVMKAs")
+    bad = make_film("Другой", "Other Film", trailer_url="https://www.youtube.com/watch?v=PLACEHOLDER")
+    kept = make_film("Третий", "Third Film", trailer_url="https://www.youtube.com/watch?v=zzzzzzzzzzz", reviewed=True)
+    cinema = make_cinema()
+    for film in (good, bad, kept):
+        show(film, cinema)
+    session = FakeSession(alive={"s1-pfiVMKAs"}, pages=[wiki_page("Supergirl (2026 film)", "2026 film")])
+    report = collector.Report()
+    media.update_media(report, TODAY, session)
+    good.refresh_from_db(), bad.refresh_from_db(), kept.refresh_from_db()
+    assert good.poster_url == "https://upload.wikimedia.org/x/poster.jpg" and good.media_checked_at == TODAY
+    assert bad.trailer_url == "" and report.trailers_dropped == [bad] and report.posters == [good]
+    assert kept.trailer_url.endswith("zzzzzzzzzzz")  # проверенное редакцией бот не трогает
+    n = len(session.calls)
+    media.update_media(collector.Report(), TODAY, session)
+    assert len(session.calls) == n  # сегодня уже проверяли — не ходим снова
+
+    html = page(client)
+    assert 'alt="Постер фильма «Супергёрл»"' in html
+    assert "youtube.com/results?search_query=Other+Film+official+trailer" in html  # нет трейлера — поиск
