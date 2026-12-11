@@ -66,9 +66,9 @@ class ListingAdmin(admin.ModelAdmin):
     list_filter = ("category__kind", "category", "specialty", "is_recommended", "is_partner", "from_owner", "is_active",
                    "region")
     list_editable = ("is_recommended", "is_partner", "is_active")
-    search_fields = ("name", "description", "city", "address", "editor_note")
+    search_fields = ("name", "description", "city", "address", "editor_note", "email")
     fieldsets = (
-        (None, {"fields": ("category", "specialty", "name", "description", "url", "phone")}),
+        (None, {"fields": ("category", "specialty", "name", "description", "url", "phone", "email")}),
         ("Где и когда", {"fields": ("address", "city", "region", "hours", "languages")}),
         ("Показ", {"fields": ("is_recommended", "is_partner", "is_active", "order", "guide_slug", "from_owner", "editor_note"),
                    "description": "Платное размещение обязательно отмечайте «партнёр»: читатели видят метку."}),

@@ -25,3 +25,8 @@ PATH=/usr/local/bin:/usr/bin:/bin
 # 12:23 UTC = 7:23 зимой / 8:23 летом по Флориде — после утреннего сбора новостей. Расход — не больше
 # LIVEMUSIC_BUDGET_PER_DAY ($0.50 по умолчанию); итог каждого утра — в ~/florida-livemusic.log.
 23 12 * * * cd /home/deploy/florida && docker compose exec -T web python manage.py livemusic_collect >> "$HOME/florida-livemusic.log" 2>&1
+
+# Рассылка-приглашение бизнесам из справочника (outreach/): до 20 писем в день с ящика из «Почта → Настройки
+# почты», каждому бизнесу один раз. 14:17 UTC = 9:17 зимой / 10:17 летом по Флориде — рабочее утро.
+# Пока в админке не стоит галочка «рассылка включена», команда ничего не отправляет.
+17 14 * * * cd /home/deploy/florida && docker compose exec -T web python manage.py send_outreach >> "$HOME/florida-outreach.log" 2>&1

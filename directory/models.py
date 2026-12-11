@@ -91,6 +91,11 @@ class Listing(Translatable):
     description = models.TextField("описание", blank=True, help_text="2–4 предложения: чем полезен, для кого")
     url = models.URLField("сайт", max_length=500, blank=True)
     phone = models.CharField("телефон", max_length=40, blank=True)
+    email = models.EmailField(
+        "e-mail бизнеса", blank=True,
+        help_text="На сайте не показывается. Нужен для рассылки-приглашения; пустой — ищем на сайте бизнеса",
+    )
+    email_checked_at = models.DateTimeField("e-mail искали на сайте", null=True, blank=True, editable=False)
     address = models.CharField("адрес", max_length=200, blank=True)
     city = models.CharField("город", max_length=80, blank=True)
     region = models.ForeignKey(
@@ -141,6 +146,10 @@ class Listing(Translatable):
 
     def __str__(self):
         return self.name
+
+    def save(self, *args, **kwargs):
+        self.email = self.email.strip().lower()
+        super().save(*args, **kwargs)
 
     def get_absolute_url(self):
         """Своя страница с отзывами — только у бизнесов; официальные ссылки ведут на свой сайт."""

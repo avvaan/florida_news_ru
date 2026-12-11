@@ -92,6 +92,7 @@ INSTALLED_APPS = [
     "agents",
     "lenta",
     "inbox",
+    "outreach",
     "rest_framework",
     "rest_framework.authtoken",
     "drf_spectacular",
