@@ -260,3 +260,122 @@ def test_cinema_from_search():
 def test_title_key():
     assert models.title_key("The Chase (2026)") == models.title_key("Chase") == "chase"
     assert models.title_key("Avatar: Fire and Ash 3D") == models.title_key("Avatar Fire and Ash IMAX")
+
+
+# --- Agent API, MCP и /ask ----------------------------------------------------
+
+@pytest.fixture
+def api(client, django_user_model):
+    staff = django_user_model.objects.create_user("editor", password="x", is_staff=True)
+    client.force_login(staff)
+    return client
+
+
+def test_agent_api_films_and_cinemas(api, client):
+    resp = api.post("/api/v1/cinema/films/", {"title": "Погоня", "original_title": "The Chase", "genres": ["boevik"],
+                                              "facts": [{"text": "Факт без ссылки на источник.", "source": ""}]},
+                    content_type="application/json")
+    assert resp.status_code == 400 and "facts" in resp.json()  # факт без источника не принимается
+    resp = api.post("/api/v1/cinema/films/", {"title": "Погоня", "original_title": "The Chase", "genres": ["boevik"],
+                                              "description": "Коротко."}, content_type="application/json")
+    film = resp.json()
+    assert resp.status_code == 201 and film["status"] == "draft" and film["origin"] == "admin"
+    resp = api.post(f"/api/v1/cinema/films/{film['id']}/publish/")
+    assert resp.status_code == 400 and "описания" in resp.json()["detail"]
+    api.patch(f"/api/v1/cinema/films/{film['id']}/", {"description": "Описание фильма. " * 10, "facts": FACTS},
+              content_type="application/json")
+    assert api.post(f"/api/v1/cinema/films/{film['id']}/publish/").json()["status"] == "published"
+    assert api.post(f"/api/v1/cinema/films/{film['id']}/review/").json()["reviewed"] is True
+    assert Film.objects.get().facts_text.startswith("Сцену погони")
+
+    resp = api.post("/api/v1/cinema/cinemas/", {"name": "Indie Screen", "website": "https://indie.example.com/"},
+                    content_type="application/json")
+    cinema = resp.json()
+    assert resp.status_code == 201 and cinema["status"] == "draft"
+    assert api.post(f"/api/v1/cinema/cinemas/{cinema['id']}/publish/").status_code == 400  # нет города
+    api.patch(f"/api/v1/cinema/cinemas/{cinema['id']}/", {"city": "orlando"}, content_type="application/json")
+    assert api.post(f"/api/v1/cinema/cinemas/{cinema['id']}/publish/").json()["status"] == "published"
+
+    data = {"cinema": cinema["slug"], "film": film["slug"], "times_text": "пт 19:00"}
+    assert api.post("/api/v1/cinema/showings/", data, content_type="application/json").status_code == 201
+    data["times_text"] = "пт 20:00"
+    api.post("/api/v1/cinema/showings/", data, content_type="application/json")  # та же пара — обновление
+    showing = Showing.objects.get()
+    assert showing.times_text == "пт 20:00" and showing.method == "editor" and showing.last_seen == TODAY
+    assert api.get("/api/v1/cinema/films/?now_showing=1").json()["results"][0]["now_showing"] is True
+
+    client.logout()
+    assert client.get("/api/v1/cinema/films/").status_code in (401, 403)  # только сотрудникам
+
+
+def test_movies_for_agents(monkeypatch):
+    from agents import data
+
+    monkeypatch.setattr(data, "today", lambda: TODAY)
+    orlando, miami = make_cinema(address="1 Main St"), make_cinema("Miami Cinema", city="miami")
+    chase = make_film(director="Джон Доу", year=2026)
+    show(chase, orlando, times_text="пт 19:30", method="site", source_url="https://test.example.com/")
+    show(chase, miami, method="search")
+    show(make_film("Мультик", "Toon", genres=["multfilm"], rating="PG"), miami)
+    show(make_film("Черновик", "Draft", status="draft"), miami)
+
+    found = data.movies(lang="ru")
+    assert [i["title"] for i in found["items"]] == ["Погоня", "Мультик"]  # больше кинотеатров — выше
+    item = found["items"][0]
+    assert item["type"] == "movie" and item["original_title"] == "The Chase" and item["cinemas_count"] == 2
+    assert item["facts"][0]["source"] == "https://ex.com/a" and item["verification"]["status"] == "film_collected"
+    assert {s["source"] for s in item["showing_at"]} == {"cinema_site", "search"}
+    assert item["url"].endswith(f"/chto-posmotret/#{chase.anchor}")
+    assert [s["cinema"] for s in data.movies("Orlando")["items"][0]["showing_at"]] == ["Test Cinema 12"]
+    assert [i["title"] for i in data.movies(kids=True)["items"]] == ["Мультик"]
+    assert [i["title"] for i in data.movies(query="Доу")["items"]] == ["Погоня"]
+    assert data.movies("Atlanta")["items"] == []
+    with pytest.raises(data.BadArgument):
+        data.movies(genre="nope")
+    assert [i["title"] for i in data.search("погоня", "cinema")["items"]] == ["Погоня"]
+    assert data.site_info()["forms"]["add_cinema"].endswith("/chto-posmotret/dobavit/")
+
+
+def test_mcp_movies_tool(client):
+    from tests.test_mcp import call, rpc
+
+    show(make_film(), make_cinema())
+    names = {t["name"] for t in rpc(client, "tools/list")[1]["result"]["tools"]}
+    assert "movies" in names
+    result = call(client, "movies", {"city": "Orlando"})
+    assert "Погоня" in json_text(result)
+
+
+def json_text(result) -> str:
+    import json
+
+    return json.dumps(result, ensure_ascii=False)
+
+
+def test_ask_routes_cinema_questions():
+    from agents import ask
+
+    assert ask.rule_triage("Где идёт фильм Дюна в Орландо?").topic == "cinema"
+    assert ask.rule_triage("What movies are playing in Miami?").topic == "cinema"
+    assert ask.rule_triage("Что посмотреть в Ки-Уэсте?").topic == "places"
+    assert ask.CINEMA_WORDS.match("фильм") and not ask.CINEMA_WORDS.match("дюна")
+
+
+def test_ask_answers_from_movies(monkeypatch):
+    from django.core.cache import cache
+
+    from core.models import SiteSettings
+    from tests.test_ask import run
+
+    cache.clear()
+    SiteSettings.objects.update_or_create(pk=1, defaults={"ask_enabled": True})
+    monkeypatch.setattr("pipeline.ai.get_client", lambda *a, **kw: pytest.fail("настоящая модель"))
+    monkeypatch.setattr("agents.data.today", lambda: TODAY)
+    show(make_film(), make_cinema())
+    show(make_film("Другой", "Other Film"), make_cinema("Second Cinema"))
+    result, ai = run("Где идёт погоня?", triage={"topic": "cinema", "keywords_ru": "идёт погоня"},
+                     answer="«Погоня» идёт в Test Cinema 12 [1].")
+    assert result.status == "answered" and result.sources[0]["type"] == "movie"
+    prompt = ai.prompt()
+    assert prompt.index("[1] movie: Погоня") < prompt.index("movie: Другой")  # названный фильм — первым
+    assert "Сцену погони" in prompt and "https://ex.com/a" in prompt

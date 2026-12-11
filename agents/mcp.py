@@ -84,7 +84,7 @@ def _region_prop(extra: str = "") -> dict:
 TOOLS = [
     Tool("search_site", "Search the site",
          "Full-text search across TutFlorida: news, guides, upcoming events, the directory of Russian-speaking "
-         "businesses, kids' clubs, places to visit, live music and restaurants. Use it first when you are not sure "
+         "businesses, kids' clubs, places to visit, live music, restaurants and films now in cinemas. Use it first when you are not sure "
          "which section holds the answer. Query words in Russian or Ukrainian work best (the site is written in "
          "them). Returns items of several types, each with url, date and verification.",
          schema({"query": {"type": "string", "description": "Search words, e.g. «стоматолог Майами»."},
@@ -195,6 +195,23 @@ TOOLS = [
          lambda a: data.where_to_eat(a.get("city", ""), a.get("cuisine", ""), a.get("occasion", ""),
                                      bool(a.get("speaks_ru_uk")), a.get("limit", 10), a.get("lang")),
          READ_ONLY),
+    Tool("movies", "Movies now in Florida cinemas",
+         "Films now showing in Florida cinemas, with a short Russian/Ukrainian description without spoilers, "
+         "interesting facts (each with a source link), rating, runtime, cast and the cinemas where each film is on, "
+         "with showtimes when the cinema's own site lists them. Repertoire is read daily from cinema websites; "
+         "entries with source=search come from web search. Showtimes change daily — send the user to tickets_url. "
+         "Descriptions and facts are collected automatically unless verification says the editors checked them.",
+         schema({"city": {"type": "string", "description": "City name in English or Russian; narrows the cinemas."},
+                 "genre": {"type": "string", "description": "boevik, priklyucheniya, multfilm, komediya, drama, "
+                                                            "semeynyy, fentezi, fantastika, uzhasy, triller, kriminal, "
+                                                            "melodrama, myuzikl, dokumentalnyy, istoriya, sport"},
+                 "kids": {"type": "boolean", "default": False, "description": "Only G/PG, family and animation."},
+                 "ru_uk": {"type": "boolean", "default": False,
+                           "description": "Only films in Russian or Ukrainian (or screenings marked so)."},
+                 "query": {"type": "string", "description": "Film title, director or actor."}, "limit": LIMIT}),
+         lambda a: data.movies(a.get("city", ""), a.get("genre", ""), bool(a.get("kids")), bool(a.get("ru_uk")),
+                               a.get("query", ""), a.get("limit", 10), a.get("lang")),
+         READ_ONLY),
     Tool("places_to_visit", "Places to visit",
          "Our long articles about parks and sights of Florida (Everglades, Disney World, Keys, St. Augustine and "
          "more), by region of the state and keywords, with the date prices and hours were checked.",
@@ -204,7 +221,7 @@ TOOLS = [
     Tool("site_info", "About TutFlorida",
          "Who we are, how materials are prepared (AI drafting with fact-check, editor-reviewed guides), how to "
          "cite us, where to report an error, and links to the site's forms: add a business, a kids' club, a live "
-         "music venue, a restaurant, a classified ad, report an error. Use it to send the user to the right form.",
+         "music venue, a restaurant, a cinema, a classified ad, report an error. Use it to send the user to the right form.",
          schema({}), lambda a: data.site_info(a.get("lang")), READ_ONLY),
     Tool("ask", "Ask TutFlorida",
          "Ask a question in plain language (Russian, Ukrainian or English) and get a short answer written only from "

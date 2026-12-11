@@ -234,6 +234,41 @@ POST /api/v1/livemusic/venues/
 устареть», больше 365 — ресторан не виден на сайте; `publish` такую запись не публикует (сначала `verify`).
 Не выдумывайте цены, часы и поводы: неизвестное — пусто, на сайте будет «не указано».
 
+## Что посмотреть — `/cinema/films/`, `/cinema/cinemas/`, `/cinema/showings/`
+
+Фильмы в прокате Флориды: страница `/chto-posmotret/`, `page_url` ведёт к карточке в списке. Репертуар и описания
+фильмов ведёт бот (`cinema_collect`, каждое утро): читает страницы сеансов на сайтах кинотеатров (не прочитал —
+берёт репертуар из поиска, `method: "search"`), заводит новые фильмы и собирает о них описание и факты с
+источниками. Фильм с описанием и не меньше 2 фактов публикуется сам (`CINEMA_AUTOPUBLISH_FILMS`). Помощнику
+остаётся проверять то, что собрал бот, и добавлять кинотеатры.
+
+| Действие | Запрос |
+|---|---|
+| Фильмы в прокате, ещё не проверенные | `GET /cinema/films/?now_showing=1&reviewed=0` |
+| Изменить фильм | `PATCH /cinema/films/{id}/` |
+| Отметить «проверено редакцией» | `POST /cinema/films/{id}/review/` (после этого бот карточку не переписывает) |
+| Собрать описание заново ботом | `POST /cinema/films/{id}/re_enrich/` |
+| Опубликовать / снять / скрыть | `POST …/{id}/publish/`, `…/unpublish/`, `…/archive/` (у фильмов и кинотеатров) |
+| Кинотеатры | `GET /cinema/cinemas/?status=draft&city=orlando&q=…`, `POST`, `PATCH /cinema/cinemas/{id}/` |
+| Репертуар | `GET /cinema/showings/?cinema=<slug>&current=1`; добавить показ — `POST /cinema/showings/` `{"cinema": "<slug>", "film": "<slug>", "times_text": "…"}` (та же пара обновляет показ, `method: "editor"`) |
+
+Поля фильма: `title` (название в русском прокате, иначе перевод), `original_title` (как в американском прокате —
+по нему бот узнаёт фильм в репертуаре), `year`, `runtime_min`, `rating` (`G`, `PG`, `PG-13`, `R`, `NC-17`, `NR`),
+`genres` (`boevik`, `priklyucheniya`, `multfilm`, `komediya`, `drama`, `semeynyy`, `fentezi`, `fantastika`,
+`uzhasy`, `triller`, `kriminal`, `melodrama`, `myuzikl`, `dokumentalnyy`, `istoriya`, `sport`, `drugoe`),
+`director`, `cast`, `countries`, `language` (код языка оригинала: `en`, `ru`, `uk`…), `description` (3–4
+предложения без спойлеров; для `publish` — от 100 знаков), `facts` (`[{"text": "…", "source": "https://…"}]`,
+у каждого факта — источник; для `publish` — не меньше 2), `trailer_url`, `poster_url` (только с правом на
+использование). Украинский: `title_uk`, `description_uk`, `facts_text_uk` (факты по одному на строку, в том же
+порядке) — не прислали, переведёт ИИ.
+
+Поля кинотеатра: `name`, `chain`, `description`, `shows_ru_uk`, `city` (slug, как у «Живой музыки»), `address`,
+`lat`, `lng`, `phone`, `website`, `showtimes_url` (страница сеансов — её читает бот), `editor_note`. Для `publish`
+нужен город. Только для чтения: `last_checked_at`, `checked_on_site`.
+
+Фильм виден в кинотеатре, пока его видели в репертуаре за последние 7 дней (`SHOWING_DAYS` в `cinema/models.py`).
+Не выдумывайте факты: факт без источника не нужен.
+
 ## Комментарии и отзывы — `/comments/`
 
 `GET /comments/?status=pending&article=12&listing=5&reported=1`. Ответ от редакции:
@@ -262,7 +297,7 @@ POST /api/v1/livemusic/venues/
 ## Правила для агента
 
 1. Перед созданием проверьте дубль: `GET /articles/?q=…`, `GET /events/?q=…`, `GET /directory/listings/?q=…`,
-   `GET /livemusic/venues/?q=…`, `GET /food/restaurants/?q=…`.
+   `GET /livemusic/venues/?q=…`, `GET /food/restaurants/?q=…`, `GET /cinema/films/?q=…`, `GET /cinema/cinemas/?q=…`.
 2. Новости пишите своими словами, со ссылкой на первоисточник в `sources`.
 3. У чужих фото и видео всегда указывайте `credit`; не берите фото с водяными знаками фотостоков.
 4. Платное размещение в справочнике — только с `is_partner: true`.

@@ -34,7 +34,7 @@ def _lines() -> list[str]:
     from guides.models import Guide
     from news.feeds import feed_links
     from news.models import Article
-    from news.sitemaps import (ClassifiedSitemap, DestinationSitemap, FoodSitemap, KidsSitemap,
+    from news.sitemaps import (CinemaSitemap, ClassifiedSitemap, DestinationSitemap, FoodSitemap, KidsSitemap,
                                LiveMusicSitemap)
     from directory.models import Category
 
@@ -99,6 +99,9 @@ def _lines() -> list[str]:
     if FoodSitemap().items():
         lines.append(_link("Где поесть", reverse("food:list"),
                            "restaurants and cafes by city, cuisine and occasion; each card shows its last check"))
+    if CinemaSitemap().items():
+        lines.append(_link("Что посмотреть", reverse("cinema:list"),
+                           "films now in Florida cinemas with descriptions and sourced facts; repertoire checked daily"))
 
     destinations = [d for d in DestinationSitemap().items() if not isinstance(d, str)]
     if destinations:
