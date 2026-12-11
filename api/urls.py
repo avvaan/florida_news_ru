@@ -44,6 +44,7 @@ urlpatterns = [
     path("v1/covers/", views.CoversView.as_view(), name="api-covers"),
     path("v1/immigration/update/", immigration_api.UpdateView.as_view(), name="api-immigration-update"),
     path("v1/immigration/sources/", immigration_api.SourcesView.as_view(), name="api-immigration-sources"),
+    path("v1/cinema/collect/", cinema_api.CollectView.as_view(), name="api-cinema-collect"),
     path("v1/", include(router.urls)),
     path("schema/", SpectacularAPIView.as_view(), name="api-schema"),
     path("docs/", SpectacularSwaggerView.as_view(url_name="api-schema"), name="api-docs"),
