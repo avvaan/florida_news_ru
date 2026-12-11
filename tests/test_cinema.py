@@ -613,3 +613,18 @@ def test_update_media_and_card(client):
     html = page(client)
     assert 'alt="Постер фильма «Супергёрл»"' in html
     assert "youtube.com/results?search_query=Other+Film+official+trailer" in html  # нет трейлера — поиск
+
+
+def test_same_cinema_found_in_other_city_is_not_duplicated():
+    epic = make_cinema("Epic Theatres at Lee Vista with Epic XL", website="https://www.epictheatres.com/lee-vista")
+    sanford = City.objects.get(slug="sanford")
+    assert collector.find_existing("Epic Theatres at Lee Vista", sanford, "") == epic  # другой город, без приписки
+    assert collector.find_existing("Lee Vista Cinema", sanford, "https://epictheatres.com/lee-vista/") == epic
+    assert collector.find_existing("Universal Cinemark at CityWalk and XD", sanford, "") is None
+    # главная сети — не признак того же кинотеатра
+    make_cinema("CMX Brickell City Centre", website="https://www.cmxcinemas.com")
+    assert collector.find_existing("CMX Cinemas Daytona & IMAX", sanford, "https://www.cmxcinemas.com/") is None
+    # одна страница сети на все кинотеатры — разные кинотеатры не склеиваются
+    epic.website = "https://www.epictheatres.com/our-theatres"
+    epic.save()
+    assert collector.find_existing("Epic Theatres of Clermont", sanford, "https://www.epictheatres.com/our-theatres") is None

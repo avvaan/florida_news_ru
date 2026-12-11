@@ -24,6 +24,7 @@ import hashlib
 import json
 import logging
 import re
+from urllib.parse import urlparse
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
@@ -521,13 +522,32 @@ def _city(value) -> City | None:
                 None)
 
 
+# Приписки, которыми поиск по-разному называет один кинотеатр: «… and XD», «… & IMAX», «… with Epic XL», «12».
+NAME_NOISE = re.compile(r"\b(and|with|at|of|the|xd|imax|rpx|screenx|4dx|dbox|epic xl|xl|dine in|dine|"
+                        r"luxury|cinemas?|theatres?|theaters?|movies?|grill|\d+)\b")
+
+
+def cinema_key(name: str) -> str:
+    value = re.sub(r"[^a-z0-9]+", " ", title_key(name.replace("&", " and ")))
+    return " ".join(NAME_NOISE.sub(" ", value).split())
+
+
 def find_existing(name: str, city: City, website: str) -> Cinema | None:
-    if website:
-        target = normalize_url(website)
-        for cinema in Cinema.objects.filter(city=city).exclude(website=""):
-            if normalize_url(cinema.website) == target:
+    """Тот же кинотеатр в любом городе: поиск по соседним городам возвращает один и тот же кинотеатр.
+
+    Совпадение — та же страница кинотеатра (не главная сети) и общее слово в названии, или то же название без
+    приписок.
+    """
+    key = cinema_key(name)
+    if website and urlparse(website).path.strip("/"):
+        target, words = normalize_url(website), set(key.split()[1:])  # первое слово — обычно сеть
+        for cinema in Cinema.objects.exclude(website=""):
+            # у сети бывает одна страница на все кинотеатры — нужно ещё общее слово в названии, кроме сети
+            if normalize_url(cinema.website) == target and words & set(cinema_key(cinema.name).split()[1:]):
                 return cinema
-    return Cinema.objects.filter(name__iexact=name, city=city).first()
+    if not key:
+        return Cinema.objects.filter(name__iexact=name, city=city).first()
+    return next((c for c in Cinema.objects.only("pk", "name") if cinema_key(c.name) == key), None)
 
 
 def cinema_from_search(raw: dict, query: str, on: date, near: City | None = None) -> Cinema | None:
