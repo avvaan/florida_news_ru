@@ -42,6 +42,15 @@ envVarGroups:
         sync: false
       - key: TELEGRAM_CHANNEL_URL      # пусто — кнопки «Подписаться» не показываются
         sync: false
+      # Почта для рассылки бизнесам (ящик info@tutflorida.com; включается галочкой в админке)
+      - key: EMAIL_HOST
+        sync: false
+      - key: EMAIL_PORT
+        sync: false
+      - key: EMAIL_HOST_USER
+        sync: false
+      - key: EMAIL_HOST_PASSWORD
+        sync: false
       # Картинки из форм (афиша): проверка — Claude со зрением, хранение — ImageKit
       - key: ANTHROPIC_API_KEY
         sync: false
@@ -81,6 +90,20 @@ services:
     schedule: "7 11,22 * * *"        # дважды в день: 11:07 и 22:07 UTC = 7:07 и 18:07 во Флориде (летом; зимой на час раньше)
     buildCommand: pip install -r requirements.txt
     startCommand: python manage.py run_pipeline
+    envVars:
+      - fromGroup: florida-shared
+      - key: DATABASE_URL
+        fromDatabase: { name: florida-db, property: connectionString }
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+
+  - type: cron
+    name: florida-outreach
+    runtime: python
+    plan: starter
+    schedule: "17 14 * * *"          # раз в день, 14:17 UTC = 10:17 во Флориде (летом; зимой 9:17): рабочее утро
+    buildCommand: pip install -r requirements.txt
+    startCommand: python manage.py send_outreach
     envVars:
       - fromGroup: florida-shared
       - key: DATABASE_URL

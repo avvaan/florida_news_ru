@@ -74,6 +74,7 @@ INSTALLED_APPS = [
     "events",
     "classifieds",
     "comments",
+    "outreach",
     "rest_framework",
     "rest_framework.authtoken",
     "drf_spectacular",
@@ -168,6 +169,17 @@ LOGGING = {
 }
 
 # --- Сбор новостей -----------------------------------------------------------
+
+# Почта (рассылка бизнесам): SMTP ящика info@tutflorida.com. Без EMAIL_HOST письма не уходят.
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", EMAIL_PORT == 465)
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", not EMAIL_USE_SSL)
+EMAIL_TIMEOUT = 30
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "tutflorida.com <info@tutflorida.com>")
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
 
 FETCH_USER_AGENT = os.environ.get(
     "FETCH_USER_AGENT",

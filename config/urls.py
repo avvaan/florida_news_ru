@@ -36,6 +36,7 @@ urlpatterns = [
     path("afisha/", include("events.urls")),
     path("obyavleniya/", include("classifieds.urls")),
     path("comments/", include("comments.urls")),
+    path("otpiska/", include("outreach.urls")),
     path("dmca/", core_views.dmca, name="core-dmca"),
     path("corrections/", core_views.corrections, name="core-corrections"),
     path("", include("news.urls")),

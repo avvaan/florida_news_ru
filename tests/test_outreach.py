@@ -1,0 +1,138 @@
+"""Рассылка бизнесам: поиск e-mail, лимит в день, один раз каждому, отписка, страница в админке."""
+
+from datetime import timedelta
+from unittest import mock
+
+import pytest
+from django.contrib.auth.models import User
+from django.core import mail
+from django.test import override_settings
+from django.utils import timezone
+
+from directory.models import Category, Listing
+from outreach import finder, mailer
+from outreach.models import OptOut, OutreachEmail, OutreachSettings
+
+from .helpers import FakeResponse
+
+pytestmark = pytest.mark.django_db
+REAL_FIND_EMAIL = finder.find_email
+
+SMTP = {"EMAIL_HOST": "smtp.test", "EMAIL_HOST_USER": "info@tutflorida.com", "EMAIL_HOST_PASSWORD": "x",
+        "EMAIL_BACKEND": "django.core.mail.backends.locmem.EmailBackend"}
+
+
+@pytest.fixture(autouse=True)
+def no_network():
+    """Справочник засеян настоящими бизнесами — в тестах их сайты не открываем."""
+    with mock.patch.object(finder, "find_email", return_value="") as fake:
+        yield fake
+
+
+@pytest.fixture
+def enabled():
+    conf = OutreachSettings.load()
+    conf.enabled, conf.per_day, conf.postal_address = True, 3, "1 Test St, Orlando, FL 32801"
+    conf.save()
+    with override_settings(**SMTP):
+        yield conf
+
+
+def business(n, email="", **kw):
+    cat = Category.objects.filter(kind=Category.Kind.BUSINESS).first()
+    return Listing.objects.create(category=cat, name=f"Бизнес {n}", email=email, **kw)
+
+
+def test_extract_emails_prefers_own_domain_and_drops_junk():
+    page = ('<a href="mailto:Info@Smile.com?subject=hi">x</a> anna@gmail.com someone@other.com '
+            'logo@2x.png bad@sentry.io')
+    assert finder.extract_emails(page, "smile.com") == ["info@smile.com", "anna@gmail.com"]
+
+
+def test_platform_and_deep_pages_are_not_scanned():
+    assert not finder.scannable("https://www.facebook.com/smile")
+    assert not finder.scannable("https://www.adventhealth.com/doctors/someone-123")
+    assert not finder.scannable("https://big.org/a/b/c")
+    assert finder.scannable("https://smile.com/")
+
+
+def test_find_email_follows_contact_link():
+    pages = {
+        "https://smile.com/": FakeResponse(b'<a href="/contact-us">Contact</a>', headers={"Content-Type": "text/html"}),
+        "https://smile.com/contact-us": FakeResponse(b"Write: hello@smile.com", headers={"Content-Type": "text/html"}),
+    }
+    session = mock.Mock()
+    session.get.side_effect = lambda url, **kw: pages.get(url, FakeResponse(b"", status=404))
+    robots = mock.Mock(allowed=lambda url: True)
+    assert REAL_FIND_EMAIL("https://smile.com/", session, robots) == "hello@smile.com"
+
+
+def test_sends_daily_limit_once_per_business_with_unsubscribe(enabled):
+    for n in range(5):
+        business(n, email=f"b{n}@shop{n}.com")
+    business(9, email="owner@x.com", from_owner=True)
+
+    result = mailer.run()
+    assert result.sent == 3 and len(mail.outbox) == 3
+    msg = mail.outbox[0]
+    assert msg.to == ["b0@shop0.com"]
+    assert "Бизнес 0" in msg.body and "/otpiska/" in msg.body and "1 Test St" in msg.body
+    assert msg.extra_headers["List-Unsubscribe"].startswith("<http")
+
+    # Повторный запуск в тот же день — лимит исчерпан.
+    assert mailer.run().sent == 0
+    # Назавтра — только оставшиеся, тем, кому писали, второй раз не пишем; «от владельца» — никогда.
+    OutreachEmail.objects.update(created_at=timezone.now() - timedelta(days=1))
+    assert mailer.run().sent == 2
+    assert sorted(m.to[0] for m in mail.outbox[3:]) == ["b3@shop3.com", "b4@shop4.com"]
+    assert mailer.queue().count() == 0
+
+
+def test_disabled_or_no_smtp_sends_nothing(enabled):
+    business(1, email="a@a.com")
+    enabled.enabled = False
+    enabled.save()
+    assert mailer.run().sent == 0
+    enabled.enabled = True
+    enabled.save()
+    with override_settings(EMAIL_HOST=""):
+        assert "SMTP" in mailer.run().notes[0]
+    assert mail.outbox == []
+
+
+def test_unsubscribe_needs_post_and_blocks_future_mail(client, enabled):
+    listing = business(1, email="a@a.com")
+    mailer.run()
+    record = OutreachEmail.objects.get()
+    assert client.get(f"/otpiska/{record.token}/").status_code == 200
+    assert not OptOut.objects.exists()
+    client.post(f"/otpiska/{record.token}/")
+    assert OptOut.objects.filter(email="a@a.com").exists()
+
+    other = business(2, email="A@a.com")  # тот же адрес у другой записи
+    assert other.email == "a@a.com"
+    assert listing not in mailer.queue() and other not in mailer.queue()
+
+
+def test_run_looks_up_emails_when_queue_is_short(enabled, no_network):
+    Listing.objects.update(email_checked_at=timezone.now())  # засеянные уже проверены
+    listing = business(1, url="https://shop.com/")
+    no_network.return_value = "hi@shop.com"
+    result = mailer.run()
+    listing.refresh_from_db()
+    assert listing.email == "hi@shop.com" and listing.email_checked_at
+    assert result.emails_found == 1 and result.sent == 1
+
+
+def test_admin_page_shows_queue_and_preview(client, enabled):
+    business(1, email="a@a.com")
+    admin = User.objects.create_superuser("boss", "boss@tutflorida.com", "pw")
+    client.force_login(admin)
+    page = client.get("/admin/outreach/outreachemail/")
+    assert page.status_code == 200
+    html = page.content.decode()
+    assert "Рассылка бизнесам" in html and "a@a.com" in html and "Здравствуйте!" in html
+
+    client.post("/admin/outreach/outreachemail/send-test/")
+    assert mail.outbox[-1].to == ["boss@tutflorida.com"] and mail.outbox[-1].subject.startswith("[ТЕСТ]")
+    assert not OutreachEmail.objects.exists()
