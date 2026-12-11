@@ -635,3 +635,26 @@ def test_same_cinema_found_in_other_city_is_not_duplicated():
     epic.website = "https://www.epictheatres.com/our-theatres"
     epic.save()
     assert collector.find_existing("Epic Theatres of Clermont", sanford, "https://www.epictheatres.com/our-theatres") is None
+
+
+def test_morning_check_every_three_days(monkeypatch):
+    from datetime import timedelta as td
+
+    from django.utils import timezone
+
+    from cinema.models import RepertoireCheck
+
+    checked = []
+    monkeypatch.setattr(collector, "check_cinema", lambda cinema, *a: checked.append(cinema.name))
+    monkeypatch.setattr(collector, "budget_left", lambda: True)
+    make_cinema("Two Days", last_checked_at=TODAY - td(days=2))
+    make_cinema("Three Days", last_checked_at=TODAY - td(days=3))
+    failed = make_cinema("Failed Yesterday")  # сверить не вышло — дата сверки пустая, но попытка была
+    RepertoireCheck.objects.filter(pk=RepertoireCheck.objects.create(cinema=failed, result="failed").pk).update(
+        created_at=timezone.now() - td(days=1))
+    old = make_cinema("Failed Long Ago")
+    RepertoireCheck.objects.filter(pk=RepertoireCheck.objects.create(cinema=old, result="failed").pk).update(
+        created_at=timezone.now() - td(days=3))
+    make_cinema("Brand New")
+    collector.check_cinemas(collector.Report(), TODAY)
+    assert sorted(checked) == ["Brand New", "Failed Long Ago", "Three Days"]
