@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Сообщить об ошибке" %} — {% if film %}{{ film.tr.title }}{% else %}{{ cinema.name }}{% endif %} — {{ site_name }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block content %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="{% translate "Навигация" %}">
+    <a href="{% url 'news:home' %}">{% translate "Главная" %}</a><span aria-hidden="true">/</span><a href="{% url 'cinema:list' %}">{% translate "Что посмотреть" %}</a>
+  </nav>
+  <section class="story story--page dir-form">
+    <h1 class="story__title">{% translate "Сообщить об ошибке" %}</h1>
+    <p class="story__lede"><a href="{{ obj.get_absolute_url }}">{% if film %}{{ film.tr.title }}{% else %}{{ cinema.name }}{% endif %}</a>{% if cinema.city %}, {{ cinema.city.tr.name }}{% endif %}</p>
+    {% if sent %}
+    <p class="kids-report__ok" role="status">{% translate "Спасибо! Редакция проверит карточку." %}</p>
+    <p class="kids__actions"><a class="btn" href="{{ obj.get_absolute_url }}">{% translate "К разделу «Что посмотреть»" %}</a></p>
+    {% else %}
+    <form class="dir-form__form" method="post" action="{{ obj.get_report_url }}">
+      {% csrf_token %}
+      <div class="dir-form__trap" aria-hidden="true"><label for="id_company">{% translate "Компания" %}</label>{{ form.company }}</div>
+      <fieldset class="dir-form__field kids-report__reasons"><legend>{{ form.reason.label }}</legend>{{ form.reason }}{% for e in form.reason.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}</fieldset>
+      {% include "classifieds/_field.html" with field=form.comment %}
+      {% include "classifieds/_field.html" with field=form.contact %}
+      <button class="btn" type="submit">{% translate "Отправить" %}</button>
+    </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

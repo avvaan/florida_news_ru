@@ -44,6 +44,7 @@ class AICall(models.Model):
         IMMIGRATION_ANSWER = "imm_answer", "иммиграционный помощник: ответ"
         LIVEMUSIC = "livemusic", "живая музыка: сбор расписаний"
         FOOD = "food", "где поесть: сбор ресторанов"
+        CINEMA = "cinema", "что посмотреть: кино"
         ASK_TRIAGE = "ask_triage", "вопросы ИИ-агентов (/ask): разбор"
         ASK_ANSWER = "ask_answer", "вопросы ИИ-агентов (/ask): ответ"
 

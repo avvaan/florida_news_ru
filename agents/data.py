@@ -116,6 +116,14 @@ NOTES = {
                                   "звіряйтеся з першоджерелами.",
                             "en": "Written with AI; the automatic fact-check raised doubts — check the primary "
                                   "sources."},
+    "film_collected": {"ru": "Описание и факты собраны автоматически по открытым источникам {on} (у каждого факта — "
+                             "ссылка); редакцией не проверено.",
+                       "uk": "Опис і факти зібрано автоматично з відкритих джерел {on} (у кожного факту — "
+                             "посилання); редакцією не перевірено.",
+                       "en": "Description and facts were collected automatically from public sources on {on} (each "
+                             "fact links its source); not checked by the editors."},
+    "film_reviewed": {"ru": "Описание и факты проверены редакцией.", "uk": "Опис і факти перевірено редакцією.",
+                      "en": "Description and facts checked by the editors."},
     "no_record": {"ru": "Сведений о проверке нет.", "uk": "Відомостей про перевірку немає.",
                   "en": "No verification record."},
     "moderated": {"ru": "Событие прислал организатор; его проверила автоматическая модерация {on}. Редакция детали "
@@ -192,6 +200,7 @@ def site_info(lang: str = "ru") -> dict:
             "add_kids_club": site_url(reverse("kids:submit")),
             "add_live_music_venue": site_url(reverse("livemusic:submit")),
             "add_restaurant": site_url(reverse("food:submit")),
+            "add_cinema": site_url(reverse("cinema:submit")),
             "post_classified_ad": site_url(reverse("classifieds:submit")),
             "report_error": site_url(reverse("core-corrections")),
         }
@@ -715,6 +724,84 @@ def where_to_eat(city: str = "", cuisine: str = "", occasion: str = "", speaks_r
     return {"items": items, "note": None if items else "No restaurants for these filters."}
 
 
+# --- Что посмотреть (кино) -------------------------------------------------------------------------
+
+def film_verification(film, lang: str = "ru") -> dict:
+    if film.reviewed:
+        return verification("film_reviewed", lang, film.updated_at.date() if film.updated_at else None)
+    return verification("film_collected", lang, film.enriched_at or film.created_at)
+
+
+def showing_item(s, lang: str) -> dict:
+    """Где идёт фильм. source: cinema_site — сверено с сайтом кинотеатра, search — по данным поиска."""
+    c = s.cinema
+    return {"cinema": c.name, "city": c.city.loc("name") if c.city_id else None, "address": c.address or None,
+            "times": s.times_text or None, "formats": s.formats or None, "language_note": s.language_note or None,
+            "tickets_url": c.tickets_url or None,
+            "source": {"site": "cinema_site", "search": "search"}.get(s.method, "editor"),
+            "source_url": s.source_url or None, "seen_on": iso(s.last_seen)}
+
+
+def film_item(film, lang: str, showings=None, max_cinemas: int = 8) -> dict:
+    with lang_ctx(lang):
+        showings = film.current if showings is None else showings
+        return {
+            "type": "movie",
+            "title": film.loc("title"),
+            "original_title": film.original_title or None,
+            "url": site_url(film.get_absolute_url()),
+            "year": film.year,
+            "genres": film.genre_labels,
+            "rating": film.rating or None,
+            "runtime_min": film.runtime_min,
+            "director": film.director or None,
+            "cast": film.cast or None,
+            "language": film.language or None,
+            "summary": short(film.loc("description"), 500) or None,
+            "facts": [{"text": f["text"], "source": f.get("source")} for f in film.localized_facts()],
+            "trailer": film.trailer_url or None,
+            "new_in_theaters": getattr(film, "is_new", False),
+            "cinemas_count": len(showings),
+            "showing_at": [showing_item(s, lang) for s in showings[:max_cinemas]],
+            "verification": film_verification(film, lang),
+        }
+
+
+def movies(city: str = "", genre: str = "", kids: bool = False, ru_uk: bool = False, query: str = "",
+           limit: int = 10, lang: str = "ru") -> dict:
+    """Фильмы в прокате (как на /chto-posmotret/): только опубликованные, в опубликованных кинотеатрах, с показом
+    за последние SHOWING_DAYS дней. Город сужает и список кинотеатров у каждого фильма."""
+    from cinema import filters
+    from cinema.models import SHOWING_DAYS, Genre
+    from core.search import match, terms
+    from livemusic.models import City
+
+    if genre and genre not in Genre.values:
+        raise BadArgument(f"genre: есть {', '.join(Genre.values)}")
+    f = filters.Filters(genre=genre, kids=bool(kids), ru=bool(ru_uk))
+    note = None
+    if city:
+        f.city = City.objects.filter(is_active=True).filter(
+            match(["name", "name_en", "slug"], [city.strip()])).first()
+        if f.city is None:
+            return {"items": [], "note": f"No cinemas in our list for city «{city}»."}
+    films = filters.find(f, filters.now_showing(today()))
+    if query and (words := terms(query)):
+        def hit(film):
+            text = " ".join([film.title, film.title_uk, film.original_title, film.director, film.cast,
+                             film.description]).lower()
+            return all(w.lower()[:5] in text for w in words)
+        def in_title(film):
+            text = " ".join([film.title, film.title_uk, film.original_title]).lower()
+            return all(w.lower()[:5] in text for w in words)
+        films = sorted((x for x in films if hit(x)), key=lambda x: not in_title(x))  # совпало название — выше
+    items = [film_item(x, lang, x.here) for x in films[: clamp(limit, 10)]]
+    if not items:
+        note = "No films now showing for these filters."
+    return {"items": items, "showing_window_days": SHOWING_DAYS,
+            "note": note or "Showtimes change daily: check them on the cinema's site before going."}
+
+
 # --- Что посетить ----------------------------------------------------------------------------------
 
 def places_to_visit(region: str = "", query: str = "", lang: str = "ru") -> dict:
@@ -750,11 +837,11 @@ def places_to_visit(region: str = "", query: str = "", lang: str = "ru") -> dict
 
 # --- Поиск по сайту --------------------------------------------------------------------------------
 
-SECTIONS = ("all", "news", "guides", "events", "directory", "kids", "places", "live_music", "food")
+SECTIONS = ("all", "news", "guides", "events", "directory", "kids", "places", "live_music", "food", "cinema")
 
 
 def search(query: str, section: str = "all", lang: str = "ru", limit: int = 10) -> dict:
-    """Поиск сайта (core.search) плюс живая музыка и рестораны. Каждый результат — с адресом, датой и проверкой."""
+    """Поиск сайта (core.search) плюс живая музыка, рестораны и фильмы в прокате. Каждый результат — с адресом, датой и проверкой."""
     from core import search as site_search
     from food.models import Restaurant
     from livemusic.models import Venue
@@ -795,6 +882,18 @@ def search(query: str, section: str = "all", lang: str = "ru", limit: int = 10) 
             items += [{"type": "restaurant", "name": r.name, "url": url_of(r, lang),
                        "city": r.city.name if r.city_id else None, "cuisine": r.cuisine_label or None,
                        "verification": venue_verification(r, lang)} for r in places]
+    if section in ("all", "cinema") and found.terms:
+        from cinema import filters as cinema_filters
+
+        words = [w.lower()[:5] for w in found.terms]
+        for film in cinema_filters.now_showing(today()):
+            text = " ".join([film.title, film.title_uk, film.original_title, film.director, film.cast]).lower()
+            if all(w in text for w in words):
+                with lang_ctx(lang):
+                    title = film.loc("title")
+                items.append({"type": "movie", "title": title,
+                              "original_title": film.original_title or None, "url": url_of(film, lang),
+                              "cinemas_count": len(film.current), "verification": film_verification(film, lang)})
     per_type: dict[str, int] = {}
     capped = []
     for item in items:  # не больше limit на тип, чтобы справочник не вытеснил всё остальное

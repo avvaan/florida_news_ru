@@ -34,7 +34,7 @@
 | `upcoming_events` | афиша по региону и датам; прошедшие не отдаются |
 | `list_guides`, `get_guide` | гайды; длинный гайд — по разделам |
 | `search_directory` | справочник по рубрике, региону, городу; порядок по названию, без оценок |
-| `kids_clubs`, `live_music`, `where_to_eat`, `places_to_visit` | каталоги разделов |
+| `kids_clubs`, `live_music`, `where_to_eat`, `movies`, `places_to_visit` | каталоги разделов (`movies` — фильмы в прокате с описанием, фактами-со-ссылками и кинотеатрами) |
 | `site_info` | кто мы, как готовятся материалы, куда писать об ошибке, ссылки на формы |
 | `ask` | вопрос обычным языком — то же, что `/ask` |
 | `submit_event` | предложить событие в афишу (единственная запись) |
@@ -50,6 +50,7 @@
 | Гайды | `editor_verified` + дата | `Guide.reviewed_at` (публикуются только проверенные) |
 | Кружки | `editor_verified` + дата или `unverified` | `Club.last_verified_at` |
 | Живая музыка, рестораны | `editor_verified` / `bot_verified` + дата, `fresh` | `last_verified_at`, `verified_by` |
+| Фильмы (`movies`) | `film_collected` + дата сбора или `film_reviewed` | `Film.reviewed`, `Film.enriched_at`; у показа `source`: `cinema_site` / `search` / `editor` |
 | «Что посетить» | `editor_written` + дата проверки цен | `Destination.checked_on` |
 | Афиша | `moderated` + дата | `Event.moderated_at` (прислал организатор, проверила модерация) |
 | Справочник | `directory` + дата изменения | даты проверки у записей нет; «это не рекомендация» |

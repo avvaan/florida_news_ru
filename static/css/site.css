@@ -1297,6 +1297,34 @@ mark.verify { background: var(--sun); color: var(--ink); padding: 0 4px; border-
 .lm-card__verified { margin-top: auto !important; padding-top: 14px; font-size: .875rem; color: var(--muted); }
 .lm-card__verified a { color: var(--gulf-deep); }
 .lm__empty p + p { margin-top: 10px; }
+/* «Что посмотреть» (cinema): карточки фильмов — шире, в две колонки; кинотеатры — как карточки «Живой музыки». */
+.kino__films { display: grid; gap: 16px; margin-top: 14px; }
+@media (min-width: 900px) { .kino__films { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kino-film { display: flex; gap: 16px; min-width: 0; overflow-wrap: anywhere; scroll-margin-top: 16px; }
+.kino-film:target { border-color: var(--gulf); box-shadow: inset 0 0 0 2px var(--gulf); }
+.kino-film__poster { flex: none; width: 96px; height: auto; align-self: flex-start; border-radius: 8px; }
+.kino-film__body { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.kino-film__h { font-size: 1.2rem; }
+.kino-film__orig { margin-top: 2px !important; font-size: .875rem; color: var(--muted); }
+.kino-film__rating { font-weight: 700; text-decoration: none; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--ink-2); }
+.kino-film__text { margin-top: 10px !important; }
+.kino-film__people { margin-top: 10px; font-size: .875rem; }
+.kino-film__people div { grid-template-columns: 6.4em minmax(0, 1fr); }
+.kino-film__people dd { margin: 0; }
+.kino-badge--new { background: var(--sun-soft); color: var(--ink); box-shadow: inset 0 0 0 1px var(--sun); }
+.kino-facts { margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: var(--mist); }
+.kino-facts summary { cursor: pointer; font-weight: 700; color: var(--ink); }
+.kino-facts__list { margin: 8px 0 0; padding-left: 1.2em; display: grid; gap: 6px; font-size: .9375rem; color: var(--ink-2); }
+.kino-facts__src { font-size: .8125rem; color: var(--gulf-deep); white-space: nowrap; }
+.kino-film__where { margin-top: 12px; }
+.kino-film__where-h { font-size: .875rem; font-weight: 700; color: var(--ink-2); }
+.kino-film__cinemas { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: .9375rem; }
+.kino-film__cinemas a { color: var(--gulf-deep); font-weight: 600; }
+.kino-film__times { display: block; font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.kino-film__search { display: inline-block; margin-left: 6px; font-size: .75rem; color: var(--muted); }
+.kino-film__more summary { cursor: pointer; margin-top: 4px; font-size: .875rem; color: var(--gulf-deep); }
+.kino-film .lm-card__links { margin-top: auto !important; padding-top: 12px; }
+.kino__cinemas { margin-top: 12px; }
 .lm-add h2 { font-size: 1.15rem; line-height: 1.3; }
 .lm__note { margin-top: 24px; max-width: 760px; font-size: .9375rem; color: var(--muted); }
 .lm-form__days div { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }

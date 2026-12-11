@@ -2,6 +2,7 @@ from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.routers import DefaultRouter
 
+from cinema import api as cinema_api
 from immigration import api as immigration_api
 from food import api as food_api
 from livemusic import api as livemusic_api
@@ -33,6 +34,9 @@ router.register("signal-sources", cv.SignalSourceViewSet, basename="signal-sourc
 router.register("hints", cv.HintViewSet, basename="hint")
 router.register("livemusic/venues", livemusic_api.VenueViewSet, basename="venue")
 router.register("food/restaurants", food_api.RestaurantViewSet, basename="restaurant")
+router.register("cinema/films", cinema_api.FilmViewSet, basename="film")
+router.register("cinema/cinemas", cinema_api.CinemaViewSet, basename="cinema")
+router.register("cinema/showings", cinema_api.ShowingViewSet, basename="showing")
 
 urlpatterns = [
     path("v1/settings/", views.SettingsView.as_view(), name="api-settings"),
