@@ -20,11 +20,13 @@ class Command(BaseCommand):
                             help="Искать кинотеатры в этих городах (slug) или частях штата (yug, tsentr, zapad, sever)")
         parser.add_argument("--mode", choices=["all", "major"], default="all",
                             help="С --discover: все кинотеатры или только крупные")
+        parser.add_argument("--recheck-media", action="store_true",
+                            help="Заново искать постеры всем фильмам в прокате без постера")
         parser.add_argument("--by", default="cron", help="Кто запустил (для журнала)")
         parser.add_argument("--locked", action="store_true", help="Замок уже взят запустившим (runs.start)")
 
     def handle(self, *args, no_check=False, no_enrich=False, no_search=False, limit=MAX_CINEMAS_PER_RUN,
-               cinema=(), discover=(), mode="all", by="cron", locked=False, **options):
+               cinema=(), discover=(), mode="all", recheck_media=False, by="cron", locked=False, **options):
         started = runs.now_iso()
 
         try:
@@ -48,7 +50,7 @@ class Command(BaseCommand):
         try:
             report = run(check=not no_check, enrich=not no_enrich, search=not no_search and not cinema,
                          limit=limit, say=say, only=list(cinema) or None, discover_cities=cities,
-                         discover_mode=mode)
+                         discover_mode=mode, recheck_media=recheck_media)
             for c in report.from_search:
                 say(f"~ {c.name}: репертуар по данным поиска (с сайта не прочитали)")
             for c in report.failed:

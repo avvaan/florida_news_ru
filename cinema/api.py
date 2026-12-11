@@ -277,6 +277,8 @@ class CollectSerializer(serializers.Serializer):
     discover = serializers.ListField(child=serializers.SlugField(), required=False, max_length=60,
                                      help_text="Сначала найти кинотеатры в этих городах (slug) или частях штата "
                                                "(yug, tsentr, zapad, sever); найденные — черновики, сразу сверяются")
+    recheck_media = serializers.BooleanField(default=False, help_text="Заново искать постеры всем фильмам в прокате "
+                                                                      "без постера (иначе — раз в неделю)")
     mode = serializers.ChoiceField(choices=["all", "major"], default="all",
                                    help_text="С discover: all — все кинотеатры, major — только крупные")
 
@@ -310,7 +312,7 @@ class CollectView(APIView):
                 return Response({"discover": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
         try:
             info = runs.start(cinemas=ids, search=ser.validated_data["search"], discover=discover,
-                              mode=ser.validated_data["mode"],
+                              mode=ser.validated_data["mode"], recheck_media=ser.validated_data["recheck_media"],
                               enrich=ser.validated_data["enrich"], by=f"api:{request.user.get_username()}")
         except runs.AlreadyRunning as busy:
             return Response({"detail": "Бот уже работает — дождитесь конца", "running": busy.info},

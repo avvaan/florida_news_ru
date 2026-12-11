@@ -601,7 +601,8 @@ def has_search_key() -> bool:
 
 
 def run(*, check: bool = True, enrich: bool = True, search: bool = True, limit: int = MAX_CINEMAS_PER_RUN,
-        say=print, only: list[int] | None = None, discover_cities=None, discover_mode: str = "all") -> Report:
+        say=print, only: list[int] | None = None, discover_cities=None, discover_mode: str = "all",
+        recheck_media: bool = False) -> Report:
     on = models.today()
     report = Report()
     if not has_search_key():
@@ -612,11 +613,11 @@ def run(*, check: bool = True, enrich: bool = True, search: bool = True, limit: 
         check_cinemas(report, on, limit, say, only=only)
     if enrich and has_search_key():
         enrich_films(report, on)
-    if enrich:  # постеры и проверка трейлеров — без ИИ, бюджет не тратят
+    if enrich or recheck_media:  # постеры и проверка трейлеров — без ИИ, бюджет не тратят
         from .media import update_media
 
         try:
-            update_media(report, on)
+            update_media(report, on, force=recheck_media)
         except Exception as exc:  # noqa: BLE001 — постеры не должны ронять проход
             log.warning("cinema: постеры: %s", exc)
             report.notes.append(f"постеры и трейлеры: {exc}"[:300])

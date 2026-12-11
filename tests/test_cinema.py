@@ -190,7 +190,7 @@ def bot(monkeypatch, settings):
     monkeypatch.setattr(collector, "search_repertoire", fake_search_repertoire)
     monkeypatch.setattr(collector, "search_film", fake_search_film)
     monkeypatch.setattr(collector, "discover", lambda report, on, **kw: None)
-    monkeypatch.setattr("cinema.media.update_media", lambda report, on: None)  # без Википедии и YouTube
+    monkeypatch.setattr("cinema.media.update_media", lambda report, on, **kw: None)  # без Википедии и YouTube
     monkeypatch.setattr(collector, "has_search_key", lambda: True)
     return calls
 
@@ -527,6 +527,10 @@ def test_api_collect_discover(api, spawned):
     assert resp.status_code == 202
     cmd = spawned[-1]
     assert cmd[cmd.index("--discover") + 1:] == ["orlando", "sever", "--mode", "major"]
+    from cinema import runs
+    runs.release()
+    api.post("/api/v1/cinema/collect/", {"recheck_media": True}, content_type="application/json")
+    assert "--recheck-media" in spawned[-1]
 
 
 # --- Постеры и трейлеры -------------------------------------------------------
@@ -609,6 +613,9 @@ def test_update_media_and_card(client):
     n = len(session.calls)
     media.update_media(collector.Report(), TODAY, session)
     assert len(session.calls) == n  # сегодня уже проверяли — не ходим снова
+    media.update_media(collector.Report(), TODAY, session, force=True)
+    assert len(session.calls) > n  # ручная перепроверка — фильмы без постера ищутся снова
+    assert session.calls[-1][1]["pilicense"] == "any"  # постеры несвободные
 
     html = page(client)
     assert 'alt="Постер фильма «Супергёрл»"' in html
