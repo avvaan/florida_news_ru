@@ -76,6 +76,7 @@ def find_poster(film: Film, session: requests.Session) -> str:
             "action": "query", "format": "json", "formatversion": "2", "generator": "search",
             "gsrsearch": query, "gsrlimit": "6", "gsrnamespace": "0", "prop": "pageimages|description",
             "piprop": "thumbnail", "pithumbsize": str(POSTER_WIDTH), "redirects": "1",
+            "pilicense": "any",  # постеры в Википедии несвободные: по умолчанию pageimages отдаёт только свободные
         })
         resp.raise_for_status()
         pages = (resp.json().get("query") or {}).get("pages") or []
@@ -99,20 +100,24 @@ def find_poster(film: Film, session: requests.Session) -> str:
     return best[2]
 
 
-def films_to_check(on: date):
+def films_to_check(on: date, force: bool = False):
     border = on - timedelta(days=SHOWING_DAYS)
-    stale = on - timedelta(days=RECHECK_DAYS)
-    return (Film.objects.exclude(status=Status.ARCHIVED).filter(showings__last_seen__gte=border)
-            .exclude(media_checked_at__gt=stale).distinct().order_by("media_checked_at", "pk"))
+    films = Film.objects.exclude(status=Status.ARCHIVED).filter(showings__last_seen__gte=border)
+    if force:  # ручная перепроверка: фильмы без постера — даже проверенные сегодня
+        films = films.filter(poster_url="")
+    else:
+        films = films.exclude(media_checked_at__gt=on - timedelta(days=RECHECK_DAYS))
+    return films.distinct().order_by("media_checked_at", "pk")
 
 
-def update_media(report, on: date, session: requests.Session | None = None, limit: int = MAX_PER_RUN) -> None:
+def update_media(report, on: date, session: requests.Session | None = None, limit: int = MAX_PER_RUN,
+                 force: bool = False) -> None:
     """Постеры и проверка трейлеров для фильмов в прокате. Карточку, проверенную редакцией, не переписываем:
-    ей только добавляем постер, если его нет."""
+    ей только добавляем постер, если его нет. force — заново искать постеры всем фильмам без постера."""
     from sources.fetch import make_session
 
     session = session or make_session()
-    for film in films_to_check(on)[:limit]:
+    for film in films_to_check(on, force)[: limit * 3 if force else limit]:
         fields = ["media_checked_at"]
         if film.trailer_url and not film.reviewed:
             checked = verify_trailer(film.trailer_url, session)

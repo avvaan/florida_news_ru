@@ -55,7 +55,7 @@ def status() -> dict:
 
 
 def start(*, cinemas: list[int] | None = None, search: bool = True, enrich: bool = True, by: str = "",
-          discover: list[str] | None = None, mode: str = "all") -> dict:
+          discover: list[str] | None = None, mode: str = "all", recheck_media: bool = False) -> dict:
     """Запускает проход отдельным процессом. cinemas — сверить только эти (и сегодня уже сверенные тоже);
     discover — сначала поискать кинотеатры в этих городах / частях штата (mode: all или major)."""
     info = {"started_at": now_iso(), "by": by, "cinemas": cinemas or [], "search": search and not cinemas,
@@ -71,6 +71,8 @@ def start(*, cinemas: list[int] | None = None, search: bool = True, enrich: bool
         cmd.append("--no-enrich")
     if discover:
         cmd += ["--discover", *discover, "--mode", mode]
+    if recheck_media:
+        cmd.append("--recheck-media")
     try:
         proc = subprocess.Popen(  # noqa: S603 — команда целиком наша, id — числа
             cmd, cwd=settings.BASE_DIR, stdin=subprocess.DEVNULL,
