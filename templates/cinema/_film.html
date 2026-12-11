@@ -1,6 +1,6 @@
 {% load i18n %}{# Карточка фильма: описание, интересные факты (каждый — с источником) и где идёт. #}
 <li class="dir__card kino-film" id="{{ film.anchor }}">
-  {% if film.poster_url %}<img class="kino-film__poster" src="{{ film.poster_url }}" alt="" loading="lazy" width="120" height="180">{% endif %}
+  {% if film.poster_url %}<img class="kino-film__poster" src="{{ film.poster_url }}" alt="{% blocktranslate trimmed with title=film.tr.title %}Постер фильма «{{ title }}»{% endblocktranslate %}" loading="lazy" width="120" height="180" referrerpolicy="no-referrer">{% endif %}
   <div class="kino-film__body">
     <p class="lm-card__meta">{% for g in film.genre_labels %}{% if not forloop.first %} · {% endif %}<span class="lm-card__kind">{{ g }}</span>{% endfor %}{% if film.runtime_text %} · {{ film.runtime_text }}{% endif %}{% if film.rating %} · <abbr class="kino-film__rating" title="{{ film.rating_label }}">{{ film.rating }}</abbr>{% endif %}</p>
     <h3 class="dir__card-h kino-film__h">{{ film.tr.title }}</h3>
@@ -32,7 +32,7 @@
       </details>{% endif %}
     </div>
     <p class="lm-card__links">
-      {% if film.trailer_url %}<a href="{{ film.trailer_url }}" target="_blank" rel="noopener nofollow">{% translate "Трейлер" %}</a>{% endif %}
+      {% if film.trailer_url %}<a href="{{ film.trailer_url }}" target="_blank" rel="noopener nofollow">{% translate "Трейлер" %}</a>{% else %}<a href="{{ film.trailer_search_url }}" target="_blank" rel="noopener nofollow">{% translate "Найти трейлер на YouTube" %}</a>{% endif %}
       <a href="{{ film.get_report_url }}" rel="nofollow">{% translate "Сообщить об ошибке" %}</a>
     </p>
   </div>

@@ -170,7 +170,8 @@ def mark_reviewed(modeladmin, request, queryset):
 
 @admin.action(description="Собрать описание и факты заново (бот, при следующем проходе)")
 def re_enrich(modeladmin, request, queryset):
-    n = queryset.update(enriched_at=None, enrich_attempts=0, reviewed=False, updated_at=timezone.now())
+    n = queryset.update(enriched_at=None, enrich_attempts=0, reviewed=False, media_checked_at=None,
+                        updated_at=timezone.now())
     modeladmin.message_user(request, f"В очереди бота: {n}", messages.SUCCESS)
 
 

@@ -24,6 +24,7 @@ import hashlib
 import json
 import logging
 import re
+from urllib.parse import urlparse
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
@@ -201,13 +202,16 @@ class Report:
     enriched: list = field(default_factory=list)
     published: list = field(default_factory=list)
     new_cinemas: list = field(default_factory=list)
+    posters: list = field(default_factory=list)
+    trailers_dropped: list = field(default_factory=list)
     notes: list = field(default_factory=list)
 
     def summary(self) -> str:
         return (f"репертуар с сайта: {len(self.from_site)}, по поиску: {len(self.from_search)}, "
                 f"не прочитали: {len(self.failed)}, новых фильмов: {len(self.new_films)}, "
                 f"описаний собрано: {len(self.enriched)} (опубликовано: {len(self.published)}), "
-                f"новых кинотеатров: {len(self.new_cinemas)}")
+                f"новых кинотеатров: {len(self.new_cinemas)}, постеров: {len(self.posters)}, "
+                f"неверных трейлеров убрано: {len(self.trailers_dropped)}")
 
 
 def film_for(original_title: str, year=None, report: Report | None = None) -> Film | None:
@@ -426,6 +430,8 @@ def clean_film_data(data: dict) -> dict:
 def apply_film_data(film: Film, data: dict, now=None) -> bool:
     """Заполняет карточку фильма найденным (проверенную редакцией не трогаем). True — фильм готов к публикации."""
     if not film.reviewed:  # пока редактор не проверил — бот может переписать своё
+        if data.get("trailer_url") and data["trailer_url"] != film.trailer_url:
+            film.media_checked_at = None  # новую ссылку на трейлер проверит update_media
         for name in ("title", "description", "director", "cast", "countries", "language", "rating", "trailer_url"):
             if data.get(name):
                 setattr(film, name, data[name])
@@ -516,13 +522,32 @@ def _city(value) -> City | None:
                 None)
 
 
+# Приписки, которыми поиск по-разному называет один кинотеатр: «… and XD», «… & IMAX», «… with Epic XL», «12».
+NAME_NOISE = re.compile(r"\b(and|with|at|of|the|xd|imax|rpx|screenx|4dx|dbox|epic xl|xl|dine in|dine|"
+                        r"luxury|cinemas?|theatres?|theaters?|movies?|grill|\d+)\b")
+
+
+def cinema_key(name: str) -> str:
+    value = re.sub(r"[^a-z0-9]+", " ", title_key(name.replace("&", " and ")))
+    return " ".join(NAME_NOISE.sub(" ", value).split())
+
+
 def find_existing(name: str, city: City, website: str) -> Cinema | None:
-    if website:
-        target = normalize_url(website)
-        for cinema in Cinema.objects.filter(city=city).exclude(website=""):
-            if normalize_url(cinema.website) == target:
+    """Тот же кинотеатр в любом городе: поиск по соседним городам возвращает один и тот же кинотеатр.
+
+    Совпадение — та же страница кинотеатра (не главная сети) и общее слово в названии, или то же название без
+    приписок.
+    """
+    key = cinema_key(name)
+    if website and urlparse(website).path.strip("/"):
+        target, words = normalize_url(website), set(key.split()[1:])  # первое слово — обычно сеть
+        for cinema in Cinema.objects.exclude(website=""):
+            # у сети бывает одна страница на все кинотеатры — нужно ещё общее слово в названии, кроме сети
+            if normalize_url(cinema.website) == target and words & set(cinema_key(cinema.name).split()[1:]):
                 return cinema
-    return Cinema.objects.filter(name__iexact=name, city=city).first()
+    if not key:
+        return Cinema.objects.filter(name__iexact=name, city=city).first()
+    return next((c for c in Cinema.objects.only("pk", "name") if cinema_key(c.name) == key), None)
 
 
 def cinema_from_search(raw: dict, query: str, on: date, near: City | None = None) -> Cinema | None:
@@ -587,6 +612,14 @@ def run(*, check: bool = True, enrich: bool = True, search: bool = True, limit: 
         check_cinemas(report, on, limit, say, only=only)
     if enrich and has_search_key():
         enrich_films(report, on)
+    if enrich:  # постеры и проверка трейлеров — без ИИ, бюджет не тратят
+        from .media import update_media
+
+        try:
+            update_media(report, on)
+        except Exception as exc:  # noqa: BLE001 — постеры не должны ронять проход
+            log.warning("cinema: постеры: %s", exc)
+            report.notes.append(f"постеры и трейлеры: {exc}"[:300])
     if search and not discover_cities and has_search_key():
         discover(report, on, say=say)
     return report

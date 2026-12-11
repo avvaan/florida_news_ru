@@ -213,8 +213,8 @@ class FilmViewSet(StatusActions, viewsets.ModelViewSet):
     def re_enrich(self, request, pk=None):
         """Собрать описание и факты заново при следующем проходе бота (снимает «проверено редакцией»)."""
         film = self.get_object()
-        film.enriched_at, film.enrich_attempts, film.reviewed = None, 0, False
-        film.save(update_fields=["enriched_at", "enrich_attempts", "reviewed", "updated_at"])
+        film.enriched_at, film.enrich_attempts, film.reviewed, film.media_checked_at = None, 0, False, None
+        film.save(update_fields=["enriched_at", "enrich_attempts", "reviewed", "media_checked_at", "updated_at"])
         return Response(self.get_serializer(film).data)
 
 

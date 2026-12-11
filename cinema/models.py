@@ -18,6 +18,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from datetime import date, timedelta
+from urllib.parse import urlencode
 
 from django.db import models
 from django.urls import reverse
@@ -274,7 +275,9 @@ class Film(Translatable):
                                   help_text="Тексты фактов по одному на строку — их переводит core/translation")
     trailer_url = models.URLField("трейлер", max_length=500, blank=True)
     poster_url = models.URLField("постер", max_length=500, blank=True,
-                                 help_text="Только с правом на использование (например, пресс-кит прокатчика)")
+                                 help_text="Бот берёт постер из статьи Википедии о фильме; можно заменить своим")
+    media_checked_at = models.DateField("постер и трейлер проверены", null=True, blank=True, editable=False,
+                                        help_text="Когда бот последний раз искал постер и проверял трейлер")
 
     status = models.CharField("статус", max_length=10, choices=Status.choices, default=Status.DRAFT, db_index=True)
     origin = models.CharField("откуда", max_length=8, choices=Origin.choices, default=Origin.ADMIN)
@@ -317,6 +320,12 @@ class Film(Translatable):
 
     def get_absolute_url(self):
         return f"{reverse('cinema:list')}#{self.anchor}"
+
+    @property
+    def trailer_search_url(self):
+        """Поиск трейлера на YouTube — когда проверенной ссылки на трейлер нет."""
+        query = " ".join(str(x) for x in (self.original_title or self.title, self.year or "", "official trailer") if x)
+        return "https://www.youtube.com/results?" + urlencode({"search_query": query})
 
     def get_report_url(self):
         return reverse("cinema:report-film", args=[self.slug])
