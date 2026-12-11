@@ -47,13 +47,14 @@
   <div class="or-actions">
     <form method="post" action="{% url 'admin:outreach_send_test' %}">{% csrf_token %}<button class="button" type="submit">Прислать образец мне ({{ request.user.email|default:"e-mail не указан" }})</button></form>
     <form method="post" action="{% url 'admin:outreach_send_now' %}" onsubmit="return confirm('Отправить остаток сегодняшнего лимита сейчас?')">{% csrf_token %}<button class="button" type="submit">Отправить сегодняшние сейчас</button></form>
+    <form method="post" action="{% url 'admin:outreach_find_emails' %}">{% csrf_token %}<button class="button" type="submit"{% if lookup_running or not to_lookup %} disabled{% endif %}>{% if lookup_running %}Ищем e-mail на сайтах…{% else %}Найти e-mail на сайтах ({{ lookup_batch }} бизнесов){% endif %}</button></form>
   </div>
 
   <div class="or-two">
     <div class="or-box">
       <h2>Следующие на очереди</h2>
       {% if queue_next %}<ol class="or-list">{% for l in queue_next %}<li><a href="{% url 'admin:directory_listing_change' l.pk %}">{{ l.name }}</a> <small>{{ l.email }} · {{ l.category.name }}</small></li>{% endfor %}</ol>
-      {% else %}<p>Очередь пуста. При следующем запуске рассылка сама проверит сайты бизнесов и найдёт адреса; e-mail можно вписать и вручную в карточке бизнеса.</p>{% endif %}
+      {% else %}<p>Очередь пуста. Нажмите «Найти e-mail на сайтах» — или подождите: каждое утро рассылка сама проверяет до 100 сайтов (даже выключенная). E-mail можно вписать и вручную в карточке бизнеса.</p>{% endif %}
     </div>
     <div class="or-box">
       <h2>Так выглядит письмо</h2>

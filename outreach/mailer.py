@@ -2,10 +2,12 @@
 
 import logging
 import smtplib
+import threading
 from dataclasses import dataclass, field
 
 from django.conf import settings
 from django.core.mail import EmailMessage, get_connection
+from django.db import close_old_connections
 from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
@@ -19,7 +21,8 @@ from .models import OptOut, OutreachEmail, OutreachSettings
 
 log = logging.getLogger(__name__)
 
-LOOKUP_PER_RUN = 40  # сколько сайтов бизнесов без почты проверяем за один запуск
+LOOKUP_PER_RUN = 100  # сколько сайтов бизнесов без почты проверяем за ежедневный запуск
+LOOKUP_IN_ADMIN = 50  # кнопка «Найти e-mail» в админке (идёт в фоне)
 
 
 @dataclass
@@ -105,9 +108,22 @@ def build_message(conf: OutreachSettings, listing: Listing, record: OutreachEmai
     )
 
 
-def run(dry_run: bool = False, force: bool = False) -> Result:
+def lookup(result: Result, limit: int = LOOKUP_PER_RUN) -> None:
+    """Пополняет очередь: ищет почту на сайтах бизнесов, пока её меньше чем на два дня рассылки."""
+    if queue().count() >= OutreachSettings.load().per_day * 2:
+        return
+    batch = list(needs_lookup()[:limit])
+    result.looked_up = len(batch)
+    result.emails_found = finder.fill_emails(batch)
+
+
+def run(dry_run: bool = False, force: bool = False, find: bool = True) -> Result:
+    """find=False — без поиска почты (кнопка в админке: долгий поиск не держит запрос)."""
     conf = OutreachSettings.load()
     result = Result()
+    # Адреса ищем и при выключенной рассылке: к включению очередь уже готова.
+    if find and not dry_run:
+        lookup(result)
     if not conf.enabled and not force:
         result.notes.append("Рассылка выключена в настройках — ничего не отправлено")
         return result
@@ -118,11 +134,6 @@ def run(dry_run: bool = False, force: bool = False) -> Result:
         result.notes.append("Нет почтового адреса отправителя в подвале письма (требование CAN-SPAM)")
 
     left = max(conf.per_day - sent_today(), 0)
-    # Очередь пополняется сама: ищем почту на сайтах, пока её не хватает на сегодня.
-    if queue().count() < left:
-        batch = list(needs_lookup()[:LOOKUP_PER_RUN])
-        result.looked_up = len(batch)
-        result.emails_found = finder.fill_emails(batch)
     if left == 0:
         result.notes.append(f"Сегодня уже отправлено {conf.per_day} — лимит исчерпан")
         return result
@@ -157,6 +168,36 @@ def run(dry_run: bool = False, force: bool = False) -> Result:
     return result
 
 
+_lookup_lock = threading.Lock()
+
+
+def lookup_running() -> bool:
+    return _lookup_lock.locked()
+
+
+def _lookup_in_background(limit: int) -> None:
+    close_old_connections()
+    try:
+        found = finder.fill_emails(list(needs_lookup()[:limit]))
+        log.info("outreach: поиск из админки, найдено e-mail: %s", found)
+    except Exception:  # noqa: BLE001 — сайты бизнесов бывают какими угодно
+        log.exception("outreach: сбой фонового поиска e-mail")
+    finally:
+        _lookup_lock.release()
+        close_old_connections()
+
+
+def start_lookup(limit: int = LOOKUP_IN_ADMIN) -> bool:
+    """Поиск почты в фоне (кнопка в админке). False — поиск уже идёт."""
+    if not _lookup_lock.acquire(blocking=False):
+        return False
+    if getattr(settings, "OUTREACH_LOOKUP_SYNC", False):
+        _lookup_in_background(limit)
+    else:
+        threading.Thread(target=_lookup_in_background, args=(limit,), daemon=True).start()
+    return True
+
+
 def unsubscribe(record: OutreachEmail) -> None:
     OptOut.objects.get_or_create(email=record.email.strip().lower())
 
@@ -178,5 +219,7 @@ def stats() -> dict:
         "businesses": businesses.count(),
         "with_email": businesses.exclude(email="").count(),
         "to_lookup": needs_lookup().count(),
+        "lookup_running": lookup_running(),
+        "lookup_batch": LOOKUP_IN_ADMIN,
         "no_site": businesses.filter(email="").filter(Q(url="") | Q(email_checked_at__isnull=False)).count(),
     }
