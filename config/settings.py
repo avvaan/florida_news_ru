@@ -87,6 +87,7 @@ INSTALLED_APPS = [
     "kids",
     "livemusic",
     "food",
+    "cinema",
     "immigration",
     "agents",
     "lenta",
@@ -253,6 +254,11 @@ LIVEMUSIC_BUDGET_PER_DAY = os.environ.get("LIVEMUSIC_BUDGET_PER_DAY", "0.50")
 # Поиск новых мест: первый поисковик (см. SIGNALS_SEARCH_PROVIDER ниже): "deepseek" (по умолчанию), "anthropic",
 # "perplexity"; остальные — запасные.
 LIVEMUSIC_SEARCH_PROVIDER = os.environ.get("LIVEMUSIC_SEARCH_PROVIDER", "deepseek").strip().lower()
+# Бот «Что посмотреть» (cinema_collect, раз в день утром): репертуар кинотеатров, описания и факты о фильмах.
+CINEMA_BUDGET_PER_DAY = os.environ.get("CINEMA_BUDGET_PER_DAY", "0.50")
+CINEMA_SEARCH_PROVIDER = os.environ.get("CINEMA_SEARCH_PROVIDER", "deepseek").strip().lower()
+# Фильм с описанием и фактами (у каждого — источник) публикуется без редактора. "0" — только после проверки.
+CINEMA_AUTOPUBLISH_FILMS = os.environ.get("CINEMA_AUTOPUBLISH_FILMS", "1") == "1"
 # Проверка картинок из форм (афиши, фото бизнесов): нужна модель со зрением — Claude через ключ Anthropic.
 # Без ключа картинки из форм не публикуются, текст проверяется как обычно.
 AI_VISION_MODEL = os.environ.get("AI_VISION_MODEL") or ("claude-haiku-5-5" if ANTHROPIC_API_KEY else "")

@@ -78,11 +78,12 @@
       {# Разделы — двумя выпадающими группами: <details> работает без JavaScript, static/js/nav.js закрывает лишнее. #}
       <li class="topics__group">
         <details class="topics__menu">
-          <summary class="topics__link topics__link--section{% if app == "events" or app == "livemusic" or app == "food" or places_section %} is-current{% endif %}">{% translate "Куда сходить" %}</summary>
+          <summary class="topics__link topics__link--section{% if app == "events" or app == "livemusic" or app == "food" or app == "cinema" or places_section %} is-current{% endif %}">{% translate "Куда сходить" %}</summary>
           <ul class="topics__panel">
             <li><a class="topics__item{% if app == "events" %} is-current{% endif %}" href="{% url 'events:list' %}"{% if app == "events" %} aria-current="page"{% endif %}><span class="topics__item-h">{% translate "Афиша" %}</span><span class="topics__item-d">{% translate "концерты, фестивали, праздники" %}</span></a></li>
             <li><a class="topics__item{% if app == "livemusic" %} is-current{% endif %}" href="{% url 'livemusic:list' %}"{% if app == "livemusic" %} aria-current="page"{% endif %}><span class="topics__item-h">{% translate "Живая музыка" %}</span><span class="topics__item-d">{% translate "рестораны и бары, где играют каждую неделю" %}</span></a></li>
             <li><a class="topics__item{% if app == "food" %} is-current{% endif %}" href="{% url 'food:list' %}"{% if app == "food" %} aria-current="page"{% endif %}><span class="topics__item-h">{% translate "Где поесть" %}</span><span class="topics__item-d">{% translate "рестораны и кафе для любого повода" %}</span></a></li>
+            <li><a class="topics__item{% if app == "cinema" %} is-current{% endif %}" href="{% url 'cinema:list' %}"{% if app == "cinema" %} aria-current="page"{% endif %}><span class="topics__item-h">{% translate "Что посмотреть" %}</span><span class="topics__item-d">{% translate "что идёт в кинотеатрах: описания и факты" %}</span></a></li>
             <li><a class="topics__item{% if places_section %} is-current{% endif %}" href="{% url 'places:list' %}"{% if places_section %} aria-current="page"{% endif %}><span class="topics__item-h">{% translate "Что посетить" %}</span><span class="topics__item-d">{% translate "пляжи, парки и города Флориды" %}</span></a></li>
           </ul>
         </details>
@@ -159,6 +160,7 @@
         <li><a href="{% url 'kids:list' %}">{% translate "Детские кружки и секции" %}</a></li>
         <li><a href="{% url 'livemusic:list' %}">{% translate "Живая музыка в ресторанах и барах" %}</a></li>
         <li><a href="{% url 'food:list' %}">{% translate "Где поесть: рестораны и кафе" %}</a></li>
+        <li><a href="{% url 'cinema:list' %}">{% translate "Что посмотреть: кино во Флориде" %}</a></li>
         <li><a href="{% url 'directory:index' %}">{% translate "Полезные ссылки и бизнесы" %}</a></li>
         <li><a href="{% url 'hubs:hurricanes' %}">{% translate "Центр ураганов" %}</a></li>
         <li><a href="{% url 'hubs:immigration' %}">{% translate "Иммиграция: что изменилось" %}</a></li>

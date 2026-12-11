@@ -1,0 +1,262 @@
+"""«Что посмотреть»: страница с фильмами и кинотеатрами, фильтры, формы и бот cinema_collect.
+
+Сеть, поиск и ИИ подменены: тесты никуда не ходят и ничего не тратят.
+"""
+
+from datetime import date, timedelta
+from decimal import Decimal
+
+import pytest
+
+from cinema import collector, models
+from cinema.collector import PageFilm, PageRepertoire
+from cinema.models import Cinema, Film, Report, Showing
+from livemusic.collector import BotError
+from livemusic.models import City
+from pipeline.models import AICall
+
+pytestmark = pytest.mark.django_db
+TODAY = date(2026, 12, 11)
+FACTS = [{"text": "Сцену погони снимали без компьютерной графики, на настоящих машинах.", "source": "https://ex.com/a"},
+         {"text": "Композитор написал музыку ещё до начала съёмок по сценарию.", "source": "https://ex.com/b"}]
+
+
+@pytest.fixture(autouse=True)
+def frozen_today(monkeypatch):
+    monkeypatch.setattr(models, "today", lambda: TODAY)
+
+
+def make_cinema(name="Test Cinema 12", city="orlando", **kw):
+    kw.setdefault("status", "published")
+    kw.setdefault("website", f"https://{name.split()[0].lower()}.example.com/")
+    return Cinema.objects.create(name=name, city=City.objects.get(slug=city), **kw)
+
+
+def make_film(title="Погоня", original="The Chase", **kw):
+    kw.setdefault("status", "published")
+    kw.setdefault("description", "Фильм о погоне через всю Флориду. " * 4)
+    kw.setdefault("facts", FACTS)
+    kw.setdefault("genres", ["boevik"])
+    return Film.objects.create(title=title, original_title=original, **kw)
+
+
+def show(film, cinema, days_ago=0, **kw):
+    seen = TODAY - timedelta(days=days_ago)
+    return Showing.objects.create(film=film, cinema=cinema, first_seen=seen, last_seen=seen, **kw)
+
+
+def page(client, url="/chto-posmotret/"):
+    resp = client.get(url)
+    assert resp.status_code == 200
+    return resp.content.decode()
+
+
+# --- Страница -----------------------------------------------------------------
+
+def test_empty_page_and_menu(client):
+    html = page(client)
+    assert "Раздел только начинает наполняться" in html and 'content="noindex, follow"' in html
+    assert 'href="/chto-posmotret/"' in page(client, "/zhivaya-muzyka/")  # пункт в «Куда сходить»
+
+
+def test_film_card_with_facts_and_cinemas(client):
+    cinema = make_cinema(address="1 Main St", showtimes_url="https://test.example.com/showtimes")
+    film = make_film(rating="PG-13", runtime_min=128, director="Джон Доу", year=2026)
+    show(film, cinema, times_text="пт–вс 12:40, 19:30", formats="IMAX")
+    html = page(client)
+    assert "Погоня" in html and "The Chase, 2026" in html and "2 ч 08 мин" in html and "PG-13" in html
+    assert "Сцену погони снимали" in html and 'href="https://ex.com/a"' in html and ">ex.com<" in html
+    assert "пт–вс 12:40, 19:30" in html and "IMAX" in html and f'href="#{cinema.anchor}"' in html
+    assert "Новинка проката" in html and 'href="https://test.example.com/showtimes"' in html
+    assert film.get_report_url() in html and cinema.get_report_url() in html
+
+
+def test_hidden_films_and_old_showings(client):
+    cinema = make_cinema()
+    draft_cinema = make_cinema("Draft Cinema", status="draft")
+    show(make_film("Черновик", "Draft Film", status="draft"), cinema)
+    show(make_film("Старый", "Old Film"), cinema, days_ago=models.SHOWING_DAYS + 1)
+    show(make_film("В черновом кино", "Hidden Place Film"), draft_cinema)
+    show(make_film("Идёт", "Now Film"), cinema, days_ago=models.SHOWING_DAYS)
+    html = page(client)
+    assert "Идёт" in html
+    for gone in ("Черновик", "Старый", "В черновом кино", "Draft Cinema"):
+        assert gone not in html
+
+
+def test_filters(client):
+    orlando, miami = make_cinema(), make_cinema("Miami Cinema", city="miami")
+    show(make_film("Мультик", "Toon", genres=["multfilm"], rating="PG"), orlando)
+    show(make_film("Ужастик", "Scary", genres=["uzhasy"], rating="R"), miami)
+    show(make_film("Русский фильм", "Russkiy", genres=["drama"], language="ru"), miami)
+    html = page(client, "/chto-posmotret/?city=miami")
+    assert "Ужастик" in html and "Мультик" not in html and 'content="noindex, follow"' in html
+    html = page(client, "/chto-posmotret/?kids=1")
+    assert "Мультик" in html and "Ужастик" not in html
+    html = page(client, "/chto-posmotret/?ru=1")
+    assert "Русский фильм" in html and "Ужастик" not in html and "Фильм на русском" in html
+    html = page(client, "/chto-posmotret/?genre=uzhasy&region=tsentr")
+    assert "По этим условиям фильмов нет" in html
+
+
+def test_indexable_from_five_films(client):
+    cinema = make_cinema()
+    for n in range(5):
+        show(make_film(f"Фильм {n}", f"Film {n}"), cinema)
+    html = page(client)
+    assert 'content="noindex' not in html and '"@type": "Movie"' in html
+    from django.core.cache import cache
+
+    cache.clear()
+    xml = client.get("/sitemap.xml").content.decode()
+    assert "/chto-posmotret/</loc>" in xml and "/uk/chto-posmotret/</loc>" not in xml  # перевода ещё нет
+
+
+def test_localized_facts_in_ukrainian(client):
+    film = make_film()
+    film.facts_text_uk = "Перший факт.\nДругий факт."
+    film.save()
+    from django.utils import translation
+
+    with translation.override("uk"):
+        assert [f["text"] for f in film.localized_facts()] == ["Перший факт.", "Другий факт."]
+    assert film.localized_facts()[0]["text"].startswith("Сцену погони")
+
+
+# --- Формы --------------------------------------------------------------------
+
+def test_submit_creates_draft(client):
+    data = {"submitter_role": "visitor", "name": "Neighborhood Cinema", "city_choice": "orlando",
+            "website": "https://nc.example.com/", "showtimes_url": "https://nc.example.com/now",
+            "submitter_name": "Анна", "submitter_email": "a@example.com", "agree": "on"}
+    resp = client.post("/chto-posmotret/dobavit/", data)
+    assert resp.status_code == 302 and resp["Location"].endswith("/chto-posmotret/dobavit/spasibo/")
+    cinema = Cinema.objects.get()
+    assert cinema.status == "draft" and cinema.origin == "form" and cinema.city.slug == "orlando" and cinema.ip_hash
+
+
+def test_report_film(client):
+    film = make_film()
+    resp = client.post(film.get_report_url(), {"reason": "facts", "comment": "Факт неверный"})
+    assert resp.status_code == 302
+    report = Report.objects.get()
+    assert report.film == film and report.cinema is None and report.reason == "facts"
+    assert client.get(make_film("Черн", "Dr", status="draft").get_report_url()).status_code == 404
+
+
+# --- Бот ----------------------------------------------------------------------
+
+PAGES = {
+    "https://site.example.com/showtimes": "Now Playing\nThe Chase (IMAX)\n12:40pm 7:30pm\nPaddington in Peru\n"
+                                          "11:00am\nTickets",
+}
+
+
+@pytest.fixture
+def bot(monkeypatch, settings):
+    settings.CINEMA_BUDGET_PER_DAY = "1.00"
+    calls = {"search_repertoire": [], "search_film": []}
+
+    def fake_fetch(url, session, robots):
+        if url not in PAGES:
+            raise BotError("на странице почти нет текста")
+        return PAGES[url]
+
+    def fake_ask(cinema, url, text):
+        AICall.objects.create(purpose=AICall.Purpose.CINEMA, model="deepseek-flash", cost_usd=Decimal("0.002"))
+        return PageRepertoire(is_showtimes_page=True, films=[
+            PageFilm(title_on_page="The Chase (IMAX)", original_title="The Chase", times_text="12:40, 19:30",
+                     formats="IMAX"),
+            PageFilm(title_on_page="Paddington in Peru", original_title="Paddington in Peru", times_text="11:00"),
+            PageFilm(title_on_page="Invented Film", original_title="Invented Film"),  # нет на странице
+        ])
+
+    def fake_search_repertoire(cinema):
+        calls["search_repertoire"].append(cinema.name)
+        return [{"title": "The Chase", "year": 2026}, {"title": "Moana 3"}], "https://www.fandango.com/x"
+
+    def fake_search_film(film):
+        calls["search_film"].append(film.original_title)
+        if film.original_title == "Moana 3":
+            return {"title_ru": "Моана 3", "description": "Коротко."}
+        return {"title_ru": f"RU {film.original_title}", "description": "Описание фильма без спойлеров. " * 5,
+                "year": 2026, "runtime_min": "101", "rating": "pg", "genres": ["semeynyy", "nonsense", "komediya"],
+                "language": "en", "trailer_url": "https://evil.example.com/x",
+                "facts": [*FACTS, {"text": "Факт без источника, его быть не должно на сайте.", "source": ""},
+                          {"text": "short", "source": "https://ex.com/c"}]}
+
+    monkeypatch.setattr(collector, "fetch_page", fake_fetch)
+    monkeypatch.setattr(collector, "ask_repertoire", fake_ask)
+    monkeypatch.setattr(collector, "search_repertoire", fake_search_repertoire)
+    monkeypatch.setattr(collector, "search_film", fake_search_film)
+    monkeypatch.setattr(collector, "discover", lambda report, on: None)
+    monkeypatch.setattr(collector, "has_search_key", lambda: True)
+    return calls
+
+
+def run_bot():
+    return collector.run(say=lambda *_: None)
+
+
+def test_bot_reads_site_and_falls_back_to_search(bot, client):
+    on_site = make_cinema("Site Cinema", showtimes_url="https://site.example.com/showtimes")
+    js_only = make_cinema("Chain Cinema", city="miami", website="https://chain.example.com/theatre")
+    report = run_bot()
+    assert report.from_site == [on_site] and report.from_search == [js_only]
+    titles = set(Showing.objects.filter(cinema=on_site).values_list("film__original_title", flat=True))
+    assert titles == {"The Chase", "Paddington in Peru"}  # выдуманный фильм отброшен
+    chase = Showing.objects.get(cinema=on_site, film__original_title="The Chase")
+    assert chase.method == "site" and chase.times_text == "12:40, 19:30" and chase.formats == "IMAX"
+    # Тот же фильм из поиска во втором кинотеатре — тот же Film
+    assert Film.objects.filter(original_title="The Chase").count() == 1
+    searched = Showing.objects.get(cinema=js_only, film__original_title="The Chase")
+    assert searched.method == "search" and searched.source_url == "https://www.fandango.com/x"
+    on_site.refresh_from_db(), js_only.refresh_from_db()
+    assert on_site.checked_on_site and on_site.last_checked_at == TODAY and not js_only.checked_on_site
+
+    film = Film.objects.get(original_title="The Chase")
+    assert film.status == "published" and film.origin == "bot" and not film.reviewed and film.enriched_at
+    assert film.title == "RU The Chase" and film.rating == "PG" and film.runtime_min == 101
+    assert film.genres == ["semeynyy", "komediya"] and film.trailer_url == ""
+    assert film.facts == FACTS  # без источника и слишком короткие факты отброшены
+    moana = Film.objects.get(original_title="Moana 3")
+    assert moana.status == "draft" and moana.enriched_at is None and moana.enrich_attempts == 1
+
+    html = page(client)
+    assert "RU The Chase" in html and "по данным поиска" in html and "Моана" not in html
+
+    # Второй проход в тот же день кинотеатры не перечитывает, а описания не собирает заново
+    report = run_bot()
+    assert report.from_site == [] and bot["search_film"].count("The Chase") == 1
+
+
+def test_reviewed_film_not_overwritten(bot):
+    cinema = make_cinema("Site Cinema", showtimes_url="https://site.example.com/showtimes")
+    film = make_film("Погоня (ред.)", "The Chase", reviewed=True, status="draft", origin="bot")
+    show(film, cinema)
+    collector.apply_film_data(film, collector.clean_film_data({"title_ru": "Другое", "description": "x" * 200,
+                                                               "facts": FACTS}))
+    film.refresh_from_db()
+    assert film.title == "Погоня (ред.)"
+
+
+def test_budget_stops_bot(bot, settings):
+    settings.CINEMA_BUDGET_PER_DAY = "0"
+    make_cinema("Site Cinema", showtimes_url="https://site.example.com/showtimes")
+    report = run_bot()
+    assert report.from_site == [] and any("бюджет" in n for n in report.notes)
+
+
+def test_cinema_from_search():
+    raw = {"name": "Indie Screen", "city": "Orlando, FL", "website": "https://indie.example.com/",
+           "showtimes_url": "https://www.fandango.com/indie"}
+    cinema = collector.cinema_from_search(raw, "q", TODAY)
+    assert cinema.status == "draft" and cinema.origin == "bot" and cinema.showtimes_url == ""
+    assert collector.cinema_from_search(raw, "q", TODAY) is None  # дубль
+    assert collector.cinema_from_search({**raw, "name": "X", "website": "https://www.imdb.com/x"}, "q", TODAY) is None
+    assert collector.cinema_from_search({**raw, "name": "Y", "city": "Atlanta"}, "q", TODAY) is None
+
+
+def test_title_key():
+    assert models.title_key("The Chase (2026)") == models.title_key("Chase") == "chase"
+    assert models.title_key("Avatar: Fire and Ash 3D") == models.title_key("Avatar Fire and Ash IMAX")
