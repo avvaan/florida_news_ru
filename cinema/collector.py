@@ -316,15 +316,18 @@ def check_cinema(cinema: Cinema, session, robots, report: Report, on: date) -> R
     return check
 
 
-def check_cinemas(report: Report, on: date, limit: int = MAX_CINEMAS_PER_RUN, say=print) -> None:
+def check_cinemas(report: Report, on: date, limit: int = MAX_CINEMAS_PER_RUN, say=print,
+                  only: list[int] | None = None) -> None:
+    """Сверка репертуара. only — id кинотеатров для ручной проверки: сверяются и сегодня уже сверенные."""
     from django.db.models import F
 
     from sources.fetch import RobotsCache, make_session
 
     session = make_session()
     robots = RobotsCache(session)
-    cinemas = (Cinema.objects.exclude(status=Status.ARCHIVED).exclude(last_checked_at=on).select_related("city")
-               .order_by(F("last_checked_at").asc(nulls_first=True), "pk"))
+    cinemas = Cinema.objects.exclude(status=Status.ARCHIVED).select_related("city")
+    cinemas = cinemas.filter(pk__in=only) if only else cinemas.exclude(last_checked_at=on)
+    cinemas = cinemas.order_by(F("last_checked_at").asc(nulls_first=True), "pk")
     for n, cinema in enumerate(cinemas):
         if n >= limit:
             report.notes.append(f"сверка остановлена на лимите {limit} кинотеатров за проход")
@@ -547,13 +550,13 @@ def has_search_key() -> bool:
 
 
 def run(*, check: bool = True, enrich: bool = True, search: bool = True, limit: int = MAX_CINEMAS_PER_RUN,
-        say=print) -> Report:
+        say=print, only: list[int] | None = None) -> Report:
     on = models.today()
     report = Report()
     if not has_search_key():
         report.notes.append("нет ключа ни DeepSeek, ни Anthropic, ни Perplexity: поиск недоступен")
     if check:
-        check_cinemas(report, on, limit, say)
+        check_cinemas(report, on, limit, say, only=only)
     if enrich and has_search_key():
         enrich_films(report, on)
     if search and has_search_key():

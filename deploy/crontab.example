@@ -32,12 +32,9 @@ PATH=/usr/local/bin:/usr/bin:/bin
 
 # «Что посмотреть»: бот каждое утро сверяет репертуар кинотеатров с их сайтами, собирает описания и факты
 # о новых фильмах и ищет новые кинотеатры (cinema/collector.py). 12:53 UTC — после «Живой музыки». Расход — не
-# больше CINEMA_BUDGET_PER_DAY ($0.50 по умолчанию); итог — в ~/florida-cinema.log.
+# больше CINEMA_BUDGET_PER_DAY ($0.50 по умолчанию); итог — в ~/florida-cinema.log. Вручную — кнопкой
+# «Сверить все сейчас» в админке («Кинотеатры») или POST /api/v1/cinema/collect/.
 53 12 * * * cd /home/deploy/florida && docker compose exec -T web python manage.py cinema_collect >> "$HOME/florida-cinema.log" 2>&1
-# Первый запуск, только 11 декабря (убрать после него): 16:37 — найти кинотеатры, 17:07 — сверить их репертуар
-# и собрать описания фильмов.
-37 16 11 12 * cd /home/deploy/florida && docker compose exec -T web python manage.py cinema_collect >> "$HOME/florida-cinema.log" 2>&1
-7 17 11 12 * cd /home/deploy/florida && docker compose exec -T web python manage.py cinema_collect >> "$HOME/florida-cinema.log" 2>&1
 
 # Рассылка-приглашение бизнесам из справочника (outreach/): до 20 писем в день с ящика из «Почта → Настройки
 # почты», каждому бизнесу один раз. 14:17 UTC = 9:17 зимой / 10:17 летом по Флориде — рабочее утро.

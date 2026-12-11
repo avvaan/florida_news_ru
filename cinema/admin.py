@@ -1,13 +1,16 @@
 from datetime import timedelta
 
 from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
+from django.http import HttpResponseRedirect
+from django.urls import path, reverse
 from django.db.models import Count, Max, Q
 from django.utils import timezone
 from django.utils.html import format_html
 
 from core.i18n import uk_fieldset
 
-from . import models
+from . import models, runs
 from .models import SHOWING_DAYS, Cinema, CinemaSubmission, Film, RepertoireCheck, Report, Showing, Status
 
 
@@ -24,6 +27,16 @@ def _set_status(model, status, label):
         modeladmin.message_user(request, f"{label}: {n}", messages.SUCCESS)
     action.__name__ = f"set_{model.__name__.lower()}_{status}"
     return action
+
+
+@admin.action(description="Сверить репертуар сейчас")
+def check_now(modeladmin, request, queryset):
+    ids = list(queryset.exclude(status=Status.ARCHIVED).values_list("pk", flat=True)[:40])
+    if not ids:
+        modeladmin.message_user(request, "Архивные кинотеатры бот не сверяет.", messages.WARNING)
+        return None
+    modeladmin.start_run(request, cinemas=ids)
+    return None
 
 
 class ShowingInline(admin.TabularInline):
@@ -63,7 +76,8 @@ class CinemaAdmin(admin.ModelAdmin):
     list_filter = ("status", "checked_on_site", "city__region", "city", "chain", "shows_ru_uk", "origin")
     search_fields = ("name", "chain", "address", "website", "editor_note")
     actions = [_set_status(Cinema, Status.PUBLISHED, "Опубликовать"), _set_status(Cinema, Status.DRAFT, "В черновики"),
-               _set_status(Cinema, Status.ARCHIVED, "В архив")]
+               _set_status(Cinema, Status.ARCHIVED, "В архив"), check_now]
+    change_list_template = "admin/cinema/cinema_change_list.html"
     readonly_fields = ("origin", "created_at", "updated_at", "submitter_role", "submitter_name", "submitter_email",
                        "last_checked_at", "checked_on_site")
     inlines = [ReportInline, ShowingInline, CheckInline]
@@ -85,6 +99,41 @@ class CinemaAdmin(admin.ModelAdmin):
         return super().get_queryset(request).select_related("city").annotate(
             _reports=Count("reports", filter=Q(reports__status=Report.Status.NEW), distinct=True),
             _films=Count("showings", filter=Q(showings__last_seen__gte=border), distinct=True))
+
+    def get_urls(self):
+        name = f"{self.opts.app_label}_{self.opts.model_name}_collect_now"
+        return [path("collect-now/", self.admin_site.admin_view(self.collect_now_view), name=name),
+                *super().get_urls()]
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = {
+            **(extra_context or {}), **runs.status(),
+            "can_run": self.has_change_permission(request),
+            "run_url": reverse(f"admin:{self.opts.app_label}_{self.opts.model_name}_collect_now"),
+        }
+        return super().changelist_view(request, extra_context=extra_context)
+
+    def start_run(self, request, *, cinemas=None, search=True):
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        try:
+            runs.start(cinemas=cinemas, search=search, by=f"admin:{request.user.get_username()}")
+        except runs.AlreadyRunning as busy:
+            self.message_user(request, f"Бот уже работает (запуск {(busy.info or {}).get('started_at', '')}) — "
+                                       "дождитесь конца.", messages.WARNING)
+            return
+        except OSError as exc:
+            self.message_user(request, f"Не удалось запустить бота: {exc}", messages.ERROR)
+            return
+        what = f"Сверка {len(cinemas)} кинотеатр(ов) запущена" if cinemas else "Бот запущен"
+        self.message_user(request, f"{what}. Это займёт несколько минут — обновите страницу: итог появится "
+                                   "в рамке над списком, проверки — в «Проверках репертуара».", messages.SUCCESS)
+
+    def collect_now_view(self, request):
+        """Кнопка «Сверить все сейчас»: тот же проход, что cron делает утром."""
+        if request.method == "POST":
+            self.start_run(request, search=request.POST.get("mode") != "check")
+        return HttpResponseRedirect(reverse(f"admin:{self.opts.app_label}_{self.opts.model_name}_changelist"))
 
     @admin.display(description="фильмов сейчас", ordering="_films")
     def n_films(self, obj):

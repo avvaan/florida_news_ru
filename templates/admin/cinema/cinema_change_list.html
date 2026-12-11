@@ -1,0 +1,26 @@
+{% extends "admin/change_list.html" %}
+{% block content_title %}
+  {{ block.super }}
+  {% if can_run %}
+    <div style="border:1px solid #ddd;border-radius:8px;padding:12px 16px;margin:8px 0 20px;max-width:760px">
+      {% if running %}
+        <div style="font-weight:700;color:#c25700">Бот работает — запуск {{ running.started_at }} ({{ running.by }}){% if running.cinemas %}, кинотеатров: {{ running.cinemas|length }}{% endif %}.</div>
+        <div style="color:#666;margin-top:4px">Обновите страницу через пару минут: итог появится здесь.</div>
+      {% else %}
+        <form method="post" action="{{ run_url }}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          {% csrf_token %}
+          <button type="submit" name="mode" value="full" class="button default" style="padding:8px 14px">Сверить все сейчас</button>
+          <button type="submit" name="mode" value="check" class="button" style="padding:8px 14px">Сверить без поиска новых кинотеатров</button>
+        </form>
+        <div style="color:#666;margin-top:8px">То же, что бот делает каждое утро: репертуар кинотеатров, которые сегодня ещё не сверяли, описания и факты новых фильмов, поиск новых кинотеатров. Конкретные кинотеатры — отметьте их и выберите действие «Сверить репертуар сейчас» (сверит, даже если сегодня уже сверяли). Расход — в пределах дневного бюджета бота.</div>
+      {% endif %}
+      {% if last %}
+        <div style="margin-top:10px;{% if not last.success %}color:#ba2121{% endif %}">
+          <b>Последний проход</b> {{ last.started_at }} — {{ last.finished_at }} ({{ last.by }}): {{ last.summary }}
+        </div>
+        {% if last.log %}<details style="margin-top:4px"><summary>журнал</summary><pre style="white-space:pre-wrap;font-size:12px">{{ last.log|join:"
+" }}</pre></details>{% endif %}
+      {% endif %}
+    </div>
+  {% endif %}
+{% endblock %}

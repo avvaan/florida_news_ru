@@ -379,3 +379,106 @@ def test_ask_answers_from_movies(monkeypatch):
     prompt = ai.prompt()
     assert prompt.index("[1] movie: Погоня") < prompt.index("movie: Другой")  # названный фильм — первым
     assert "Сцену погони" in prompt and "https://ex.com/a" in prompt
+
+
+# --- Ручной запуск бота -------------------------------------------------------
+
+@pytest.fixture
+def spawned(monkeypatch):
+    """Процесс не запускается: записываем команду. Кэш (замок и итог) — чистый."""
+    from django.core.cache import cache
+
+    from cinema import runs
+
+    cache.delete_many([runs.LOCK_KEY, runs.LAST_KEY])
+    calls = []
+
+    class Proc:
+        def __init__(self, cmd, **kw):
+            calls.append(cmd)
+
+        def wait(self):
+            return 0
+
+    monkeypatch.setattr(runs.subprocess, "Popen", Proc)
+    yield calls
+    cache.delete_many([runs.LOCK_KEY, runs.LAST_KEY])
+
+
+def test_api_collect_starts_bot_once(api, spawned):
+    from cinema import runs
+
+    cinema = make_cinema()
+    assert api.get("/api/v1/cinema/collect/").json() == {"running": None, "last": None}
+    resp = api.post("/api/v1/cinema/collect/", {}, content_type="application/json")
+    assert resp.status_code == 202
+    assert spawned[-1][1:5] == ["manage.py", "cinema_collect", "--locked", "--by"] and "--cinema" not in spawned[-1]
+    assert api.get("/api/v1/cinema/collect/").json()["running"]["by"] == "api:editor"
+    assert api.post("/api/v1/cinema/collect/", {}, content_type="application/json").status_code == 409
+    runs.release()
+
+    resp = api.post("/api/v1/cinema/collect/", {"cinemas": ["net-takogo"]}, content_type="application/json")
+    assert resp.status_code == 400 and not runs.running()
+    resp = api.post("/api/v1/cinema/collect/", {"cinemas": [cinema.slug]}, content_type="application/json")
+    assert resp.status_code == 202
+    cmd = spawned[-1]
+    assert cmd[cmd.index("--cinema") + 1] == str(cinema.pk) and "--no-search" in cmd
+
+
+def test_api_collect_staff_only(client, spawned):
+    assert client.post("/api/v1/cinema/collect/", {}, content_type="application/json").status_code in (401, 403)
+    assert not spawned
+
+
+def test_admin_collect_button_and_action(admin_client, spawned):
+    from cinema import runs
+
+    cinema = make_cinema()
+    resp = admin_client.get("/admin/cinema/cinema/")
+    assert "Сверить все сейчас" in resp.content.decode()
+    resp = admin_client.post("/admin/cinema/cinema/collect-now/", {"mode": "check"})
+    assert resp.status_code == 302 and "--no-search" in spawned[-1] and runs.running()
+    assert "Бот работает" in admin_client.get("/admin/cinema/cinema/").content.decode()
+    runs.release()
+
+    admin_client.post("/admin/cinema/cinema/", {"action": "check_now", "_selected_action": [cinema.pk]})
+    cmd = spawned[-1]
+    assert cmd[cmd.index("--cinema") + 1] == str(cinema.pk)
+
+
+def test_command_lock_and_last_result(monkeypatch, spawned):
+    from django.core.management import call_command
+
+    from cinema import runs
+
+    seen = {}
+
+    def fake_run(**kw):
+        seen.update(kw)
+        kw["say"]("Test Cinema 12: репертуар с сайта")
+        return collector.Report()
+
+    monkeypatch.setattr("cinema.management.commands.cinema_collect.run", fake_run)
+    runs.acquire({"started_at": "x", "by": "admin:a"})
+    call_command("cinema_collect")  # занято — проход пропущен
+    assert not seen and runs.running()
+    runs.release()
+
+    call_command("cinema_collect", "--cinema", "5", "--by", "admin:a")
+    assert seen["only"] == [5] and seen["search"] is False
+    last = runs.last()
+    assert last["success"] and last["by"] == "admin:a" and "репертуар с сайта" in last["log"][0]
+    assert runs.running() is None  # замок отпущен
+
+
+def test_check_only_rechecks_today(monkeypatch):
+    checked = []
+    monkeypatch.setattr(collector, "check_cinema", lambda cinema, *a: checked.append(cinema.pk))
+    monkeypatch.setattr(collector, "budget_left", lambda: True)
+    done = make_cinema(last_checked_at=TODAY)
+    fresh = make_cinema("Second Cinema")
+    collector.check_cinemas(collector.Report(), TODAY)
+    assert checked == [fresh.pk]  # утренний проход сегодня сверенные пропускает
+    checked.clear()
+    collector.check_cinemas(collector.Report(), TODAY, only=[done.pk])
+    assert checked == [done.pk]  # ручная проверка — сверяет

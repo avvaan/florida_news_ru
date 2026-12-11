@@ -234,7 +234,7 @@ POST /api/v1/livemusic/venues/
 устареть», больше 365 — ресторан не виден на сайте; `publish` такую запись не публикует (сначала `verify`).
 Не выдумывайте цены, часы и поводы: неизвестное — пусто, на сайте будет «не указано».
 
-## Что посмотреть — `/cinema/films/`, `/cinema/cinemas/`, `/cinema/showings/`
+## Что посмотреть — `/cinema/films/`, `/cinema/cinemas/`, `/cinema/showings/`, `/cinema/collect/`
 
 Фильмы в прокате Флориды: страница `/chto-posmotret/`, `page_url` ведёт к карточке в списке. Репертуар и описания
 фильмов ведёт бот (`cinema_collect`, каждое утро): читает страницы сеансов на сайтах кинотеатров (не прочитал —
@@ -251,6 +251,8 @@ POST /api/v1/livemusic/venues/
 | Опубликовать / снять / скрыть | `POST …/{id}/publish/`, `…/unpublish/`, `…/archive/` (у фильмов и кинотеатров) |
 | Кинотеатры | `GET /cinema/cinemas/?status=draft&city=orlando&q=…`, `POST`, `PATCH /cinema/cinemas/{id}/` |
 | Репертуар | `GET /cinema/showings/?cinema=<slug>&current=1`; добавить показ — `POST /cinema/showings/` `{"cinema": "<slug>", "film": "<slug>", "times_text": "…"}` (та же пара обновляет показ, `method: "editor"`) |
+| Запустить бота вручную | `POST /cinema/collect/` `{}` — весь утренний проход; `{"cinemas": ["<slug>", …]}` — сверить только эти кинотеатры (даже если сегодня уже сверяли), `"search": false` — без поиска новых кинотеатров. Ответ 202; пока идёт прошлый проход (в том числе утренний) — 409 |
+| Состояние бота | `GET /cinema/collect/` → `{"running": {…} или null, "last": {"started_at", "finished_at", "by", "success", "summary", "log"}}`. Проход идёт минуты |
 
 Поля фильма: `title` (название в русском прокате, иначе перевод), `original_title` (как в американском прокате —
 по нему бот узнаёт фильм в репертуаре), `year`, `runtime_min`, `rating` (`G`, `PG`, `PG-13`, `R`, `NC-17`, `NR`),

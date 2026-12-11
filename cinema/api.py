@@ -1,4 +1,5 @@
-"""Agent API «Что посмотреть» (docs/API.md): /api/v1/cinema/films/, /cinema/cinemas/, /cinema/showings/.
+"""Agent API «Что посмотреть» (docs/API.md): /api/v1/cinema/films/, /cinema/cinemas/, /cinema/showings/,
+/cinema/collect/ (ручной запуск бота).
 
 Как у «Живой музыки» и «Где поесть»: только ключ сотрудника; новая запись — черновик, статус меняется действиями
 publish / unpublish / archive. У фильма ещё review — «проверено редакцией» (после этого бот карточку не переписывает)
@@ -11,10 +12,11 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from livemusic.models import City
 
-from . import models
+from . import models, runs
 from .models import MIN_FACTS, SHOWING_DAYS, Cinema, Film, Genre, Origin, Rating, Showing, Status
 
 UK_HELP = "Украинский перевод. Не прислали — переведёт ИИ после публикации"
@@ -262,3 +264,42 @@ class ShowingViewSet(viewsets.ModelViewSet):
         if value := params.get("film"):
             qs = qs.filter(film__slug=value)
         return qs
+
+
+# --- Ручной запуск бота ----------------------------------------------------------------------------
+
+class CollectSerializer(serializers.Serializer):
+    cinemas = serializers.ListField(child=serializers.SlugField(), required=False, max_length=40,
+                                    help_text="slug кинотеатров: сверить только их (даже если сегодня уже сверяли). "
+                                              "Пусто — весь утренний проход")
+    search = serializers.BooleanField(default=True, help_text="Искать новые кинотеатры (только для полного прохода)")
+    enrich = serializers.BooleanField(default=True, help_text="Собрать описания и факты новых фильмов")
+
+
+class CollectView(APIView):
+    """Бот «Что посмотреть» вручную: POST — запустить (202; пока идёт прошлый проход — 409), GET — состояние."""
+
+    @extend_schema(responses={200: dict})
+    def get(self, request):
+        return Response(runs.status())
+
+    @extend_schema(request=CollectSerializer, responses={202: dict, 409: dict})
+    def post(self, request):
+        ser = CollectSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        ids = None
+        if slugs := ser.validated_data.get("cinemas"):
+            found = dict(Cinema.objects.exclude(status=Status.ARCHIVED).filter(slug__in=slugs)
+                         .values_list("slug", "pk"))
+            if missing := [s for s in slugs if s not in found]:
+                return Response({"cinemas": [f"Нет такого кинотеатра (или он в архиве): {', '.join(missing)}"]},
+                                status=status.HTTP_400_BAD_REQUEST)
+            ids = list(found.values())
+        try:
+            info = runs.start(cinemas=ids, search=ser.validated_data["search"],
+                              enrich=ser.validated_data["enrich"], by=f"api:{request.user.get_username()}")
+        except runs.AlreadyRunning as busy:
+            return Response({"detail": "Бот уже работает — дождитесь конца", "running": busy.info},
+                            status=status.HTTP_409_CONFLICT)
+        return Response({"detail": "Бот запущен; итог — GET этого же адреса", "running": info},
+                        status=status.HTTP_202_ACCEPTED)
