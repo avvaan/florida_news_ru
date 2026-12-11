@@ -47,6 +47,7 @@ class OutreachEmailAdmin(admin.ModelAdmin):
         return [
             path("send-test/", self.admin_site.admin_view(self.send_test), name="outreach_send_test"),
             path("send-now/", self.admin_site.admin_view(self.send_now), name="outreach_send_now"),
+            path("find-emails/", self.admin_site.admin_view(self.find_emails), name="outreach_find_emails"),
         ] + super().get_urls()
 
     def changelist_view(self, request, extra_context=None):
@@ -86,14 +87,25 @@ class OutreachEmailAdmin(admin.ModelAdmin):
         """То же, что ежедневный запуск по расписанию: досылает остаток сегодняшнего лимита."""
         if request.method == "POST":
             try:
-                result = mailer.run()
+                result = mailer.run(find=False)
             except Exception as exc:
                 self.message_user(request, f"Ошибка отправки: {exc}", messages.ERROR)
             else:
                 for note in result.notes:
                     self.message_user(request, note, messages.WARNING)
-                self.message_user(request, f"Отправлено: {result.sent}, адрес не принят: {result.failed}, "
-                                           f"найдено новых e-mail: {result.emails_found}", messages.SUCCESS)
+                self.message_user(request, f"Отправлено: {result.sent}, адрес не принят: {result.failed}",
+                                  messages.SUCCESS)
+        return HttpResponseRedirect(reverse("admin:outreach_outreachemail_changelist"))
+
+
+    def find_emails(self, request):
+        """Поиск почты на сайтах бизнесов — в фоне, страница не ждёт."""
+        if request.method == "POST":
+            if mailer.start_lookup():
+                self.message_user(request, f"Ищем e-mail на сайтах {mailer.LOOKUP_IN_ADMIN} бизнесов. Это займёт "
+                                           "несколько минут — обновите страницу позже.", messages.SUCCESS)
+            else:
+                self.message_user(request, "Поиск уже идёт — обновите страницу позже.", messages.WARNING)
         return HttpResponseRedirect(reverse("admin:outreach_outreachemail_changelist"))
 
 

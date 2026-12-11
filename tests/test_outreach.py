@@ -136,3 +136,32 @@ def test_admin_page_shows_queue_and_preview(client, enabled):
     client.post("/admin/outreach/outreachemail/send-test/")
     assert mail.outbox[-1].to == ["boss@tutflorida.com"] and mail.outbox[-1].subject.startswith("[ТЕСТ]")
     assert not OutreachEmail.objects.exists()
+
+
+def test_disabled_outreach_still_finds_emails(enabled, no_network):
+    """Выключенная рассылка не пишет, но очередь к включению уже готова."""
+    Listing.objects.update(email_checked_at=timezone.now())
+    listing = business(1, url="https://shop.com/")
+    enabled.enabled = False
+    enabled.save()
+    no_network.return_value = "hi@shop.com"
+    result = mailer.run()
+    listing.refresh_from_db()
+    assert listing.email == "hi@shop.com" and result.sent == 0 and mail.outbox == []
+    assert listing in mailer.queue()
+
+
+@override_settings(OUTREACH_LOOKUP_SYNC=True)
+def test_admin_find_emails_button(client, enabled, no_network):
+    Listing.objects.update(email_checked_at=timezone.now())
+    listing = business(1, url="https://shop.com/")
+    no_network.return_value = "hi@shop.com"
+    client.force_login(User.objects.create_superuser("boss", "boss@tutflorida.com", "pw"))
+    page = client.post("/admin/outreach/outreachemail/find-emails/", follow=True)
+    listing.refresh_from_db()
+    assert listing.email == "hi@shop.com"
+    assert "Ищем e-mail" in page.content.decode() and not mailer.lookup_running()
+    # «Отправить сейчас» не ищет почту в запросе: только шлёт.
+    with mock.patch.object(mailer, "lookup") as fake_lookup:
+        client.post("/admin/outreach/outreachemail/send-now/")
+    fake_lookup.assert_not_called()
