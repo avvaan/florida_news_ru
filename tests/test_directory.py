@@ -397,3 +397,13 @@ def test_auto_repair_florida_batch(client):
     html = client.get("/links/avto/").content.decode()
     assert "Trustline Auto Service" in html and "Autofix Plus" in html
     assert "Klondike" not in html and "Continental Truck" not in html
+
+
+def test_auto_repair_fix_no_false_russian_claim():
+    """RussiansInUSA — общая база Overture Maps: русский язык у этих двух записей не подтверждён, они скрыты."""
+    from directory.models import Listing
+
+    for name in ("Fix To Go Auto Care Center", "Anthony's Automotive"):
+        item = Listing.objects.get(name=name)
+        assert not item.is_active and item.languages == "" and "НЕ подтверждён" in item.editor_note, name
+        assert "русскоязычн" not in item.description.lower(), name
