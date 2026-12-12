@@ -72,7 +72,7 @@ def test_for_you_is_saved_checked_and_shown(client):
     verify = next(c for c in fake.calls if c["schema"] is Verification)
     assert "Что это значит для вас:\n- Если вы переехали недавно" in verify["user"]
     html = client.get(article.get_absolute_url()).content.decode()
-    assert "Что это значит для вас" in html and "Возьмите паспорт и I-94." in html
+    assert "Коротко о главном" in html and "Возьмите паспорт и I-94." in html
 
 
 @override_settings(AI_PROVIDER="deepseek")
@@ -82,7 +82,7 @@ def test_for_you_may_be_empty_and_block_is_hidden(client):
         write_pending(RunLog())
     article = Article.objects.get()
     assert article.for_you == "" and article.for_you_points == []
-    assert "Что это значит для вас" not in client.get(article.get_absolute_url()).content.decode()
+    assert "Коротко о главном" not in client.get(article.get_absolute_url()).content.decode()
 
 
 # --- Лимит публикаций -------------------------------------------------------------------

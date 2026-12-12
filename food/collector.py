@@ -176,6 +176,15 @@ def site_key(url: str) -> str:
     return normalize_url(url)
 
 
+def address_key(address: str) -> str:
+    """Улица с номером дома без города и индекса: «14200 Bonnet Creek Resort Lane, Orlando» → «14200 bonnet creek
+    resort lane». Одно место находится под двумя сайтами (свой и отеля) или под двумя городами (Лейк-Нона и
+    Орландо) — по адресу это один ресторан. Пусто, если адрес не начинается с номера дома (тогда не сравниваем)."""
+    street = re.sub(r"[^\w\s]", " ", (address or "").split(",")[0].lower())
+    street = re.sub(r"\b(suite|ste|unit|#)\s*\w+$", "", " ".join(street.split())).strip()
+    return street if re.match(r"\d+\s+\w", street) else ""
+
+
 def host_key(url: str) -> str:
     """Сайт без страницы: у сети и у ресторана с несколькими страницами — один ключ (в пределах города)."""
     return normalize_url(url).split("/", 1)[0]
@@ -326,6 +335,7 @@ def run(*, cities=None, budget: Decimal = Decimal("6"), workers: int = 6, limit:
     known = {(host_key(url), city_id): pk for pk, url, city_id in
              Restaurant.objects.exclude(website="").values_list("pk", "website", "city_id")}
     known_names = {(n.lower(), c) for n, c in Restaurant.objects.values_list("name", "city_id")}
+    known_addresses = {key for key in map(address_key, Restaurant.objects.values_list("address", flat=True)) if key}
 
     # 1. Поиск — параллельно, но в пределах бюджета.
     found: dict[tuple[str, int], Candidate] = {}  # сайт + город: одно место — одна карточка
@@ -375,8 +385,14 @@ def run(*, cities=None, budget: Decimal = Decimal("6"), workers: int = 6, limit:
                 cand.city = place  # поиск мог ошибиться с городом — верим адресу на сайте ресторана
             if (host_key(cand.website), cand.city.pk) in known:
                 continue
+            street = address_key(facts.address or cand.address)
+            if street and street in known_addresses:
+                report.rejected.append((cand.name, "уже есть ресторан по этому адресу"))
+                continue
             item = save(cand, facts, on)
             known[(host_key(cand.website), cand.city.pk)] = item.pk
+            if street:
+                known_addresses.add(street)
             report.published.append(item)
         say(f"сверка: {min(i + len(batch), len(candidates))}/{len(candidates)}, опубликовано {len(report.published)}, "
             f"потрачено ${spent_by(since=started):.2f}")

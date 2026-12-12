@@ -3,6 +3,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
+from django.db.models.functions import Length
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -15,7 +16,7 @@ from core.models import SiteSettings
 from guides.models import Guide
 from sources.models import WeatherAlert
 
-from .models import BUSINESS, HIDDEN_IN_NAV, Article, Region, Tag, Topic
+from .models import BUSINESS, HIDDEN_IN_NAV, MIN_INDEX_WORDS, Article, Region, Tag, Topic
 
 PER_PAGE = 20
 # Тег с меньшим числом заметок закрыт noindex — на него не ссылаемся, чтобы Google не тратил обход.
@@ -74,14 +75,35 @@ def _filtered(region=None, topic=None):
     return qs
 
 
+# Полноценная заметка — примерно от MIN_INDEX_WORDS слов: в русском тексте ~6 знаков на слово с пробелом.
+# Длину считает база (annotate), сам текст в ленту не грузится.
+SUBSTANTIAL_CHARS = MIN_INDEX_WORDS * 6
+
+
+def is_substantial(article) -> bool:
+    """Заметка, которую не стыдно поставить на главное место: развёрнутая или оставленная редактором в индексе.
+    Короткая «X случилось, подробностей пока нет» на месте главной темы подрывает доверие ко всему сайту."""
+    length = getattr(article, "body_len", None)
+    return article.keep_indexed or length is None or length >= SUBSTANTIAL_CHARS
+
+
+def substantial_first(articles):
+    """Устойчиво: сначала полноценные заметки, потом короткие — внутри групп порядок прежний."""
+    return sorted(articles, key=lambda a: not is_substantial(a))
+
+
 def pick_lead(articles):
-    """Главная тема: свежее срочное за 12 часов, иначе самое важное за сутки, иначе последнее."""
+    """Главная тема: свежее срочное за 12 часов, иначе самое важное за сутки, иначе последнее.
+    Среди несрочных — только полноценные заметки, если такие есть."""
     if not articles:
         return None
     now = timezone.now()
     recent = [a for a in articles if a.published_at >= now - timedelta(hours=24)]
     urgent = [a for a in recent if a.is_urgent and a.published_at >= now - timedelta(hours=12)]
-    return (urgent or sorted(recent, key=lambda a: -(a.score or 0)) or articles)[0]
+    if urgent:
+        return urgent[0]
+    by_score = sorted(recent, key=lambda a: -(a.score or 0))
+    return (substantial_first(by_score) or substantial_first(articles))[0]
 
 
 def featured_pick():
@@ -97,9 +119,17 @@ def featured_pick():
 LEAD_MORE = 4  # сколько свежих заметок подложить под главную тему (front.js покажет столько, сколько влезет)
 
 
+# Объявление на главной — только когда доска живая: при десятке объявлений на сто рубрик карточка «стул за $35»
+# рядом с главной новостью выглядит случайной и показывает, что раздел пуст.
+CLASSIFIED_MIN_ACTIVE = 30
+
+
 def random_classified():
     """Случайное действующее объявление для главной (справа от главной темы, под карточкой)."""
-    return Ad.objects.active().select_related("category").prefetch_related("photos").order_by("?").first()
+    active = Ad.objects.active()
+    if active.count() < CLASSIFIED_MIN_ACTIVE:
+        return None
+    return active.select_related("category").prefetch_related("photos").order_by("?").first()
 
 
 def front(request, region=None, topic=None, template="news/front.html", extra=None):
@@ -108,7 +138,7 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
         region = Region.objects.filter(slug=slug).first()
     if topic is None and (slug := request.GET.get("topic")):
         topic = Topic.objects.exclude(slug__in=HIDDEN_IN_NAV).filter(slug=slug).first()
-    qs = _filtered(region, topic)
+    qs = _filtered(region, topic).annotate(body_len=Length("body"))
 
     page_number = request.GET.get("page") or 1
     paginator = Paginator(qs, PER_PAGE)
@@ -121,8 +151,9 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
     if lead in feed:
         feed.remove(lead)
     if first_page:
-        top = feed[:3]
-        feed = feed[3:]
+        # Плитки под главной — три самые свежие полноценные заметки; короткие остаются в ленте.
+        top = substantial_first(feed)[:3]
+        feed = [a for a in feed if a not in top]
 
     since = timezone.now() - timedelta(hours=24)
     shown = [a.pk for a in ([lead] if lead else []) + top]
@@ -187,8 +218,8 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
         "section_feed": (reverse("news:rss-region", args=[region.slug]) if region else
                          reverse("news:rss-topic", args=[topic.slug]) if topic and topic.slug not in HIDDEN_IN_NAV
                          else ""),
-        "guides": Guide.objects.featured(guides=all_guides),
-        "business_latest": list(cards().filter(topic__slug=BUSINESS)[:4]) if region is None and topic is None else [],
+        # На главной ниже есть полный блок гайдов — справа хватит пяти, иначе на телефоне страница в 14 экранов.
+        "guides": Guide.objects.featured(limit=5 if region is None and topic is None else 8, guides=all_guides),
         "guide_sections": Guide.objects.by_section(all_guides) if region is None and topic is None and first_page else [],
         **(extra or {}),
     }

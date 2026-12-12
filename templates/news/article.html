@@ -24,6 +24,7 @@
 {% block robots %}{% if not article.shown_translated %}noindex, follow{% elif is_preview %}noindex, nofollow{% elif not article.is_indexable %}noindex, follow{% else %}{{ block.super }}{% endif %}{% endblock %}
 {% block head %}{% article_jsonld article %}{% url 'news:home' as home_url %}{% translate "Главная" as home_name %}{% if article.topic %}{% breadcrumbs_jsonld home_name home_url article.topic.tr.name article.topic.get_absolute_url article.tr.title article.get_absolute_url %}{% else %}{% breadcrumbs_jsonld home_name home_url article.tr.title article.get_absolute_url %}{% endif %}{% endblock %}
 
+{% block scripts %}<script defer src="{% static 'js/share.js' %}"></script>{% endblock %}
 {% block content %}
 <div class="wrap">
   {% if is_preview %}
@@ -77,7 +78,8 @@
 
       {% with points=article.for_you_points %}{% if points %}
       <section class="for-you" aria-labelledby="for-you-h">
-        <h2 class="for-you__h" id="for-you-h">{% translate "Что это значит для вас" %}</h2>
+        {# В тексте уже есть раздел «Что это значит для вас» (так пишет конвейер) — здесь выжимка под другим заголовком. #}
+        <h2 class="for-you__h" id="for-you-h">{% translate "Коротко о главном" %}</h2>
         <ul class="for-you__list">{% for p in points %}<li>{{ p }}</li>{% endfor %}</ul>
       </section>
       {% endif %}{% endwith %}
@@ -109,6 +111,9 @@
         {% for t in article.tags.all %}<li>{% if t.pk in linked_tag_ids %}<a class="chip" href="{{ t.get_absolute_url }}">#{{ t.tr.name }}</a>{% else %}<span class="chip">#{{ t.tr.name }}</span>{% endif %}</li>{% endfor %}
       </ul>
       {% endif %}
+
+      {% include "includes/share.html" with path=article.get_absolute_url title=article.tr.title %}
+      {% include "includes/newsletter_cta.html" %}
 
       {% include "includes/tg_cta.html" %}
       {% if ads.infeed %}{% include "includes/ad.html" with ad=ads.infeed %}{% endif %}

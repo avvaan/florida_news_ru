@@ -522,8 +522,10 @@ def test_vague_photo_problem_drops_only_photo(client):
     assert "не опубликовано: не подходит для семейного сайта" in client.get(ad.get_manage_url()).content.decode()
 
 
-def test_random_ad_on_home_right_of_lead(client):
+def test_random_ad_on_home_right_of_lead(client, monkeypatch):
     from news.models import Article
+
+    monkeypatch.setattr("news.views.CLASSIFIED_MIN_ACTIVE", 3)  # на главной — только когда объявлений много
 
     now = timezone.now()
     Article.objects.create(title="Главная тема дня", teaser="t", body="b", score=9, status="published",
@@ -534,7 +536,9 @@ def test_random_ad_on_home_right_of_lead(client):
     make_ad(title="Стол на модерации", status=Ad.Status.PENDING)
     assert 'class="board-pick"' not in client.get("/").content.decode()
 
-    ads = [make_ad(title=f"Диван {n}", price=n * 100) for n in range(1, 4)]
+    ads = [make_ad(title=f"Диван {n}", price=n * 100) for n in range(1, 3)]
+    assert 'class="board-pick"' not in client.get("/").content.decode()  # двух мало: доска выглядела бы пустой
+    ads.append(make_ad(title="Диван 3", price=300))
     shown = set()
     for _ in range(30):
         page = client.get("/").content.decode()

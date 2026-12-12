@@ -112,7 +112,7 @@ class EventSerializer(serializers.ModelSerializer):
         validated.pop("image_url", None)
         validated.setdefault("status", Event.Status.APPROVED)
         validated.setdefault("contact_name", "Редакция")
-        validated.setdefault("contact_email", SiteSettings.load().contact_email or "info@florida-ru.com")
+        validated.setdefault("contact_email", SiteSettings.load().contact_email or "info@tutflorida.com")
         validated.setdefault("organizer", "")
         validated.setdefault("address", "")
         event = Event(**validated)
@@ -399,7 +399,7 @@ class CommentSerializer(serializers.ModelSerializer):
     def create(self, validated):
         validated.setdefault("status", Comment.Status.APPROVED)
         validated.setdefault("name", "Редакция")
-        validated.setdefault("email", SiteSettings.load().contact_email or "info@florida-ru.com")
+        validated.setdefault("email", SiteSettings.load().contact_email or "info@tutflorida.com")
         validated["moderated_at"] = timezone.now()
         validated["violation"] = "none"
         validated["reason"] = f"Добавлено через API ({self.context['request'].user})"

@@ -486,7 +486,8 @@ def test_admin_temp_password(client):
 
 def test_header_links_for_guest_member_and_staff(client):
     page = client.get("/lenta/").content.decode()
-    assert 'class="auth-btn" href="/lenta/registraciya/' in page and 'href="/lenta/vhod/?next=' in page
+    # Отдельной кнопки «Регистрация» в шапке нет: регистрация — со страницы входа.
+    assert "auth-btn" not in page and 'href="/lenta/vhod/?next=' in page
     staff = get_user_model().objects.create_user("editor", password="x", is_staff=True)
     client.force_login(staff)
     page = client.get("/lenta/").content.decode()

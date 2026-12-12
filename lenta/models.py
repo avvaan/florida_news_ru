@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from datetime import timedelta
 
 from django.conf import settings
@@ -139,6 +140,10 @@ class PostQuerySet(models.QuerySet):
         return self.filter(status=Status.APPROVED)
 
 
+# «22 ноября», «22 ноября, воскресенье», «22 ноября 2026» — заголовок записи в дневнике.
+DIARY_TITLE_RE = re.compile(r"^\d{1,2}\s+[а-яёіїєґ]+(?:\s+\d{4})?(?:,\s*[а-яёіїєґ]+)?\.?$", re.IGNORECASE)
+
+
 class Post(Moderated):
     author = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name="автор", on_delete=models.CASCADE,
                                related_name="lenta_posts")
@@ -162,6 +167,15 @@ class Post(Moderated):
 
     def get_absolute_url(self):
         return reverse("lenta:post", args=[self.pk])
+
+    @property
+    def teaser_title(self) -> str:
+        """Заголовок для карточки вне блога (главная). Дневниковый заголовок-дата («22 ноября, воскресенье») рядом
+        с новостями читается как дата публикации и выглядит устаревшим — тогда показываем начало текста."""
+        if self.title and not DIARY_TITLE_RE.match(self.title.strip()):
+            return self.title
+        first = next((line.strip() for line in self.text.splitlines() if line.strip()), "")
+        return first[:110].rsplit(" ", 1)[0] + "…" if len(first) > 110 else first
 
     @property
     def kind(self) -> str:

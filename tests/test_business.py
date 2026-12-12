@@ -51,14 +51,15 @@ def test_business_page_blocks_filters_and_redirect(client):
     assert resp.status_code == 301 and resp["Location"] == "/business/"
 
 
-def test_business_stays_out_of_general_feeds_but_has_home_block(client):
+def test_business_stays_out_of_general_feeds_and_home(client):
     business_article("Lennar купила застройщика в Тампе", "deals")
     Article.objects.create(title="Обычная новость про дороги", teaser="t", body=BODY, status="published",
                            published_at=timezone.now(), topic=Topic.objects.get(slug="roads"))
     home = client.get("/").content.decode()
     assert "Обычная новость про дороги" in home
-    assert 'id="biz-h"' in home and "Lennar купила застройщика" in home  # только в блоке «Бизнес» сбоку
-    assert home.count("Lennar купила застройщика") == 1
+    # Блока «Бизнес: акции и сделки» на главной больше нет: поглощения и биржа — на /business/.
+    assert 'id="biz-h"' not in home and "Lennar купила застройщика" not in home
+    assert "Lennar купила застройщика" in client.get("/business/").content.decode()
     assert "Lennar купила" not in client.get("/region/tampa/").content.decode()
     assert 'href="/business/"' in home  # в меню тем
 

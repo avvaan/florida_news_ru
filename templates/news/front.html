@@ -134,25 +134,20 @@
     </section>
 
     <aside class="sidebar" aria-label="{% translate "Боковая колонка" %}">
-      {% include "includes/tg_cta.html" %}
+      {# На главной Telegram уже в шапке и в подвале — в колонке вместо него письмо раз в неделю. #}
+      {% if is_home %}{% include "includes/newsletter_cta.html" %}{% else %}{% include "includes/tg_cta.html" %}{% endif %}
       {% if ads.sidebar %}{% include "includes/ad.html" with ad=ads.sidebar %}{% endif %}
       <nav class="useful" aria-labelledby="useful-h">
         <h2 class="sidebar__h" id="useful-h">{% translate "Полезное" %}</h2>
         <ul class="useful__list">
+          <li><a class="useful__assistant" href="{% url 'hubs:newcomers' %}">{% translate "Только переехали: что сделать в первую неделю, месяц и полгода" %}</a></li>
           <li><a class="useful__assistant" href="{% url 'immigration:page' %}">{% translate "Иммиграционный помощник: спросите о визах, грин-карте и гражданстве" %}</a></li>
           {% for g in guides %}<li><a href="{{ g.get_absolute_url }}">{{ g.tr.title }}</a></li>{% endfor %}
         </ul>
         {% if guides %}<a class="useful__all" href="{% url 'guides:list' %}">{% translate "Все гайды →" %}</a>{% endif %}
       </nav>
-      {% if business_latest %}
-      <nav class="useful" aria-labelledby="biz-h">
-        <h2 class="sidebar__h" id="biz-h">{% translate "Бизнес: акции и сделки" %}</h2>
-        <ul class="useful__list">
-          {% for a in business_latest %}<li><a href="{{ a.get_absolute_url }}">{{ a.tr.title }}</a></li>{% endfor %}
-        </ul>
-        <a class="useful__all" href="{% url 'news:business' %}">{% translate "Все бизнес-новости →" %}</a>
-      </nav>
-      {% endif %}
+      {# Темы на главной есть в меню и в подвале; в колонке — только на страницах регионов и тем. #}
+      {% if not is_home %}
       <nav class="topic-index" aria-labelledby="topics-h">
         <h2 class="sidebar__h" id="topics-h">{% translate "Темы" %}</h2>
         <ul>
@@ -161,6 +156,7 @@
           {% endfor %}
         </ul>
       </nav>
+      {% endif %}
       {% if topic.slug != "events" %}{% include "includes/featured_events.html" %}{% endif %}
     </aside>
   </div>

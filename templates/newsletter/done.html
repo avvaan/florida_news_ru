@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Рассылка" %} — {{ site_name }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block content %}
+<div class="wrap">
+  <section class="story story--page dir-form">
+    {% if action == "confirmed" %}
+    <h1 class="story__title">{% translate "Подписка подтверждена" %}</h1>
+    <p class="story__lede">{% blocktranslate trimmed with email=sub.email %}Первое письмо придёт на {{ email }} в ближайший понедельник. Отписаться можно по ссылке внизу любого письма.{% endblocktranslate %}</p>
+    {% elif action == "unsubscribed" %}
+    <h1 class="story__title">{% translate "Вы отписались" %}</h1>
+    <p class="story__lede">{% blocktranslate trimmed with email=sub.email %}Больше не присылаем письма на {{ email }}. Передумаете — подпишитесь снова на странице рассылки.{% endblocktranslate %}</p>
+    {% else %}
+    <h1 class="story__title">{% translate "Отписаться от рассылки?" %}</h1>
+    <p class="story__lede">{% blocktranslate trimmed with email=sub.email %}Больше не присылать письмо раз в неделю на {{ email }}?{% endblocktranslate %}</p>
+    <form method="post">{% csrf_token %}<button class="btn" type="submit">{% translate "Да, отписаться" %}</button></form>
+    {% endif %}
+    <p><a href="{% url 'news:home' %}">{% translate "← На главную" %}</a></p>
+  </section>
+</div>
+{% endblock %}

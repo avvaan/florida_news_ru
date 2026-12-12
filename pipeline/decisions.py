@@ -40,6 +40,10 @@ def decide(*, score: int, is_urgent: bool, is_sensitive: bool, has_official_sour
     # эвакуация) выходит и коротким: оно закрыто от поисковиков, но читатели должны узнать сразу.
     if word_count is not None and word_count < min_words and not is_urgent:
         return Decision(REVIEW, f"Короткая заметка: {word_count} слов при минимуме {min_words} — допишите или отклоните")
+    # Автор сам сказал, что фактов мало: выйдет заметка «X случилось, подробностей нет» — пересказ заголовка,
+    # который ничего не даёт читателю. Ждёт человека даже с «публиковать всё без проверки» (кроме срочного).
+    if insufficient_facts and not is_urgent:
+        return Decision(REVIEW, "Автор сообщил, что фактов в источниках мало — дождитесь подробностей или допишите")
     decision = _decide(
         score=score, is_urgent=is_urgent, is_sensitive=is_sensitive, has_official_source=has_official_source,
         verified_ok=verified_ok, verifier_confidence=verifier_confidence, issues=issues,

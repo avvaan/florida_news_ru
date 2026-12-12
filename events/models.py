@@ -13,6 +13,10 @@ from core.text import make_slug
 
 # Событие открыто для поиска, только если описание не короче этого (Event.is_indexable).
 INDEX_MIN_WORDS = 80
+# …или не короче этого, но с ценой и ссылкой на билеты: тогда у страницы, кроме текста, полные данные события
+# (дата, площадка, адрес, организатор, цена, билеты) — то, что ищут. При 80 словах из афиши в индекс не
+# попадали даже большие фестивали (описания 50–70 слов), а это главные страницы раздела.
+INDEX_MIN_WORDS_FULL = 40
 
 class EventQuerySet(models.QuerySet):
     def published(self):
@@ -120,9 +124,13 @@ class Event(Translatable):
 
     @property
     def is_indexable(self) -> bool:
-        """Событие открыто для поиска, только если оно не прошло и у него развёрнутое описание: карточка
-        «название + дата + площадка» — тонкая страница (docs/SEO_RULES.md)."""
-        return not self.is_past and len((self.description or "").split()) >= INDEX_MIN_WORDS
+        """Событие открыто для поиска, только если оно не прошло и у него развёрнутое описание (или описание
+        покороче, но с ценой и билетами): карточка «название + дата + площадка» — тонкая страница (docs/SEO_RULES.md)."""
+        if self.is_past:
+            return False
+        words = len((self.description or "").split())
+        full = bool(self.price.strip() and self.url)
+        return words >= INDEX_MIN_WORDS or (full and words >= INDEX_MIN_WORDS_FULL)
 
     @property
     def is_past(self) -> bool:
