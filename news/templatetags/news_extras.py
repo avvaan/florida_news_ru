@@ -69,6 +69,12 @@ def plural_ru(n, forms: str) -> str:
 
 
 @register.filter
+def paragraphs(text) -> list[str]:
+    """Текст, разбитый по пустым строкам: {% for p in item.description|paragraphs %}."""
+    return [p.strip() for p in str(text or "").replace("\r\n", "\n").split("\n\n") if p.strip()]
+
+
+@register.filter
 def reading_minutes(article) -> int:
     return max(1, round(article.word_count / 180))
 
@@ -291,8 +297,9 @@ def directory_jsonld(category, listings) -> str:
     def entry(item):
         if category.kind == "links":
             return {"@type": "WebSite", "name": item.name, "url": item.url, "description": loc(item, "description")}
-        data = {"@type": category.schema_type or "LocalBusiness", "name": item.name,
-                "description": loc(item, "description")}
+        # в списке — только первый абзац: полное описание живёт на странице записи
+        lede = next(iter(paragraphs(loc(item, "description"))), "")
+        data = {"@type": category.schema_type or "LocalBusiness", "name": item.name, "description": lede}
         if item.url:
             data["url"] = item.url
         if item.phone:
