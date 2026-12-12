@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from core.models import SiteSettings
 from guides.models import Guide
+from news import stock
 from news.covers import candidates_for, fresh_choices, primary_pool, replacement
 from news.models import BUSINESS, Article, ArticleSource, Region, Story, Tag, Topic, neighbour_articles, neighbour_covers
 from social.services import has_trusted_source, run_social
@@ -649,6 +650,11 @@ def publish_article(article: Article, *, say=log.info) -> Article:
     article.save(update_fields=["status", "published_at", "review_reason", "expires_at", "cover_image",
                                 "updated_at"])
     say(f"Опубликовано: «{article.title}»")
+    try:
+        stock.attach(article, say=say)  # до соцсетей: пусть и там будет фото, а не рисунок
+    except Exception as exc:  # noqa: BLE001 — без фото заметка остаётся с обложкой рубрики
+        say(f"Фото со стока: ошибка — {type(exc).__name__}: {str(exc)[:200]}")
+        log.exception("Сбой подбора фото")
     try:
         result = post_article(article)
         say(f"Telegram: {result}")

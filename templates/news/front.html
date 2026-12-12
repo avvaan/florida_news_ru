@@ -65,7 +65,7 @@
       {% elif daily_guide %}
       <article class="pick pick--guide">
         <a class="pick__img" href="{{ daily_guide.get_absolute_url }}" tabindex="-1" aria-hidden="true">
-          {% with small=daily_guide.cover|add:"-640.webp" big=daily_guide.cover|add:".webp" %}<img src="{% static big %}" srcset="{% static small %} 640w, {% static big %} 1200w" sizes="(max-width: 900px) 100vw, 540px" alt="" width="1200" height="675" loading="lazy" decoding="async">{% endwith %}
+          {% guide_src daily_guide 1 as big %}{% guide_src daily_guide 1 "640" as small %}<img src="{{ big }}" srcset="{{ small }} 640w, {{ big }} 1200w" sizes="(max-width: 900px) 100vw, 540px" alt="" width="1200" height="675" loading="lazy" decoding="async">
         </a>
         <p class="pick__label">{% translate "Гайд дня" %}</p>
         <h2 class="pick__title"><a href="{{ daily_guide.get_absolute_url }}">{{ daily_guide.tr.title }}</a></h2>

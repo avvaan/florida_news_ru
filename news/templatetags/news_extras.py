@@ -39,9 +39,21 @@ def cover(article, size: str = "") -> str:
 
 
 @register.filter
-def guide_image(guide, number) -> str:
-    """Базовый путь иллюстрации гайда в static/ без расширения (1 — обложка, 2, 3 … — в тексте)."""
-    return guide.image(int(number))
+def guide_image(guide, number) -> bool:
+    """Есть ли у гайда картинка номер number (1 — обложка, 2, 3 … — в тексте): фото или иллюстрация."""
+    return guide.has_image(int(number))
+
+
+@register.filter
+def guide_photo(guide, number):
+    """Фото со стока вместо иллюстрации номер number (MediaItem) или None."""
+    return guide.photo(int(number))
+
+
+@register.simple_tag
+def guide_src(guide, number, size: str = "") -> str:
+    """URL картинки гайда: фото со стока, если подобрано, иначе иллюстрация. size: "" — 1200, "640", "jpg"."""
+    return guide.image_src(int(number), str(size))
 
 
 @register.filter
@@ -199,8 +211,8 @@ def guide_jsonld(guide, editor=None) -> str:
     }
     if guide.section:
         data["articleSection"] = str(guide.get_section_display())
-    if images := guide.image_paths:
-        data["image"] = [f"{settings.SITE_URL}{static(path + '.jpg')}" for path in images]
+    if images := guide.image_urls:
+        data["image"] = [absolute(url) for url in images]
     return _jsonld(data)
 
 

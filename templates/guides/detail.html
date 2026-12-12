@@ -4,7 +4,7 @@
 {% block description %}{{ guide.tr.teaser|default:guide.tr.title }}{% endblock %}
 {% block canonical %}{{ guide.get_absolute_url|absolute }}{% endblock %}
 {% block og %}
-  {% include "includes/og.html" with type="article" title=guide.tr.title description=guide.tr.teaser url=guide.get_absolute_url image=guide.cover %}
+  {% guide_src guide 1 "jpg" as og_image %}{% include "includes/og.html" with type="article" title=guide.tr.title description=guide.tr.teaser url=guide.get_absolute_url image_url=og_image %}
   {% with published=guide.published_at|default:guide.created_at %}<meta property="article:published_time" content="{{ published|date:'c' }}">
   <meta property="article:modified_time" content="{{ guide.revised_at|default:published|date:'c' }}">{% endwith %}
   {% if guide.section %}<meta property="article:section" content="{{ guide.get_section_display }}">{% endif %}
@@ -31,12 +31,12 @@
         <p class="story__byline"><a href="{% url 'core-about' %}">{% blocktranslate trimmed %}Редакция {{ site_name }}{% endblocktranslate %}</a>{% if guide_editor %}<span class="story__byline-role"> · {% translate "редактор" %} <a href="{{ guide_editor.get_absolute_url }}">{{ guide_editor.name }}</a></span>{% endif %}</p>
       </header>
 
-      {% if guide.cover %}
+      {% if guide.has_cover %}{% with ph=guide|guide_photo:1 %}
       <figure class="story__figure">
-        {% with big=guide.cover|add:".webp" %}<img src="{% static big %}" alt="{{ guide.tr.title }}" width="1200" height="675" fetchpriority="high">{% endwith %}
-        <figcaption>{% blocktranslate trimmed %}Иллюстрация «{{ site_name }}»{% endblocktranslate %}</figcaption>
+        <img src="{% guide_src guide 1 %}" alt="{{ ph.alt|default:guide.tr.title }}" width="1200" height="675" fetchpriority="high">
+        <figcaption>{% if ph %}{% if ph.credit and ph.source_url %}<a href="{{ ph.source_url }}" target="_blank" rel="noopener nofollow">{{ ph.credit }}</a>{% else %}{{ ph.credit }}{% endif %}{% else %}{% blocktranslate trimmed %}Иллюстрация «{{ site_name }}»{% endblocktranslate %}{% endif %}</figcaption>
       </figure>
-      {% endif %}
+      {% endwith %}{% endif %}
 
       {% with toc=guide.toc %}{% if toc|length > 2 %}
       <details class="toc" open>
@@ -56,12 +56,12 @@
             <thead><tr>{% for c in b.head %}<th scope="col">{{ c }}</th>{% endfor %}</tr></thead>
             <tbody>{% for row in b.items %}<tr>{% for c in row %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody>
           </table></div>
-          {% elif b.kind == "img" %}{% with base=guide|guide_image:b.number %}{% if base %}
+          {% elif b.kind == "img" %}{% if guide|guide_image:b.number %}{% with ph=guide|guide_photo:b.number %}
             <figure class="guide__figure">
-              {% with big=base|add:".webp" small=base|add:"-640.webp" %}<img src="{% static big %}" srcset="{% static small %} 640w, {% static big %} 1200w" sizes="(min-width: 760px) 680px, 100vw" alt="{{ b.caption }}" width="1200" height="675" loading="lazy" decoding="async">{% endwith %}
-              {% if b.caption %}<figcaption>{{ b.caption }}</figcaption>{% endif %}
+              {% guide_src guide b.number as big %}{% guide_src guide b.number "640" as small %}<img src="{{ big }}" srcset="{{ small }} 640w, {{ big }} 1200w" sizes="(min-width: 760px) 680px, 100vw" alt="{% if b.caption %}{{ b.caption }}{% elif ph %}{{ ph.alt }}{% endif %}" width="1200" height="675" loading="lazy" decoding="async">
+              {% if b.caption or ph.credit %}<figcaption>{{ b.caption }}{% if b.caption and ph.credit %} · {% endif %}{% if ph.credit and ph.source_url %}<a href="{{ ph.source_url }}" target="_blank" rel="noopener nofollow">{{ ph.credit }}</a>{% else %}{{ ph.credit }}{% endif %}</figcaption>{% endif %}
             </figure>
-          {% endif %}{% endwith %}
+          {% endwith %}{% endif %}
           {% else %}<p>{{ b.text }}</p>{% endif %}
         {% endfor %}
       </div>

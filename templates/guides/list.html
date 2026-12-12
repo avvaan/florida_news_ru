@@ -23,7 +23,7 @@
         {% for g in s.guides %}
         <li class="guide-card">
           <a href="{{ g.get_absolute_url }}">
-            {% if g.cover %}{% with small=g.cover|add:"-640.webp" %}<img src="{% static small %}" alt="" width="640" height="360" loading="lazy" decoding="async">{% endwith %}{% endif %}
+            {% if g.has_cover %}<img src="{% guide_src g 1 '640' %}" alt="" width="640" height="360" loading="lazy" decoding="async">{% endif %}
             <b>{{ g.tr.title }}</b>
             {% if g.tr.teaser %}<span>{{ g.tr.teaser }}</span>{% endif %}
           </a>

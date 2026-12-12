@@ -4,6 +4,7 @@ import random
 from datetime import date, timedelta
 
 from django.db import models
+from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy
@@ -24,7 +25,7 @@ class GuideQuerySet(models.QuerySet):
 
     def cards(self):
         """Опубликованные гайды для списков и блоков: без текста (гайд — до 6000 слов, в списке нужен заголовок)."""
-        return self.published().defer("body", "body_uk", "brief", "review_notes")
+        return self.published().defer("body", "body_uk", "brief", "review_notes").prefetch_related("photos__photo")
 
     def by_section(self, guides: list | None = None) -> list[dict]:
         """Опубликованные гайды по разделам в порядке разделов: [{"slug", "name", "guides"}].
@@ -58,7 +59,7 @@ class GuideQuerySet(models.QuerySet):
         now = now or timezone.now()
         guides = list(self.cards()) if guides is None else guides
         since = now - timedelta(days=BANNER_FRESH_DAYS)
-        if fresh := max((g for g in guides if g.cover and g.published_at >= since),
+        if fresh := max((g for g in guides if g.has_cover and g.published_at >= since),
                         key=lambda g: g.published_at, default=None):
             return {"fresh": fresh, "guides": []}
         skip = {g.pk for g in exclude if g}
@@ -73,7 +74,7 @@ class GuideQuerySet(models.QuerySet):
         Порядок перемешивается заново на каждый круг, а внутри круга гайды не повторяются —
         пока не покажут все, вчерашний сегодня не выпадет. День считается по времени Флориды.
         """
-        guides = sorted(self.cards().exclude(cover=""), key=lambda g: g.pk)
+        guides = sorted((g for g in self.cards() if g.has_cover), key=lambda g: g.pk)
         if not guides:
             return None
         day_number = (day or timezone.localdate()).toordinal()
@@ -182,6 +183,29 @@ class Guide(Translatable):
             return self.cover
         return f"guides/{self.slug}-{number}" if self.cover else ""
 
+    def photo(self, number: int):
+        """Фото из медиатеки вместо иллюстрации номер number (см. GuidePhoto) или None."""
+        if not self.pk:
+            return None
+        if not hasattr(self, "_photo_map"):
+            self._photo_map = {p.number: p.photo for p in self.photos.all() if p.photo_id}
+        return self._photo_map.get(number)
+
+    def has_image(self, number: int) -> bool:
+        return bool(self.photo(number) or self.image(number))
+
+    @property
+    def has_cover(self) -> bool:
+        return self.has_image(1)
+
+    def image_src(self, number: int, size: str = "") -> str:
+        """URL картинки: фото из медиатеки, иначе иллюстрация из static. size: "" — 1200 webp, "640", "jpg"."""
+        if photo := self.photo(number):
+            return photo.sized(640 if size == "640" else 1200)
+        if not (base := self.image(number)):
+            return ""
+        return static(base + {"640": "-640.webp", "jpg": ".jpg"}.get(size, ".webp"))
+
     @property
     def faq(self) -> list[tuple[str, str]]:
         """Пары (вопрос, ответ) из раздела «Вопросы и ответы» — для разметки FAQPage."""
@@ -209,11 +233,10 @@ class Guide(Translatable):
         return pairs
 
     @property
-    def image_paths(self) -> list[str]:
-        """Базовые пути всех иллюстраций (обложка и картинки в тексте) — для sitemap и разметки."""
-        if not self.cover:
-            return []
-        return [self.cover, *(self.image(b.number) for b in self.blocks if b.kind == "img")]
+    def image_urls(self) -> list[str]:
+        """Адреса всех картинок (обложка и картинки в тексте), JPEG 1200 — для sitemap и разметки."""
+        numbers = [1, *(b.number for b in self.blocks if b.kind == "img")]
+        return [self.image_src(n, "jpg") for n in numbers if self.has_image(n)]
 
     @property
     def word_count(self) -> int:
@@ -249,3 +272,27 @@ class GuideSource(models.Model):
 
     def __str__(self):
         return self.url
+
+
+class GuidePhoto(models.Model):
+    """Фото со стока вместо нарисованной иллюстрации гайда: 1 — обложка, 2, 3 … — картинки в тексте.
+
+    Подбирает команда guide_photos (news/stock.py); удалить строку — вернётся иллюстрация из static, а команда
+    поищет фото заново. Строка без фото — искали и не нашли; команда повторит поиск через месяц.
+    """
+
+    guide = models.ForeignKey(Guide, on_delete=models.CASCADE, related_name="photos")
+    number = models.PositiveSmallIntegerField("номер картинки", help_text="1 — обложка, 2, 3 … — в тексте")
+    photo = models.ForeignKey("gallery.MediaItem", verbose_name="фото", null=True, blank=True, on_delete=models.CASCADE,
+                              related_name="+", limit_choices_to={"kind": "photo"},
+                              help_text="Пусто — подходящего фото не нашлось, остаётся иллюстрация")
+    checked_at = models.DateTimeField("когда искали", default=timezone.now)
+
+    class Meta:
+        ordering = ["number"]
+        constraints = [models.UniqueConstraint(fields=["guide", "number"], name="guide_photo_unique_number")]
+        verbose_name = "фото вместо иллюстрации"
+        verbose_name_plural = "фото вместо иллюстраций"
+
+    def __str__(self):
+        return f"{self.guide.slug} #{self.number}"

@@ -130,8 +130,8 @@ class ImagesVerdict(BaseModel):
     images: list[NumberedImageVerdict] = Field(description="Решение по каждой картинке, в том же порядке")
 
 
-def _image_block(data: bytes) -> dict:
-    small = to_jpeg(Image.open(io.BytesIO(data)), CHECK_SIDE, quality=80)
+def _image_block(data: bytes, side: int = CHECK_SIDE) -> dict:
+    small = to_jpeg(Image.open(io.BytesIO(data)), side, quality=80)
     return {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                         "data": base64.standard_b64encode(small).decode()}}
 
