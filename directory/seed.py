@@ -283,3 +283,8 @@ def import_batch6(apps, schema_editor):
 
 def import_batch7(apps, schema_editor):
     apply_business_updates(apps, schema_editor, "businesses_2026_10_batch7.json")
+
+
+def import_batch8(apps, schema_editor):
+    """Автосервисы и кузовные мастерские Флориды (декабрь 2026): bazar.club и SVOI.us."""
+    apply_business_updates(apps, schema_editor, "businesses_2026_12_auto.json")

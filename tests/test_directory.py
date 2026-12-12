@@ -141,3 +141,29 @@ def test_orthodox_parishes_batch(client):
     assert not churches.get(name__contains="Григория Богослова").is_active  # без адреса — скрыт
     html = client.get("/links/cerkvi/").content.decode()
     assert "Почаевской" in html and "Все (11)" in html and "stnicholasftl.org" in html
+
+
+def test_auto_repair_batch_florida(client):
+    from directory.models import Listing
+
+    shops = Listing.objects.filter(category__slug="avto")
+    shown = shops.filter(is_active=True)
+    assert shown.count() >= 30
+    assert {"miami", "orlando", "tampa", "jacksonville"} <= {s.region.slug for s in shown if s.region}
+    # у каждой показываемой записи есть способ связаться и источник в заметке редакции
+    for item in shown:
+        assert item.phone or item.url or item.address, item.name
+    for item in shown.filter(editor_note__startswith="Источник:"):  # записи этой партии
+        assert "Звонком не проверено" in item.editor_note and (item.phone or item.url), item.name
+    assert shown.filter(editor_note__startswith="Источник:").count() >= 30
+    # телефоны с bazar.club скрыты за кнопкой — мы их не восстанавливали
+    assert not any("x" in s.phone.lower() for s in shops)
+    autofix = Listing.objects.get(name="Autofix Plus")
+    assert autofix.phone == "(305) 949-5756" and "русском" in autofix.description
+    # Klondike: решение редакции «не публиковать без звонка» сохранено, но данные дополнены
+    klondike = Listing.objects.get(name="Klondike Auto Service")
+    assert not klondike.is_active and klondike.address.startswith("216 NW 5th Ave")
+    assert Listing.objects.filter(name__startswith="Klondike").count() == 1
+    html = client.get("/links/avto/").content.decode()
+    assert "Trustline Auto Service" in html and "Galt&amp;Roark" in html and "Continental Truck" not in html
+    assert "Klondike" not in html
