@@ -276,6 +276,12 @@ IMAGEKIT_PUBLIC_KEY = os.environ.get("IMAGEKIT_PUBLIC_KEY", "")
 IMAGEKIT_URL_ENDPOINT = os.environ.get("IMAGEKIT_URL_ENDPOINT", "").rstrip("/")
 IMAGEKIT_FOLDER = os.environ.get("IMAGEKIT_FOLDER", "/florida-ru")
 
+# Стоковые фото к заметкам (news/stock.py): ИИ подбирает фото по смыслу при публикации. Openverse (Wikimedia
+# Commons, Flickr) и NASA работают без ключей; Pexels и Pixabay — бесплатные ключи, дают больше хороших фото.
+STOCK_PHOTOS_ENABLED = os.environ.get("STOCK_PHOTOS_ENABLED", "1") == "1"
+PEXELS_API_KEY = os.environ.get("PEXELS_API_KEY", "")    # https://www.pexels.com/api/
+PIXABAY_API_KEY = os.environ.get("PIXABAY_API_KEY", "")  # https://pixabay.com/api/docs/
+
 # Уровень усилий для модели-автора Anthropic (low/medium/high). Пусто — не передавать.
 AI_WRITER_EFFORT = os.environ.get("AI_WRITER_EFFORT", "medium")
 

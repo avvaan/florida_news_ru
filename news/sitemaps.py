@@ -65,6 +65,10 @@ def static_url(path: str) -> str:
     return f"{settings.SITE_URL}{static(path)}"
 
 
+def absolute_url(url: str) -> str:
+    return url if url.startswith("http") else f"{settings.SITE_URL}{url}"
+
+
 class ArticleSitemap(SiteRootSitemap):
     changefreq = "daily"
     priority = 0.8
@@ -72,13 +76,15 @@ class ArticleSitemap(SiteRootSitemap):
 
     def items(self):
         # короткие заметки закрыты noindex — в sitemap только полноценные материалы
-        articles = Article.objects.published().select_related("topic").order_by("-published_at")
+        articles = Article.objects.published().select_related("topic", "photo").order_by("-published_at")
         return [a for a in articles if a.is_indexable]
 
     def lastmod(self, obj):
         return obj.revised_at or obj.published_at
 
     def images(self, item):
+        if item.photo_id:  # своё фото или фото со стока (news/stock.py)
+            return [{"loc": absolute_url(item.photo.sized(1200)), "title": item.title}]
         return [{"loc": static_url(f"{item.cover}.jpg"), "title": item.title}]
 
 
@@ -142,7 +148,7 @@ class GuideSitemap(SiteRootSitemap):
         return obj.get_absolute_url()
 
     def images(self, item):
-        return [{"loc": static_url(f"{path}.jpg"), "title": item.title} for path in item.image_paths]
+        return [{"loc": absolute_url(url), "title": item.title} for url in item.image_urls]
 
 
 class DestinationSitemap(SiteRootSitemap):

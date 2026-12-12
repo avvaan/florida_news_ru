@@ -23,6 +23,13 @@ def _no_translation_in_pipeline(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_stock_photos(request, settings):
+    """Подбор стоковых фото при публикации ходит на стоки и в ИИ — в чужих тестах выключен (свои — test_stock.py)."""
+    if "stock_photos" not in request.keywords:
+        settings.STOCK_PHOTOS_ENABLED = False
+
+
+@pytest.fixture(autouse=True)
 def _russian_by_default():
     """Запрос к /uk/… оставляет украинский активным в потоке — каждый тест начинаем с русского."""
     from django.utils import translation

@@ -20,6 +20,13 @@ PATH=/usr/local/bin:/usr/bin:/bin
 # новостей — то, что на Render было cron-задачей florida-pipeline.
 7 11,22 * * * cd /home/deploy/florida && docker compose exec -T web python manage.py run_pipeline >> "$HOME/florida-pipeline.log" 2>&1
 
+# Каждую ночь в 23:37 UTC: стоковые фото заметкам за 2 дня, которым при публикации фото не нашлось или
+# подбор упал (news/stock.py). Новые заметки получают фото сами в run_pipeline.
+37 23 * * * cd /home/deploy/florida && docker compose exec -T web python manage.py stock_photos --days 2 >> "$HOME/florida-pipeline.log" 2>&1
+# 23:47 UTC: фото со стоков вместо нарисованных иллюстраций гайдов, до 12 картинок за ночь (guide_photos).
+# Так все гайды переходят на фото за несколько ночей, а новые гайды получают фото сами.
+47 23 * * * cd /home/deploy/florida && docker compose exec -T web python manage.py guide_photos >> "$HOME/florida-pipeline.log" 2>&1
+
 # Раз в неделю, по понедельникам в 09:41 UTC: база знаний иммиграционного помощника (официальные страницы
 # USCIS/EOIR/Госдепа из списка immigration/sources.py, Federal Register за 90 дней, наши гайды и новости).
 # Изменившиеся страницы перенарезаются; заодно удаляется переписка старше срока хранения.

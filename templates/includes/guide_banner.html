@@ -1,8 +1,8 @@
-{% load i18n static %}
+{% load i18n static news_extras %}
 {# Баннер гайдов в ленте главной (Guide.objects.banner): новый гайд неделю после публикации, потом случайные гайды. #}
 {% if banner.fresh %}{% with g=banner.fresh %}
 <a class="guide-banner" href="{{ g.get_absolute_url }}">
-  {% with small=g.cover|add:"-640.webp" %}<img class="guide-banner__img" src="{% static small %}" alt="" width="640" height="360" loading="lazy" decoding="async">{% endwith %}
+  <img class="guide-banner__img" src="{% guide_src g 1 '640' %}" alt="" width="640" height="360" loading="lazy" decoding="async">
   <span class="guide-banner__text">
     <span class="guide-banner__label">{% translate "Новый гайд" %}</span>
     <b class="guide-banner__title">{{ g.tr.title }}</b>

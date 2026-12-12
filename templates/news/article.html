@@ -58,7 +58,7 @@
       <figure class="story__figure">
         {% if article.photo %}
         <img src="{% cover article %}" alt="{{ article.photo.alt|default:article.tr.title }}" width="1200" height="675" fetchpriority="high">
-        {% if article.photo.figcaption %}<figcaption>{{ article.photo.figcaption }}</figcaption>{% endif %}
+        {% with ph=article.photo %}{% if ph.caption or ph.credit %}<figcaption>{{ ph.caption }}{% if ph.caption and ph.credit %} · {% endif %}{% if ph.credit and ph.source_url %}<a href="{{ ph.source_url }}" target="_blank" rel="noopener nofollow">{{ ph.credit }}</a>{% else %}{{ ph.credit }}{% endif %}</figcaption>{% endif %}{% endwith %}
         {% else %}
         <img src="{% cover article %}" alt="{{ article.tr.title }}" width="1200" height="675" fetchpriority="high">
         <figcaption>{% if article.cover_info.is_photo %}{% translate "Фото: Freepik (иллюстративное)" %}{# = Cover.credit #}{% elif article.topic %}{% blocktranslate trimmed with site=site_name topic=article.topic.tr.name %}Иллюстрация «{{ site }}» к рубрике «{{ topic }}»{% endblocktranslate %}{% else %}{% blocktranslate trimmed with site=site_name %}Иллюстрация «{{ site }}»{% endblocktranslate %}{% endif %}</figcaption>
