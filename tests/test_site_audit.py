@@ -169,3 +169,52 @@ def test_subscribe_honeypot_and_repeat_do_not_send_twice(client):
     client.post("/rassylka/", {"email": "twice@example.com"})
     client.post("/rassylka/", {"email": "twice@example.com"})
     assert len(mail.outbox) == 1  # второе письмо-подтверждение — не раньше чем через 10 минут
+
+
+# --- Откуда пришёл подписчик -------------------------------------------------------------
+
+UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1"
+VID = "3f2b8c1e-6c1d-4f0a-9d55-0c2f7a1b9e10"
+
+
+def hit(client, path, referrer=""):
+    import json
+
+    return client.post("/stats/hit/", json.dumps({"p": path, "r": referrer, "w": 390, "v": VID}),
+                       content_type="application/json", HTTP_ORIGIN="http://testserver", HTTP_USER_AGENT=UA)
+
+
+def test_subscriber_remembers_campaign_entry_and_form_page(client):
+    hit(client, "/?utm_source=fb&utm_medium=paid&utm_campaign=newcomers-dec", "https://m.facebook.com/")
+    hit(client, "/pereezd/", "http://testserver/")
+    client.post("/rassylka/", {"email": "paid@example.com", "vid": VID}, HTTP_USER_AGENT=UA,
+                HTTP_REFERER="http://testserver/pereezd/")
+    sub = Subscriber.objects.get(email="paid@example.com")
+    assert (sub.source, sub.utm_source, sub.utm_medium, sub.utm_campaign) == ("facebook", "fb", "paid", "newcomers-dec")
+    assert sub.entry_page == "/" and sub.form_page == "/pereezd/"
+
+
+def test_subscriber_from_search_without_campaign(client):
+    hit(client, "/guides/medicare/", "https://www.google.com/")
+    client.post("/rassylka/", {"email": "organic@example.com", "vid": VID}, HTTP_USER_AGENT=UA,
+                HTTP_REFERER="http://testserver/guides/medicare/")
+    sub = Subscriber.objects.get(email="organic@example.com")
+    assert sub.source == "google" and sub.utm_campaign == "" and sub.entry_page == "/guides/medicare/"
+
+
+def test_subscriber_origin_falls_back_to_utm_in_form_page_address(client):
+    # статистика заблокирована (просмотров нет) — метки берём из адреса страницы с формой
+    client.post("/rassylka/", {"email": "nojs@example.com"}, HTTP_USER_AGENT=UA,
+                HTTP_REFERER="http://testserver/rassylka/?utm_source=ig&utm_medium=paid&utm_campaign=c1")
+    sub = Subscriber.objects.get(email="nojs@example.com")
+    assert (sub.source, sub.utm_campaign, sub.form_page) == ("instagram", "c1", "/rassylka/")
+    client.post("/rassylka/", {"email": "bare@example.com"}, HTTP_REFERER="https://evil.example/x?utm_campaign=z")
+    bare = Subscriber.objects.get(email="bare@example.com")
+    assert bare.source == "" and bare.utm_campaign == "" and bare.form_page == ""  # чужой Referer не в счёт
+
+
+def test_admin_shows_subscriber_counts_by_source(admin_client):
+    Subscriber.objects.create(email="a@example.com", source="google", form_page="/pereezd/")
+    Subscriber.objects.create(email="b@example.com", source="facebook", utm_campaign="c1", form_page="/")
+    html = admin_client.get("/admin/newsletter/subscriber/").content.decode()
+    assert "google" in html and "c1" in html and "/pereezd/" in html
