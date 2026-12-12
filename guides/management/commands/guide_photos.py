@@ -31,6 +31,7 @@ class Command(BaseCommand):
         if not stock.enabled():
             self.stderr.write("Подбор фото выключен: STOCK_PHOTOS_ENABLED=0 или нет модели ИИ")
             return
+        self.stdout.write(stock.setup_summary())
         guides = Guide.objects.published().order_by("-published_at")
         if slug:
             guides = Guide.objects.filter(slug=slug)

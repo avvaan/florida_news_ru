@@ -323,3 +323,34 @@ def test_credit_html_variants():
                                   'Фото: Bob / Flickr, CC BY 2.0 (иллюстративное)</a>')
     both = MediaItem(credit="Фото: <b>Bob</b> / Unsplash", source_url="https://u/p", author_url="https://u/@b")
     assert "&lt;b&gt;Bob&lt;/b&gt;</a> / <a href=\"https://u/p\"" in both.credit_html  # имя экранируется
+
+
+def test_flickr_403_falls_back_to_openverse_copy(env):
+    fake, found, download = env
+    found[:] = [stock.Candidate("openverse", "ov1", "t", "https://live.staticflickr.com/1_b.jpg", "https://flickr/1",
+                                "Bob", "Flickr", "CC BY 2.0", text="School bus on a Florida road",
+                                mirror="https://api.openverse.org/v1/images/ov1/thumb/?full_size=true")]
+    download.side_effect = [gallery.MediaError("HTTPError: 403 Client Error: Forbidden"), (jpeg(), "image/jpeg")]
+    assert stock.attach(make_article())
+    assert [c.args[0] for c in download.call_args_list] == [
+        "https://live.staticflickr.com/1_b.jpg", "https://api.openverse.org/v1/images/ov1/thumb/?full_size=true"]
+
+
+def test_openverse_candidates_carry_mirror():
+    data = {"results": [{"id": "a", "url": "https://live.staticflickr.com/1_b.jpg", "width": 1024, "height": 683,
+                         "license": "cc0", "source": "flickr", "foreign_landing_url": "https://flickr/1"}]}
+    with mock.patch.object(stock, "_get", return_value=data):
+        [found] = stock.search_openverse("bus")
+    assert found.mirror == "https://api.openverse.org/v1/images/a/thumb/?full_size=true"
+
+
+def test_pick_has_room_for_long_answer_and_commands_print_setup(env, settings):
+    fake, _, _ = env
+    settings.UNSPLASH_ACCESS_KEY, settings.PIXABAY_API_KEY, settings.PEXELS_API_KEY = "u", "", ""
+    make_article()
+    out = io.StringIO()
+    call_command("stock_photos", stdout=out)
+    assert fake.calls[-1]["max_tokens"] >= 1500
+    first = out.getvalue().splitlines()[0]
+    assert first == ("Стоки: Unsplash, Openverse, NASA (погода); без ключа: Pexels, Pixabay. "
+                     "Выбор фото: по описаниям со стока.")

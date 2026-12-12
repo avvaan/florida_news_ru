@@ -35,6 +35,8 @@ TIMEOUT = 15
 MIN_WIDTH = 1200
 MIN_RATIO = 1.25  # не уже 5:4 — иначе при обрезке под 16:9 теряется сюжет
 MAX_CANDIDATES = 8
+# Ответ выбора — номер, alt и объяснение по-русски; 400 токенов не хватало (обрезался ответ Claude).
+PICK_MAX_TOKENS = 1500
 PER_PROVIDER = 12
 OUTPUT_SIZE = (1600, 900)
 # Темы, где сойдут снимки из космоса и метеоданные NASA.
@@ -56,6 +58,7 @@ class Candidate:
     text: str = ""     # описание со стока: для выбора без зрения
     author_url: str = ""         # профиль автора — Unsplash требует ссылку на него в подписи
     download_location: str = ""  # Unsplash: отметить скачивание при выборе фото
+    mirror: str = ""             # запасной адрес полного фото, если источник не отдаёт его серверу
 
     @property
     def credit(self) -> str:
@@ -172,6 +175,8 @@ def search_openverse(query: str) -> list[Candidate]:
             "openverse", item["id"], item.get("thumbnail") or item["url"], wikimedia_sized(item["url"], width),
             item.get("foreign_landing_url") or item["url"], (item.get("creator") or "").strip(), source, lic,
             text=" · ".join(filter(None, [item.get("title"), ", ".join(t["name"] for t in item.get("tags") or [])[:200]])),
+            # Flickr иногда отвечает серверу 403 — тогда берём то же фото с копии Openverse.
+            mirror=f"https://api.openverse.org/v1/images/{item['id']}/thumb/?full_size=true",
         ))
     return result
 
@@ -235,7 +240,7 @@ class PhotoQueries(BaseModel):
 class PhotoPick(BaseModel):
     number: int = Field(description="Номер лучшего фото по порядку, начиная с 1; 0 — ни одно не подходит")
     alt: str = Field(description="Что на выбранном фото, по-русски, одно предложение до 150 знаков (для alt)")
-    reason: str = Field(description="Коротко: почему это фото или почему ни одно не подошло")
+    reason: str = Field(description="Почему это фото или почему ни одно не подошло — одной фразой до 200 знаков")
 
 
 QUERIES_SYSTEM = """\
@@ -350,7 +355,7 @@ def pick(brief: Brief, candidates: list[Candidate]) -> tuple[Candidate | None, P
             content += [{"type": "text", "text": f"Фото {n}:"}, images._image_block(data, side=512)]
         content.append({"type": "text", "text": note})
         answer = ai.ask(purpose=AICall.Purpose.COVER, model=settings.AI_VISION_MODEL, system=system, user=content,
-                        output=PhotoPick, max_tokens=400, provider="anthropic", story=brief.story)
+                        output=PhotoPick, max_tokens=PICK_MAX_TOKENS, provider="anthropic", story=brief.story)
     else:
         candidates = [c for c in candidates if len(c.text) >= 15]  # без описания вслепую не выбрать
         if not candidates:
@@ -360,7 +365,7 @@ def pick(brief: Brief, candidates: list[Candidate]) -> tuple[Candidate | None, P
             purpose=AICall.Purpose.COVER, model=settings.AI_CLASSIFIER_MODEL,
             system=system + "\n\nСамих фото ты не видишь — только описания со стока. Выбирай только если "
                             "описание ясно говорит, что на фото, и это точно по теме; при сомнении — 0.",
-            user=f"Кандидаты:\n{listing}\n\n{note}", output=PhotoPick, max_tokens=400, story=brief.story,
+            user=f"Кандидаты:\n{listing}\n\n{note}", output=PhotoPick, max_tokens=PICK_MAX_TOKENS, story=brief.story,
         )
     if 1 <= answer.number <= len(candidates):
         return candidates[answer.number - 1], answer
@@ -411,7 +416,12 @@ def save(candidate: Candidate, alt: str, title: str):
             mime="image/jpeg", **meta,
         )
 
-    data, _ = gallery.download(candidate.full, gallery.MAX_PHOTO_BYTES)
+    try:
+        data, _ = gallery.download(candidate.full, gallery.MAX_PHOTO_BYTES)
+    except gallery.MediaError:
+        if not candidate.mirror:
+            raise
+        data, _ = gallery.download(candidate.mirror, gallery.MAX_PHOTO_BYTES)
     try:
         with Image.open(io.BytesIO(data)) as raw:
             raw.draft("RGB", (OUTPUT_SIZE[0] * 2, OUTPUT_SIZE[1] * 2))
@@ -433,6 +443,17 @@ def enabled() -> bool:
     return settings.STOCK_PHOTOS_ENABLED and bool(settings.AI_CLASSIFIER_MODEL)
 
 
+def setup_summary() -> str:
+    """Что подключено — для начала вывода команд: сразу видно, подхватил ли контейнер ключи."""
+    keys = {"Unsplash": settings.UNSPLASH_ACCESS_KEY, "Pexels": settings.PEXELS_API_KEY,
+            "Pixabay": settings.PIXABAY_API_KEY}
+    on = [name for name, key in keys.items() if key] + ["Openverse", "NASA (погода)"]
+    off = [name for name, key in keys.items() if not key]
+    mode = f"по картинкам ({settings.AI_VISION_MODEL})" if images.vision_available() else "по описаниям со стока"
+    return (f"Стоки: {', '.join(on)}" + (f"; без ключа: {', '.join(off)}" if off else "")
+            + f". Выбор фото: {mode}.")
+
+
 def find_photo(brief: Brief, say=log.info):
     """Ищет, выбирает и сохраняет фото в медиатеку. MediaItem или None, если ничего не подошло."""
     queries = write_queries(brief)
@@ -444,7 +465,8 @@ def find_photo(brief: Brief, say=log.info):
         return None
     chosen, answer = pick(brief, candidates)
     if chosen is None:
-        say(f"Фото к «{brief.title[:60]}»: не подошло ни одно из {len(candidates)} — {answer.reason[:150]}")
+        sources = ", ".join(sorted({c.source for c in candidates}))
+        say(f"Фото к «{brief.title[:60]}»: не подошло ни одно из {len(candidates)} ({sources}) — {answer.reason[:200]}")
         return None
     item = save(chosen, answer.alt.strip() or brief.title, brief.title)
     say(f"Фото к «{brief.title[:60]}»: {chosen.source} {chosen.key} — {answer.reason[:120]}")
