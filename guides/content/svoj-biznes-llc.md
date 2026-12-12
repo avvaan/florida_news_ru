@@ -1,7 +1,7 @@
 ---
 slug: svoj-biznes-llc
-title: Свой бизнес во Флориде: LLC на Sunbiz, Fictitious Name, лицензии и налоги
-teaser: Как выбрать форму бизнеса, зарегистрировать LLC за $125, бесплатно получить EIN, не пропустить annual report до 1 мая (штраф $400), оформить Business Tax Receipt и лицензию DBPR и не попасться на письма мошенников «от Sunbiz».
+title: Как открыть компанию во Флориде: регистрация LLC на Sunbiz, лицензии и налоги
+teaser: Как зарегистрировать компанию во Флориде: выбрать форму бизнеса, открыть LLC за $125 на Sunbiz, бесплатно получить EIN, не пропустить annual report до 1 мая (штраф $400), оформить Business Tax Receipt и лицензию DBPR и не попасться на письма мошенников «от Sunbiz».
 section: money
 order: 3
 topics: money,laws

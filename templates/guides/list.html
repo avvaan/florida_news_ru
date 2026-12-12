@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load static news_extras i18n %}
-{% block title %}{% translate "Гайды: жизнь во Флориде" %} — {{ site_name }}{% endblock %}
+{% block title %}{% translate "Жизнь во Флориде: подробные гайды на русском" %} — {{ site_name }}{% endblock %}
 {% block description %}{% translate "Подробные гайды на русском по официальным источникам: документы и статус, машина, жильё, ураганы, деньги и работа, медицина, дети и учёба во Флориде." %}{% endblock %}
 {% block og %}{% translate "Гайды: жизнь во Флориде" as og_title %}{% translate "Подробные гайды на русском по официальным источникам: документы, машина, жильё, ураганы, деньги, медицина и учёба во Флориде." as og_description %}{% include "includes/og.html" with title=og_title|add:" — "|add:site_name description=og_description url=request.path image="guides/podgotovka-k-uraganu-1" %}{% endblock %}
 {% block head %}{% url 'news:home' as home_url %}{% url 'guides:list' as guides_url %}{% translate "Главная" as home_label %}{% translate "Гайды" as guides_label %}{% translate "Гайды: жизнь во Флориде" as coll_name %}{% translate "Подробные гайды на русском по официальным источникам" as coll_description %}{% breadcrumbs_jsonld home_label home_url guides_label guides_url %}{% collection_jsonld coll_name coll_description guides_url all_guides %}{% endblock %}
