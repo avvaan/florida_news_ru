@@ -29,6 +29,7 @@ class Command(BaseCommand):
         if not stock.enabled():
             self.stderr.write("Подбор фото выключен: STOCK_PHOTOS_ENABLED=0 или нет модели ИИ")
             return
+        self.stdout.write(stock.setup_summary())
         qs = Article.objects.filter(status=Article.Status.PUBLISHED, photo__isnull=True, cover_manual=False)
         if article:
             qs = qs.filter(pk=article)
