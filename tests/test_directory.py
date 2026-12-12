@@ -254,8 +254,13 @@ def test_research_waves_imported(client):
 
     from directory.models import Listing
 
-    for path in sorted((Path(__file__).parents[1] / "directory/data").glob("businesses_2026_11_res_*.json")):
+    data = Path(__file__).parents[1] / "directory/data"
+    # записи, которые позже дополнила другая партия (по полю match), в базе уже в новой редакции
+    superseded = {row["match"] for row in json.loads((data / "businesses_2026_12_auto.json").read_text()) if "match" in row}
+    for path in sorted(data.glob("businesses_2026_11_res_*.json")):
         for row in json.loads(path.read_text()):
+            if row["name"] in superseded:
+                continue
             item = Listing.objects.get(category__slug=row["category"], name=row["name"])
             assert item.is_active == row["active"], row["name"]
             assert item.editor_note == row["note"] and item.editor_note.startswith("Ресёрч 25.11.2026"), row["name"]
@@ -362,3 +367,33 @@ def test_directory_index_has_immigration_assistant_banner(client):
     html = client.get("/links/").content.decode()
     assert 'class="imm-banner" href="/immigration/"' in html and "Спросите нашего помощника" in html
     assert 'class="imm-banner" href="/uk/immigration/"' in client.get("/uk/links/").content.decode()
+
+
+def test_auto_repair_florida_batch(client):
+    from directory.models import Listing
+
+    shops = Listing.objects.filter(category__slug="avto")
+    batch = shops.filter(editor_note__startswith="Источник:")
+    shown = batch.filter(is_active=True)
+    assert shown.count() >= 30 and shops.filter(is_active=False).count() >= 5
+    assert {"miami", "orlando", "tampa", "jacksonville"} <= {s.region.slug for s in shown if s.region}
+    for item in batch:
+        assert "Звонком не проверено" in item.editor_note and (item.phone or item.url), item.name
+    # телефоны, скрытые на bazar.club, не восстанавливались: у записей с объявлением ссылка ведёт на само объявление
+    assert not any("x" in s.phone.lower() for s in shops)
+    assert all(s.url.startswith("https://www.bazar.club/florida/business/post/") for s in shown if not s.phone and "bazar" in s.url)
+    autofix = Listing.objects.get(name="Autofix Plus")
+    assert autofix.phone == "(305) 949-5756" and "русском" in autofix.description
+    # волна res_w2 уже содержала эти объявления скрытыми: обновлены на месте, дублей нет
+    assert Listing.objects.filter(name__startswith="Trustline").count() == 1
+    trustline = Listing.objects.get(name__startswith="Trustline")
+    assert trustline.is_active and trustline.address.startswith("5700 SW 25th St")
+    assert Listing.objects.filter(name__startswith="Galt&Roark").count() == 1
+    # Klondike: решение редакции «без звонка не публиковать» сохранено, данные дополнены
+    klondike = Listing.objects.get(name="Klondike Auto Service")
+    assert not klondike.is_active and klondike.address.startswith("216 NW 5th Ave")
+    assert Listing.objects.filter(name__startswith="Klondike").count() == 1
+    assert not Listing.objects.get(name="Star Drift Motors").is_active
+    html = client.get("/links/avto/").content.decode()
+    assert "Trustline Auto Service" in html and "Autofix Plus" in html
+    assert "Klondike" not in html and "Continental Truck" not in html
