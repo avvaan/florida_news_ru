@@ -47,6 +47,8 @@ class AICall(models.Model):
         CINEMA = "cinema", "что посмотреть: кино"
         ASK_TRIAGE = "ask_triage", "вопросы ИИ-агентов (/ask): разбор"
         ASK_ANSWER = "ask_answer", "вопросы ИИ-агентов (/ask): ответ"
+        MODERATE_LENTA = "moderate_lenta", "проверка постов ленты"
+        LENTA_BOT = "lenta_bot", "ИИ-авторы ленты"
 
     created_at = models.DateTimeField("время", default=timezone.now, db_index=True)
     purpose = models.CharField("задача", max_length=20, choices=Purpose.choices)
