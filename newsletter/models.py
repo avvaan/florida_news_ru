@@ -31,6 +31,17 @@ class Subscriber(models.Model):
     last_sent_at = models.DateTimeField("последний выпуск", null=True, blank=True)
     sent_count = models.PositiveIntegerField("выпусков получил", default=0)
     ip_hash = models.CharField("IP (хэш)", max_length=32, blank=True, db_index=True)
+    # Откуда пришёл читатель в день подписки (newsletter/attribution.py): по этим полям видно, какие источники
+    # и страницы дают подписчиков, а какие — только просмотры.
+    source = models.CharField("источник", max_length=120, blank=True, db_index=True,
+                              help_text="Как читатель попал на сайт в день подписки: google, facebook, прямой заход…")
+    utm_source = models.CharField("utm_source", max_length=60, blank=True)
+    utm_medium = models.CharField("utm_medium", max_length=60, blank=True)
+    utm_campaign = models.CharField("кампания (utm_campaign)", max_length=100, blank=True, db_index=True)
+    entry_page = models.CharField("первая страница", max_length=300, blank=True,
+                                  help_text="С какой страницы читатель начал в день подписки")
+    form_page = models.CharField("страница с формой", max_length=300, blank=True, db_index=True,
+                                 help_text="На какой странице читатель заполнил форму")
 
     objects = SubscriberQuerySet.as_manager()
 

@@ -14,6 +14,7 @@ from core.i18n import current_language
 from immigration.accounts import client_ip
 
 from . import mailer
+from .attribution import attribute
 from .models import Subscriber
 
 log = logging.getLogger(__name__)
@@ -25,6 +26,7 @@ RESEND_AFTER = timedelta(minutes=10)
 class SubscribeForm(forms.Form):
     email = forms.EmailField(label=_("Ваш e-mail"), max_length=254)
     website = forms.CharField(required=False)  # ловушка для ботов: поле скрыто, человек его не заполняет
+    vid = forms.CharField(required=False, max_length=64)  # код браузера из статистики — только чтобы найти источник
 
 
 def ip_hash(request) -> str:
@@ -46,7 +48,12 @@ def subscribe(request):
         recent = Subscriber.objects.filter(ip_hash=ip, created_at__gte=timezone.now() - timedelta(days=1)).count()
         sub = Subscriber.objects.filter(email=email).first()
         if sub is None and recent < PER_IP_DAY:
-            sub = Subscriber.objects.create(email=email, lang=current_language(), ip_hash=ip)
+            try:
+                origin = attribute(request, form.cleaned_data["vid"])
+            except Exception:  # noqa: BLE001 — источник полезен, но подписка важнее
+                log.exception("newsletter: источник подписки не определён")
+                origin = {}
+            sub = Subscriber.objects.create(email=email, lang=current_language(), ip_hash=ip, **origin)
         if sub and not sub.is_active and (sub.confirm_sent_at is None or
                                           sub.confirm_sent_at < timezone.now() - RESEND_AFTER):
             if sub.unsubscribed_at:  # вернулся после отписки — снова через подтверждение
