@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}{{ site_name }} — {% translate "новости Флориды" %}{% endblock %}</title>
-  <meta name="description" content="{% block description %}{% translate "Главные новости Флориды на русском: погода и ураганы, законы, деньги, события в Майами, Орландо, Тампе и Джексонвилле. Коротко и со ссылкой на первоисточник." %}{% endblock %}">
+  <title>{% block title %}{% translate "Новости Флориды сегодня на русском" %} — {{ site_name }}{% endblock %}</title>
+  <meta name="description" content="{% block description %}{% translate "Новости Флориды сегодня на русском: погода и ураганы, законы, деньги, события в Майами, Орландо, Тампе и Джексонвилле. Коротко и со ссылкой на первоисточник." %}{% endblock %}">
   <meta name="robots" content="{% block robots %}index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1{% endblock %}">
   <link rel="canonical" href="{% block canonical %}{{ request.path|absolute }}{% endblock %}">
   {% block alternates %}{% include "includes/alternates.html" %}{% endblock %}
