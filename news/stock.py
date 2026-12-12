@@ -2,7 +2,7 @@
 
 Порядок:
 1. Модель отбора пишет 2–3 поисковых запроса на английском (конкретные предметы и места, без имён).
-2. Ищем кандидатов на стоках: Pexels и Pixabay (если есть ключи), Openverse (Wikimedia Commons, Flickr —
+2. Ищем кандидатов на стоках: Unsplash, Pexels и Pixabay (если есть ключи), Openverse (Wikimedia Commons, Flickr —
    только лицензии, разрешающие коммерческое использование) и NASA (для погоды и ураганов). Фото, которые уже
    стоят у других заметок, пропускаем — повторов на сайте нет.
 3. ИИ выбирает лучшее: по самим картинкам, если есть модель со зрением (AI_VISION_MODEL), иначе по описаниям
@@ -54,6 +54,8 @@ class Candidate:
     source: str        # «Pexels», «Wikimedia Commons» …
     license: str = ""  # «CC BY-SA 4.0»; пусто — свободная лицензия стока, подпись по желанию
     text: str = ""     # описание со стока: для выбора без зрения
+    author_url: str = ""         # профиль автора — Unsplash требует ссылку на него в подписи
+    download_location: str = ""  # Unsplash: отметить скачивание при выборе фото
 
     @property
     def credit(self) -> str:
@@ -82,6 +84,39 @@ def search_pexels(query: str) -> list[Candidate]:
         for p in data.get("photos", []) if p.get("width", 0) >= MIN_WIDTH
         and p["width"] / max(p.get("height", 1), 1) >= MIN_RATIO
     ]
+
+
+UNSPLASH_API = "https://api.unsplash.com"
+# Обрезка под 16:9 на сервере Unsplash (imgix): w и h меняет MediaItem.sized под нужную ширину.
+UNSPLASH_CROP = "&w=1600&h=900&fit=crop&crop=entropy&auto=format&q=80"
+
+
+def unsplash_link(url: str) -> str:
+    """Ссылки на Unsplash — с utm-метками приложения, этого требуют правила API."""
+    joiner = "&" if "?" in url else "?"
+    return f"{url}{joiner}utm_source={settings.UNSPLASH_APP_NAME}&utm_medium=referral"
+
+
+def search_unsplash(query: str) -> list[Candidate]:
+    """Unsplash. По правилам API фото не копируем к себе, а показываем с их сервера (см. save)."""
+    if not settings.UNSPLASH_ACCESS_KEY:
+        return []
+    data = _get(f"{UNSPLASH_API}/search/photos", headers={
+        "Authorization": f"Client-ID {settings.UNSPLASH_ACCESS_KEY}", "Accept-Version": "v1",
+    }, params={"query": query, "orientation": "landscape", "content_filter": "high", "per_page": PER_PROVIDER})
+    result = []
+    for p in data.get("results", []):
+        if p.get("width", 0) < MIN_WIDTH or p["width"] / max(p.get("height", 1), 1) < MIN_RATIO:
+            continue
+        user = p.get("user") or {}
+        result.append(Candidate(
+            "unsplash", p["id"], p["urls"]["small"], p["urls"]["raw"] + UNSPLASH_CROP,
+            unsplash_link(p["links"]["html"]), user.get("name", ""), "Unsplash",
+            text=p.get("alt_description") or p.get("description") or "",
+            author_url=unsplash_link((user.get("links") or {}).get("html", "")) if user.get("links") else "",
+            download_location=p["links"].get("download_location", ""),
+        ))
+    return result
 
 
 def search_pixabay(query: str) -> list[Candidate]:
@@ -158,7 +193,7 @@ def search_nasa(query: str) -> list[Candidate]:
 
 
 def providers_for(topic_slug: str | None):
-    found = [search_pexels, search_pixabay, search_openverse]
+    found = [search_unsplash, search_pexels, search_pixabay, search_openverse]
     if topic_slug in NASA_TOPICS:
         found.append(search_nasa)
     return found
@@ -347,9 +382,34 @@ def crop_16x9(img: Image.Image) -> Image.Image:
     return img.crop((0, top, width, top + new_h))
 
 
+def track_unsplash_download(candidate: Candidate) -> None:
+    """Правило API Unsplash: выбранное фото отмечаем запросом к download_location. Сбой не мешает."""
+    try:
+        requests.get(candidate.download_location, timeout=TIMEOUT, headers={
+            "Authorization": f"Client-ID {settings.UNSPLASH_ACCESS_KEY}", "Accept-Version": "v1",
+            "User-Agent": settings.FETCH_USER_AGENT,
+        }).raise_for_status()
+    except requests.RequestException as exc:
+        log.warning("Unsplash: не отметили скачивание %s: %s", candidate.key, exc)
+
+
 def save(candidate: Candidate, alt: str, title: str):
-    """Скачивает фото, режет под 16:9 и кладёт в медиатеку. Бросает gallery.services.MediaError."""
+    """Скачивает фото, режет под 16:9 и кладёт в медиатеку. Бросает gallery.services.MediaError.
+
+    Фото Unsplash не скачиваем: правила API требуют показывать их с сервера Unsplash. В медиатеку идёт
+    внешняя ссылка с обрезкой под 16:9 на их стороне.
+    """
     from gallery import services as gallery
+    from gallery.models import MediaItem
+
+    meta = {"title": f"{candidate.source}: {title}"[:200], "credit": candidate.credit, "alt": alt[:300]}
+    if candidate.provider == "unsplash":
+        track_unsplash_download(candidate)
+        return MediaItem.objects.create(
+            kind=MediaItem.Kind.PHOTO, url=candidate.full, storage=MediaItem.Storage.EXTERNAL, provider="unsplash",
+            source_url=candidate.page, author_url=candidate.author_url, width=OUTPUT_SIZE[0], height=OUTPUT_SIZE[1],
+            mime="image/jpeg", **meta,
+        )
 
     data, _ = gallery.download(candidate.full, gallery.MAX_PHOTO_BYTES)
     try:
@@ -363,9 +423,7 @@ def save(candidate: Candidate, alt: str, title: str):
         img = img.resize(OUTPUT_SIZE, Image.LANCZOS)
     out = io.BytesIO()
     img.save(out, "JPEG", quality=84, optimize=True, progressive=True)
-    item = gallery.add_photo_bytes(out.getvalue(), {
-        "title": f"{candidate.source}: {title}", "credit": candidate.credit, "alt": alt,
-    }, source_url=candidate.page)
+    item = gallery.add_photo_bytes(out.getvalue(), meta, source_url=candidate.page)
     item.provider = candidate.provider
     item.save(update_fields=["provider"])
     return item

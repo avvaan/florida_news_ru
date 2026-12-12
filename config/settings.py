@@ -281,6 +281,9 @@ IMAGEKIT_FOLDER = os.environ.get("IMAGEKIT_FOLDER", "/florida-ru")
 STOCK_PHOTOS_ENABLED = os.environ.get("STOCK_PHOTOS_ENABLED", "1") == "1"
 PEXELS_API_KEY = os.environ.get("PEXELS_API_KEY", "")    # https://www.pexels.com/api/
 PIXABAY_API_KEY = os.environ.get("PIXABAY_API_KEY", "")  # https://pixabay.com/api/docs/
+# Unsplash: фото показываются с их сервера (так требуют правила API), подпись — со ссылками на автора и Unsplash.
+UNSPLASH_ACCESS_KEY = os.environ.get("UNSPLASH_ACCESS_KEY", "")  # https://unsplash.com/developers
+UNSPLASH_APP_NAME = os.environ.get("UNSPLASH_APP_NAME", "tutflorida")  # utm_source в ссылках на Unsplash
 
 # Уровень усилий для модели-автора Anthropic (low/medium/high). Пусто — не передавать.
 AI_WRITER_EFFORT = os.environ.get("AI_WRITER_EFFORT", "medium")
