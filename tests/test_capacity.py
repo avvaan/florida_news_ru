@@ -296,8 +296,9 @@ def test_home_does_not_load_full_texts(client):
     client.get("/")
     with CaptureQueriesContext(connection) as queries:
         client.get("/")
-    heavy = [q["sql"] for q in queries.captured_queries
-             if '"news_article"."body"' in q["sql"] or '"guides_guide"."body"' in q["sql"]]
+    # LENGTH(body) — число, а не текст: так главная отличает полноценные заметки от коротких (news.views).
+    sqls = [q["sql"].replace('LENGTH("news_article"."body")', "") for q in queries.captured_queries]
+    heavy = [sql for sql in sqls if '"news_article"."body"' in sql or '"guides_guide"."body"' in sql]
     assert heavy == []
 
 

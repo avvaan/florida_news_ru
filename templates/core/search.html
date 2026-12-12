@@ -19,7 +19,8 @@
     {% if found.total %}
     <p class="search-page__count">{% blocktranslate trimmed count n=found.total %}Найден {{ n }} результат{% plural %}Найдено результатов: {{ n }}{% endblocktranslate %}</p>
 
-    {% if found.listings %}
+    {% for key in found.order %}
+    {% if key == "listings" %}
     <section class="search-group" aria-labelledby="s-dir">
       <h2 class="sidebar__h" id="s-dir">{% translate "Справочник" %}</h2>
       <ul class="search-list">
@@ -30,9 +31,7 @@
         {% endfor %}
       </ul>
     </section>
-    {% endif %}
-
-    {% if found.clubs %}
+    {% elif key == "clubs" %}
     <section class="search-group" aria-labelledby="s-kids">
       <h2 class="sidebar__h" id="s-kids">{% translate "Детские кружки" %}</h2>
       <ul class="search-list">
@@ -41,36 +40,28 @@
           {% if c.description %}<span class="search-list__text">{{ c.tr.description|truncatechars:160 }}</span>{% endif %}</li>{% endfor %}
       </ul>
     </section>
-    {% endif %}
-
-    {% if found.guides %}
+    {% elif key == "guides" %}
     <section class="search-group" aria-labelledby="s-guides">
       <h2 class="sidebar__h" id="s-guides">{% translate "Гайды" %}</h2>
       <ul class="search-list">
         {% for g in found.guides %}<li><a href="{{ g.get_absolute_url }}">{{ g.tr.title }}</a>{% if g.teaser %}<span class="search-list__text">{{ g.tr.teaser|truncatechars:160 }}</span>{% endif %}</li>{% endfor %}
       </ul>
     </section>
-    {% endif %}
-
-    {% if found.places %}
+    {% elif key == "places" %}
     <section class="search-group" aria-labelledby="s-places">
       <h2 class="sidebar__h" id="s-places">{% translate "Что посетить" %}</h2>
       <ul class="search-list">
         {% for d in found.places %}<li><a href="{% url 'places:detail' d.slug %}">{{ d.title }}</a>{% if d.teaser %}<span class="search-list__text">{{ d.teaser|truncatechars:160 }}</span>{% endif %}</li>{% endfor %}
       </ul>
     </section>
-    {% endif %}
-
-    {% if found.events %}
+    {% elif key == "events" %}
     <section class="search-group" aria-labelledby="s-events">
       <h2 class="sidebar__h" id="s-events">{% translate "Афиша" %}</h2>
       <ul class="search-list">
         {% for e in found.events %}<li><a href="{{ e.get_absolute_url }}">{{ e.tr.title }}</a><span class="search-list__meta">{{ e.starts_on|date:"j E" }} · {{ e.city }}</span></li>{% endfor %}
       </ul>
     </section>
-    {% endif %}
-
-    {% if found.articles %}
+    {% elif key == "articles" %}
     <section class="search-group" aria-labelledby="s-news">
       <h2 class="sidebar__h" id="s-news">{% translate "Новости" %}</h2>
       <ul class="search-list">
@@ -78,6 +69,7 @@
       </ul>
     </section>
     {% endif %}
+    {% endfor %}
 
     {% else %}
     <p class="search-page__count">{% blocktranslate trimmed %}По запросу «{{ query }}» ничего не нашлось. Попробуйте другое слово или посмотрите разделы:{% endblocktranslate %}</p>

@@ -1,0 +1,1 @@
+{% load i18n %}{% blocktranslate trimmed with date=date|date:"j E" %}Главное о Флориде за неделю — {{ date }}{% endblocktranslate %}

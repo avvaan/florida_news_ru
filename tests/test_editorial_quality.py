@@ -199,7 +199,7 @@ def test_author_and_about_pages_show_people_and_contacts(client):
     person = ld_of(page, "Person")
     assert person["email"] == "anna@tutflorida.com" and person["sameAs"] == ["https://t.me/anna"]
     about = client.get("/about/").content.decode()
-    assert "Анна Петрова" in about and "15 лет в журналистике." in about and "mailto:info@florida-ru.com" in about
+    assert "Анна Петрова" in about and "15 лет в журналистике." in about and "mailto:info@tutflorida.com" in about
 
 
 def test_guide_names_the_editor(client):

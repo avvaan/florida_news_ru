@@ -16,6 +16,9 @@ from django.db.models import Q
 MAX_QUERY = 80
 MIN_TERM = 2
 LIMITS = {"listings": 30, "clubs": 15, "guides": 10, "places": 8, "events": 8, "articles": 20}
+# Порядок групп, когда заголовки одинаково (не) совпали с запросом: сначала свои тексты, справочник — в конце.
+# Иначе на «страховка» первыми шли хендимен и психотерапевт, у которых слово только в описании.
+GROUP_ORDER = ("guides", "articles", "events", "places", "listings", "clubs")
 ENDINGS = re.compile(
     r"(ами|ями|ого|его|ому|ему|ыми|ими|ах|ях|ов|ев|ей|ой|ий|ый|ая|яя|ое|ее|ам|ям|ом|ем|ую|юю|а|я|ы|и|у|ю|е|о|ь)$"
 )
@@ -61,10 +64,17 @@ class Results:
     places: list = field(default_factory=list)
     events: list = field(default_factory=list)
     articles: list = field(default_factory=list)
+    best: dict = field(default_factory=dict)  # группа → лучшее совпадение заголовка
 
     @property
     def total(self) -> int:
         return sum(len(getattr(self, key)) for key in LIMITS)
+
+    @property
+    def order(self) -> list[str]:
+        """Непустые группы: выше та, где запрос нашёлся в заголовке, при равенстве — по GROUP_ORDER."""
+        groups = [key for key in GROUP_ORDER if getattr(self, key)]
+        return sorted(groups, key=lambda key: (-self.best.get(key, 0), GROUP_ORDER.index(key)))
 
 
 def search(query: str, lang: str = "ru") -> Results:
@@ -89,16 +99,24 @@ def search(query: str, lang: str = "ru") -> Results:
                 .select_related("category", "region"))[:200]
     found.listings = sorted(listings, key=lambda i: -score(i.name + " " + i.category.name, found.terms))[
         :LIMITS["listings"]]
+    found.best["listings"] = max((score(i.name + " " + i.category.name, found.terms) for i in found.listings), default=0)
     clubs = (Club.objects.published().filter(match(["name", "address", "city__name", "city__name_en",
                                                     *tr("description")], found.terms))
              .select_related("city"))[:100]
     found.clubs = sorted(clubs, key=lambda c: -score(c.name, found.terms))[:LIMITS["clubs"]]
+    found.best["clubs"] = max((score(c.name, found.terms) for c in found.clubs), default=0)
     guides = Guide.objects.published().filter(match(tr("title", "teaser", "body"), found.terms))[:100]
     found.guides = sorted(guides, key=lambda g: -score(g.loc("title"), found.terms))[:LIMITS["guides"]]
+    found.best["guides"] = max((score(g.loc("title"), found.terms) for g in found.guides), default=0)
     places = Destination.objects.published().filter(lang=lang).filter(match(["title", "teaser", "body"], found.terms))
     found.places = sorted(places[:50], key=lambda d: -score(d.title, found.terms))[:LIMITS["places"]]
+    found.best["places"] = max((score(d.title, found.terms) for d in found.places), default=0)
     found.events = list(Event.objects.upcoming().for_language().filter(match([*tr("title", "description"), "city", "venue"],
                                                               found.terms))[:LIMITS["events"]])
-    found.articles = list(Article.objects.published().filter(match(tr("title", "teaser", "body"), found.terms))
-                          .order_by("-published_at")[:LIMITS["articles"]])
+    found.best["events"] = max((score(e.loc("title"), found.terms) for e in found.events), default=0)
+    # Свежие 60 — и среди них выше те, где запрос в заголовке (сортировка устойчивая: внутри — по дате).
+    articles = (Article.objects.published().filter(match(tr("title", "teaser", "body"), found.terms))
+                .defer("body", "body_uk").order_by("-published_at")[:60])
+    found.articles = sorted(articles, key=lambda a: -score(a.loc("title"), found.terms))[:LIMITS["articles"]]
+    found.best["articles"] = max((score(a.loc("title"), found.terms) for a in found.articles), default=0)
     return found

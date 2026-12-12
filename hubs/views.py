@@ -7,6 +7,7 @@ from pathlib import Path
 from django.db.models import Q
 from django.shortcuts import render
 from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
 
 from guides.models import Guide
 from news.models import Article, Region
@@ -99,6 +100,53 @@ def immigration(request):
         "programs": programs, "checked": checked, "news": immigration_news(),
         "guides": guides_in_order(IMMIGRATION_GUIDES), "lawyers": lawyers,
     })
+
+
+# «Только переехали»: шаги по порядку, у каждого — гайд с подробностями. Сроки и цифры здесь не пишем:
+# они в гайдах, где их проверяет редакция, — иначе на хабе устареют первыми.
+NEWCOMER_STAGES = [
+    {"slug": "nedelya", "title": _("В первую неделю"), "steps": [
+        ("arenda-zhilya-prava-arendatora", _("Жильё: прочитайте договор аренды и узнайте свои права арендатора — депозит, ремонт, выселение.")),
+        ("podklyuchenie-kommunalnyh-uslug", _("Подключите свет, воду, газ и интернет: какая компания обслуживает ваш адрес и что попросят при открытии счёта.")),
+        ("bankovskij-schet-i-kreditnaya-istoriya", _("Откройте банковский счёт — с ним проще снять жильё, получать зарплату и начать кредитную историю.")),
+        ("ssn-i-itin", _("Узнайте, нужен ли вам SSN или ITIN, и подайте документы: без номера не обойтись ни на работе, ни в банке.")),
+        ("zony-evakuacii", _("Узнайте зону эвакуации по своему адресу — это пять минут, а во время урагана важно знать заранее.")),
+    ]},
+    {"slug": "mesyac", "title": _("В первый месяц"), "steps": [
+        ("prava-vo-floride-dlya-priezzhih", _("Права: у новых жителей ограниченный срок, чтобы обменять права на флоридские. Что сдавать и какие документы нести.")),
+        ("florida-id", _("Не водите — получите Florida ID: удостоверение личности штата пригодится везде.")),
+        ("registraciya-mashiny", _("Перерегистрируйте машину и получите флоридские номера.")),
+        ("avtostrahovka", _("Оформите автостраховку по требованиям Флориды — без неё машину не зарегистрируют.")),
+        ("smena-adresa", _("Сообщите новый адрес: USCIS, почте, IRS и в другие ведомства.")),
+        ("medstrahovka-marketplace-medicaid", _("Медстраховка: Marketplace, Medicaid или KidCare для детей — кому что положено.")),
+        ("kak-najti-vracha", _("Найдите семейного врача в сети своей страховки, пока ничего не болит.")),
+        ("zapis-v-shkolu", _("Дети: запишите ребёнка в школу — документы, прививки и выбор школы.")),
+    ]},
+    {"slug": "polgoda", "title": _("В первые полгода"), "steps": [
+        ("domashnij-byudzhet", _("Составьте бюджет по американским ценам: аренда, страховки, машина и налоги.")),
+        ("nalogi-shtata", _("Налоги: подоходного налога штата во Флориде нет — разберитесь, какие налоги всё же есть.")),
+        ("prava-rabotnika", _("Работа: минимальная зарплата, сверхурочные и что делать, если не платят.")),
+        ("besplatnyj-anglijskij", _("Английский бесплатно: курсы ESOL, библиотеки и онлайн-программы для взрослых.")),
+        ("perevod-notarius-apostil", _("Переведите документы и узнайте, как признают дипломы.")),
+        ("podgotovka-k-uraganu", _("Подготовьтесь к сезону ураганов заранее: запасы, документы и план семьи.")),
+        ("moshennichestvo", _("Узнайте схемы мошенников против новичков: звонки «из IRS и USCIS», фальшивые «нотариусы».")),
+    ]},
+]
+
+
+def newcomers(request):
+    """Хаб «Только переехали»: что сделать в первую неделю, месяц и полгода — со ссылками на гайды."""
+    from directory.models import Category
+
+    slugs = [slug for stage in NEWCOMER_STAGES for slug, _text in stage["steps"]]
+    guides = {g.slug: g for g in Guide.objects.published().filter(slug__in=slugs)}
+    stages = []
+    for stage in NEWCOMER_STAGES:
+        steps = [{"text": text, "guide": guides[slug]} for slug, text in stage["steps"] if slug in guides]
+        if steps:
+            stages.append({**stage, "steps": steps})
+    doctors = Category.objects.filter(slug="vrachi").first()
+    return render(request, "hubs/newcomers.html", {"stages": stages, "doctors": doctors})
 
 
 def strip_tags_short(text: str, n: int = 220) -> str:

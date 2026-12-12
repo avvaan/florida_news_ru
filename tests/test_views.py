@@ -1,3 +1,4 @@
+import re
 import pytest
 from django.contrib.auth.models import User
 from django.test import override_settings
@@ -38,7 +39,8 @@ def test_telegram_button_hidden_without_channel_url(client, article):
     SiteSettings.objects.update(telegram_channel_url="https://t.me/")
     for url in ("/", article.get_absolute_url()):
         html = client.get(url).content.decode()
-        assert "t.me/" not in html and "Подписаться" not in html, url
+        html = re.sub(r'href="https://t\.me/share/[^"]*"', "", html)  # «Поделиться в Telegram» — не канал
+        assert "t.me/" not in html and "Подписаться в Telegram" not in html and "Подписаться на канал" not in html, url
 
 
 def test_digest_not_repeated_in_feed(client):

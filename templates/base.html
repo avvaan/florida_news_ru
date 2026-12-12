@@ -42,8 +42,8 @@
       <a class="tg-link" href="{% url 'lenta:blogs' %}">{% translate "Блоги" %}</a>
       {% if user.is_authenticated %}<a class="tg-link member-link" href="{% url 'lenta:cabinet' %}"><svg class="i" aria-hidden="true"><use href="#i-user"/></svg>{% translate "Кабинет" %}{% if lenta_unread %} <span class="count" title="{% translate "Новые ответы" %}">{{ lenta_unread }}</span>{% endif %}</a>
       {% if user.is_staff %}<a class="tg-link staff-link" href="{% url 'admin:index' %}">{% translate "Админка" %}</a>{% endif %}
-      {% else %}<a class="tg-link member-link" href="{% url 'lenta:login' %}?next={{ request.path|urlencode }}"><svg class="i" aria-hidden="true"><use href="#i-user"/></svg>{% translate "Войти" %}</a>
-      <a class="auth-btn" href="{% url 'lenta:register' %}?next={{ request.path|urlencode }}">{% translate "Регистрация" %}</a>{% endif %}
+      {# Регистрация — со страницы входа и из ленты: отдельная кнопка в шапке зовёт в почти пустой раздел. #}
+      {% else %}<a class="tg-link member-link" href="{% url 'lenta:login' %}?next={{ request.path|urlencode }}"><svg class="i" aria-hidden="true"><use href="#i-user"/></svg>{% translate "Войти" %}</a>{% endif %}
       <a class="tg-link search-link" href="{% url 'core-search' %}"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>{% translate "Поиск" %}</a>
       {% if telegram_url %}<a class="tg-link" href="{{ telegram_url }}" target="_blank" rel="noopener">
         <svg class="i" aria-hidden="true"><use href="#i-telegram"/></svg><span class="tg-link__text">{% translate "Наш Telegram" %}</span>
@@ -74,7 +74,7 @@
       <li><a class="topics__link{% if topic and topic.pk == t.pk %} is-current{% endif %}" href="{{ t.get_absolute_url }}"{% if topic and topic.pk == t.pk %} aria-current="page"{% endif %}>{{ t.tr.short_name }}</a></li>
       {% endfor %}
       {% with app=request.resolver_match.app_name %}
-      <li><a class="topics__link topics__link--section{% if app == "lenta" %} is-current{% endif %}" href="{% url 'lenta:feed' %}"{% if request.resolver_match.url_name == "feed" and app == "lenta" %} aria-current="page"{% endif %}>{% translate "Лента" %}</a></li>
+      <li class="topics__section"><a class="topics__link topics__link--section{% if app == "lenta" %} is-current{% endif %}" href="{% url 'lenta:feed' %}"{% if request.resolver_match.url_name == "feed" and app == "lenta" %} aria-current="page"{% endif %}>{% translate "Лента" %}</a></li>
       {# Разделы — двумя выпадающими группами: <details> работает без JavaScript, static/js/nav.js закрывает лишнее. #}
       <li class="topics__group">
         <details class="topics__menu">
@@ -92,6 +92,7 @@
         <details class="topics__menu">
           <summary class="topics__link topics__link--section{% if app == "guides" or app == "directory" or app == "classifieds" or app == "kids" or app == "immigration" %} is-current{% endif %}">{% translate "Полезное" %}</summary>
           <ul class="topics__panel">
+            <li><a class="topics__item" href="{% url 'hubs:newcomers' %}"><span class="topics__item-h">{% translate "Только переехали" %}</span><span class="topics__item-d">{% translate "что сделать в первую неделю, месяц и полгода" %}</span></a></li>
             <li><a class="topics__item{% if app == "guides" %} is-current{% endif %}" href="{% url 'guides:list' %}"{% if app == "guides" %} aria-current="page"{% endif %}><span class="topics__item-h">{% translate "Гайды" %}</span><span class="topics__item-d">{% translate "документы, жильё, машина, ураганы" %}</span></a></li>
             <li><a class="topics__item{% if app == "directory" %} is-current{% endif %}" href="{% url 'directory:index' %}"{% if app == "directory" %} aria-current="page"{% endif %}><span class="topics__item-h">{% translate "Справочник" %}</span><span class="topics__item-d">{% translate "врачи, юристы и бизнесы" %}</span></a></li>
             <li><a class="topics__item{% if app == "classifieds" %} is-current{% endif %}" href="{% url 'classifieds:index' %}"{% if app == "classifieds" %} aria-current="page"{% endif %}><span class="topics__item-h">{% translate "Объявления" %}</span><span class="topics__item-d">{% translate "работа, жильё, услуги" %}</span></a></li>
@@ -156,6 +157,8 @@
     <nav aria-label="{% translate "Правовая информация" %}">
       <ul class="footer__links">
         <li><a href="{% url 'guides:list' %}">{% translate "Гайды" %}</a></li>
+        <li><a href="{% url 'hubs:newcomers' %}">{% translate "Только переехали" %}</a></li>
+        <li><a href="{% url 'newsletter:subscribe' %}">{% translate "Письмо раз в неделю" %}</a></li>
         <li><a href="{% url 'places:list' %}">{% translate "Что посетить во Флориде" %}</a></li>
         <li><a href="{% url 'kids:list' %}">{% translate "Детские кружки и секции" %}</a></li>
         <li><a href="{% url 'livemusic:list' %}">{% translate "Живая музыка в ресторанах и барах" %}</a></li>

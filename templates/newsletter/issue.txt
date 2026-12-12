@@ -1,0 +1,17 @@
+{% load i18n %}{% translate "Главное за неделю" %}
+{% for a in articles %}
+— {{ a.title }}
+  {{ a.url }}
+{% endfor %}{% if events %}
+{% translate "Куда сходить" %}
+{% for e in events %}
+— {{ e.when|date:"j E" }}, {{ e.city }}: {{ e.title }}
+  {{ e.url }}
+{% endfor %}{% endif %}{% if guide %}
+{% translate "Гайд недели" %}
+{{ guide.title }}
+{{ guide.url }}
+{% endif %}
+--
+TutFlorida — {{ site_url }}
+{% translate "Отписаться:" %} {{ unsubscribe_url }}

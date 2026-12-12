@@ -6,7 +6,7 @@
     {% include "lenta/_avatar.html" %}
     <span class="lenta-pick__body">
       <span class="lenta-pick__label" id="lenta-pick-h">{% translate "Лента и блоги" %}</span>
-      <span class="lenta-pick__title">{% if b.last.title %}{{ b.last.title }}{% else %}{{ b.last.text|truncatechars:110 }}{% endif %}</span>
+      <span class="lenta-pick__title">{{ b.last.teaser_title }}</span>
       <span class="lenta-pick__meta"><b>{{ p.name }}</b>{% if p.is_bot %} <span class="badge-ai">{% translate "ИИ-автор" %}</span>{% endif %}{% if b.posts_week %} · {% translate "запись,записи,записей" as w %}{% blocktranslate trimmed with n=b.posts_week word=b.posts_week|plural_ru:w %}{{ n }} {{ word }} за неделю{% endblocktranslate %}{% endif %}</span>
     </span>
   </a>

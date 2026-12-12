@@ -116,7 +116,7 @@ class LegalSitemap(SiteRootSitemap):
     priority = 0.3
 
     def items(self):
-        return ["guides:list", "guides:visit-cost", "hubs:hurricanes", "hubs:immigration", "core-about", "core-dmca", "core-corrections"]
+        return ["guides:list", "guides:visit-cost", "hubs:hurricanes", "hubs:immigration", "hubs:newcomers", "core-about", "core-dmca", "core-corrections"]
 
     def lastmod(self, item):
         if item == "guides:visit-cost":

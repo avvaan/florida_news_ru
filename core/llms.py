@@ -127,6 +127,8 @@ def _lines() -> list[str]:
         "",
         _link("Иммиграция", reverse("hubs:immigration"),
               "immigration news and guides with official sources; general information only, not legal advice"),
+        _link("Только переехали", reverse("hubs:newcomers"),
+              "step-by-step checklist for new Florida residents: first week, first month, first six months"),
         "",
         "## About",
         "",
