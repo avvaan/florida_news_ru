@@ -13,7 +13,7 @@ def test_dmca_and_corrections_pages_open(client):
 
 def test_footer_has_legal_links_and_owner(client):
     html = client.get("/").content.decode()
-    assert "CITRUSTACK LLC. Florida RU — florida-ru.com" in html
+    assert "CITRUSTACK LLC. TutFlorida — tutflorida.com" in html
     for href in ("/about/", "/guides/", "/links/", "/p/advertising/", "/corrections/", "/dmca/", "/p/privacy/", "/p/contacts/"):
         assert f'href="{href}"' in html
 
@@ -41,7 +41,7 @@ def test_sitemap_lists_legal_pages(client):
 
 
 def test_contact_email_is_in_footer_and_contacts(client):
-    assert SiteSettings.load().contact_email == "info@florida-ru.com"
+    assert SiteSettings.load().contact_email == "info@tutflorida.com"
     html = client.get("/").content.decode()
-    assert 'href="mailto:info@florida-ru.com"' in html
-    assert "info@florida-ru.com" in client.get("/p/contacts/").content.decode()
+    assert 'href="mailto:info@tutflorida.com"' in html
+    assert "info@tutflorida.com" in client.get("/p/contacts/").content.decode()

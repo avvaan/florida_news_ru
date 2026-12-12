@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Письмо раз в неделю: главное о Флориде" %} — {{ site_name }}{% endblock %}
+{% block description %}{% translate "Бесплатная рассылка TutFlorida: раз в неделю — главные новости Флориды, ближайшие события и полезный гайд. Без рекламы, отписка в один клик." %}{% endblock %}
+{% block robots %}noindex, follow{% endblock %}
+{% block content %}
+<div class="wrap">
+  <section class="story story--page dir-form newsletter-page">
+    <h1 class="story__title">{% translate "Письмо раз в неделю" %}</h1>
+    {% if sent %}
+    <p class="story__lede">{% translate "Почти готово: мы отправили письмо со ссылкой. Откройте его и перейдите по ссылке — без этого рассылка не начнётся. Письма нет — проверьте папку «Спам»." %}</p>
+    <p><a href="{% url 'news:home' %}">{% translate "← На главную" %}</a></p>
+    {% else %}
+    <p class="story__lede">{% translate "По понедельникам утром — главное о Флориде за неделю: самые важные новости, события на ближайшие три недели и один полезный гайд. Коротко, по-русски и со ссылками." %}</p>
+    <ul class="newsletter-page__points">
+      <li>{% translate "Одно письмо в неделю, без рекламы." %}</li>
+      <li>{% translate "Адрес нужен только для рассылки: никому его не передаём." %}</li>
+      <li>{% translate "Отписаться — одной кнопкой в любом письме." %}</li>
+    </ul>
+    {% include "includes/newsletter_form.html" with form=form %}
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

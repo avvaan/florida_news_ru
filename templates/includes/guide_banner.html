@@ -1,0 +1,23 @@
+{% load i18n static %}
+{# Баннер гайдов в ленте главной (Guide.objects.banner): новый гайд неделю после публикации, потом случайные гайды. #}
+{% if banner.fresh %}{% with g=banner.fresh %}
+<a class="guide-banner" href="{{ g.get_absolute_url }}">
+  {% with small=g.cover|add:"-640.webp" %}<img class="guide-banner__img" src="{% static small %}" alt="" width="640" height="360" loading="lazy" decoding="async">{% endwith %}
+  <span class="guide-banner__text">
+    <span class="guide-banner__label">{% translate "Новый гайд" %}</span>
+    <b class="guide-banner__title">{{ g.tr.title }}</b>
+    {% if g.tr.teaser %}<span class="guide-banner__sub">{{ g.tr.teaser|truncatechars:160 }}</span>{% endif %}
+    <span class="guide-banner__more">{% translate "Читать гайд" %}<svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></span>
+  </span>
+</a>
+{% endwith %}{% elif banner.guides %}
+<nav class="guide-banner guide-banner--list" aria-labelledby="guide-banner-h">
+  <span class="guide-banner__text">
+    <span class="guide-banner__label" id="guide-banner-h">{% translate "Полезные гайды" %}</span>
+    <ul class="guide-banner__links">
+      {% for g in banner.guides %}<li><a href="{{ g.get_absolute_url }}">{{ g.tr.title }}</a></li>{% endfor %}
+    </ul>
+    <a class="guide-banner__more" href="{% url 'guides:list' %}">{% translate "Все гайды" %}<svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+  </span>
+</nav>
+{% endif %}

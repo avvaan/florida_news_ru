@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Добавить заведение с живой музыкой" %} — {{ site_name }}{% endblock %}
+{% block description %}{% translate "Бесплатно добавьте ресторан, бар или кафе с живой музыкой во Флориде. Редакция проверит расписание перед публикацией." %}{% endblock %}
+{% block robots %}noindex, follow{% endblock %}
+{% block content %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="{% translate "Навигация" %}">
+    <a href="{% url 'news:home' %}">{% translate "Главная" %}</a><span aria-hidden="true">/</span><a href="{% url 'livemusic:list' %}">{% translate "Живая музыка" %}</a>
+  </nav>
+  <section class="story story--page dir-form">
+    <h1 class="story__title">{% translate "Добавить заведение" %}</h1>
+    <p class="story__lede">{% translate "Бесплатно — для владельцев и для посетителей. Редакция проверит расписание и опубликует карточку; обычно это занимает несколько дней." %}</p>
+
+    <details class="dir-form__rules">
+      <summary>{% translate "Что мы публикуем" %}</summary>
+      <p>{% translate "Рестораны, бары, кафе и пивоварни во Флориде, где живая музыка играет регулярно — каждую неделю или чаще. Разовый концерт или фестиваль лучше добавить в «Афишу»." %}</p>
+      <p>{% translate "Мы публикуем только то, что можем проверить: если не знаете время, жанр или плату за вход — оставьте поле пустым, на сайте будет «не указано». Ссылка на страницу с расписанием очень помогает." %}</p>
+    </details>
+
+    <form class="dir-form__form" method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="dir-form__error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+      <div class="dir-form__trap" aria-hidden="true"><label for="id_company">{% translate "Компания" %}</label>{{ form.company }}</div>
+      {% for field in form %}{% if field.name != "company" and field.name != "agree" %}
+      {% if field.name == "submitter_role" or field.name == "days" %}
+      <fieldset class="dir-form__field kids-form__choices{% if field.name == "days" %} lm-form__days{% endif %}{% if field.errors %} has-error{% endif %}">
+        <legend>{{ field.label }}{% if field.field.required %} <span aria-hidden="true">*</span>{% endif %}</legend>
+        {{ field }}
+        {% for e in field.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}
+      </fieldset>
+      {% elif field.name == "ru_uk_music" %}
+      <div class="dir-form__field dir-form__check"><label>{{ field }} {{ field.label }}</label></div>
+      {% else %}
+      {% include "classifieds/_field.html" %}
+      {% endif %}
+      {% endif %}{% endfor %}
+      <div class="dir-form__field dir-form__check{% if form.agree.errors %} has-error{% endif %}">
+        <label>{{ form.agree }} {{ form.agree.label }}</label>
+        {% for e in form.agree.errors %}<p class="dir-form__field-error">{% translate "Нужно подтвердить." %}</p>{% endfor %}
+      </div>
+      <button class="btn" type="submit">{% translate "Отправить на проверку" %}</button>
+      <p class="dir-form__help">{% translate "Поля со звёздочкой обязательны. Нужна хотя бы одна ссылка или телефон заведения." %}</p>
+    </form>
+  </section>
+</div>
+{% endblock %}

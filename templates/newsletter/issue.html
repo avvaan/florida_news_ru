@@ -1,0 +1,19 @@
+{% load i18n %}<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
+<body style="margin:0;padding:0;background:#eaf5f3;font-family:Arial,Helvetica,sans-serif;color:#0f2433">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eaf5f3"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:8px">
+<tr><td style="padding:24px 28px 8px"><a href="{{ site_url }}" style="font-size:22px;font-weight:800;color:#0f2433;text-decoration:none">TutFlorida</a>
+<p style="margin:6px 0 0;font-size:14px;color:#5b6b75">{% blocktranslate trimmed with date=date|date:"j E Y" %}Главное о Флориде за неделю · {{ date }}{% endblocktranslate %}</p></td></tr>
+<tr><td style="padding:12px 28px"><h2 style="font-size:18px;margin:8px 0 4px">{% translate "Главное за неделю" %}</h2>
+{% for a in articles %}<p style="margin:14px 0 0"><a href="{{ a.url }}" style="font-size:16px;font-weight:700;color:#0b5c55;text-decoration:none">{{ a.title }}</a><br><span style="font-size:14px;line-height:1.45;color:#33434c">{{ a.teaser }}</span></p>{% endfor %}
+</td></tr>
+{% if events %}<tr><td style="padding:12px 28px"><h2 style="font-size:18px;margin:8px 0 4px">{% translate "Куда сходить" %}</h2>
+{% for e in events %}<p style="margin:10px 0 0;font-size:15px"><b>{{ e.when|date:"j E" }}</b>, {{ e.city }} — <a href="{{ e.url }}" style="color:#0b5c55">{{ e.title }}</a></p>{% endfor %}
+</td></tr>{% endif %}
+{% if guide %}<tr><td style="padding:12px 28px"><h2 style="font-size:18px;margin:8px 0 4px">{% translate "Гайд недели" %}</h2>
+<p style="margin:10px 0 0"><a href="{{ guide.url }}" style="font-size:16px;font-weight:700;color:#0b5c55;text-decoration:none">{{ guide.title }}</a><br><span style="font-size:14px;line-height:1.45;color:#33434c">{{ guide.teaser }}</span></p></td></tr>{% endif %}
+<tr><td style="padding:20px 28px 24px;font-size:12px;color:#5b6b75;border-top:1px solid #d6e6e3">
+{% translate "Вы получили это письмо, потому что подписались на рассылку TutFlorida." %} <a href="{{ unsubscribe_url }}" style="color:#5b6b75">{% translate "Отписаться" %}</a></td></tr>
+</table></td></tr></table>
+</body></html>

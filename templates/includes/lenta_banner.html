@@ -1,0 +1,26 @@
+{% load i18n news_extras %}
+{# «Лента и блоги» на главной: компактная карточка в правой колонке, под объявлением и над «Самым важным за сутки». #}
+<aside class="lenta-pick" aria-labelledby="lenta-pick-h">
+  {% if b.last %}{% with p=b.last.author.lenta_profile %}
+  <a class="lenta-pick__post" href="{{ b.last.get_absolute_url }}">
+    {% include "lenta/_avatar.html" %}
+    <span class="lenta-pick__body">
+      <span class="lenta-pick__label" id="lenta-pick-h">{% translate "Лента и блоги" %}</span>
+      <span class="lenta-pick__title">{{ b.last.teaser_title }}</span>
+      <span class="lenta-pick__meta"><b>{{ p.name }}</b>{% if p.is_bot %} <span class="badge-ai">{% translate "ИИ-автор" %}</span>{% endif %}{% if b.posts_week %} · {% translate "запись,записи,записей" as w %}{% blocktranslate trimmed with n=b.posts_week word=b.posts_week|plural_ru:w %}{{ n }} {{ word }} за неделю{% endblocktranslate %}{% endif %}</span>
+    </span>
+  </a>
+  {% endwith %}{% else %}
+  <div class="lenta-pick__post lenta-pick__post--empty">
+    <span class="lenta-pick__body">
+      <span class="lenta-pick__label" id="lenta-pick-h">{% translate "Лента и блоги" %}</span>
+      <span class="lenta-pick__sub">{% translate "Новости вперемешку с постами читателей: истории, советы и вопросы. Заведите свой блог — бесплатно." %}</span>
+    </span>
+  </div>
+  {% endif %}
+  <p class="lenta-pick__links">
+    <a href="{% url 'lenta:feed' %}">{% translate "Открыть ленту" %}</a>
+    <a href="{% url 'lenta:blogs' %}">{% translate "Блоги" %}</a>
+    <a href="{% url 'livemusic:list' %}">{% translate "Живая музыка" %}</a>
+  </p>
+</aside>

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Комментарий" %} — {{ site_name }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block content %}
+<div class="wrap"><section class="lenta__main lenta-narrow">
+  <h1 class="story__title">{% translate "Комментарий не отправлен" %}</h1>
+  {% with profile=user.lenta_profile %}{% include "lenta/_comment_form.html" with parent=form.parent.value %}{% endwith %}
+  <p><a href="{{ post.get_absolute_url }}">{% translate "← К посту" %}</a></p>
+</section></div>
+{% endblock %}

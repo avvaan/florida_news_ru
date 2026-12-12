@@ -18,7 +18,7 @@ The owner/editor spends at most ~10 minutes a day reviewing the «На пров�
 
 ## Product Purpose
 
-«Florida RU»: twice a day the system collects news from local media and official Florida sources, selects what matters to the audience, writes its own short Russian note (80–150 words) per story with links to the original sources, and publishes to the site and a Telegram channel. Success = readers get safety-critical and life-changing information in Russian within hours, with near-zero manual work.
+«TutFlorida»: twice a day the system collects news from local media and official Florida sources, selects what matters to the audience, writes its own short Russian note (80–150 words) per story with links to the original sources, and publishes to the site and a Telegram channel. Success = readers get safety-critical and life-changing information in Russian within hours, with near-zero manual work.
 
 ## Positioning
 
@@ -28,10 +28,10 @@ Not a translation feed: own short retellings in plain Russian with practical "wh
 
 - Never republish full articles or photos from others' articles. Covers are our own Higgsfield illustrations plus licensed Freepik/Magnific stock photos, captioned as illustrative.
 - Facts only from sources; sensitive topics (crime, private persons, children, accusations) always go through manual review.
-- Nothing is published to the real Telegram channel or a real domain without the owner's explicit confirmation (Telegram is a dry-run until enabled in admin).
+- Materials an agent prepares at the owner's request (articles, guides, places, events and the like) are published right away, not left as drafts, together with the Telegram post that publishing sends (owner's standing instruction, December 2026). Guides from `guides/content/` arrive as drafts on deploy: once it is live, publish them through the API (`PATCH {"human_reviewed": true}`, then `POST /guides/{slug}/publish/`). Content of the automatic pipeline keeps its own review rules (sensitive topics go to manual review).
 - Disclaimer: «Мы пересказываем новости своими словами и всегда даём ссылку на первоисточник; это не юридическая и не финансовая консультация».
 
 ## Brand commitments
 
-- Name: «Florida RU» (florida-ru.com; renamed from «Флорида Сегодня» by the owner).
+- Name: «TutFlorida» (tutflorida.com; renamed from «Флорида Сегодня» by the owner).
 - Visual tone confirmed by the owner: «Флоридский портал» — classic news-portal structure with its own Florida character (gulf/sky colours, storm orange reserved for urgency, one consistent set of rubric illustrations generated in Higgsfield; the owner later asked to add licensed stock photos from Magnific/Freepik to the pools).

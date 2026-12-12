@@ -1,0 +1,44 @@
+# Задачи cron на домашнем сервере (mimi) пользователя `deploy` (в группе docker). Часовой пояс mimi — UTC.
+# Checkout — /home/deploy/florida.
+# Этот файл ставится САМ: deploy/autodeploy.sh после каждого деплоя (и на тихих запусках) переписывает
+# блок «# >>> florida … # <<< florida <<<» в crontab по этому файлу. Задачи ethnicfestivals и
+# luckyladybloom вне блока не трогаются. Править расписание — здесь, в git, а не через crontab -e:
+# правка внутри блока на сервере будет перезаписана. Выключить: CRON_SYNC=0 в строке autodeploy.
+# Самый первый раз (на сервере ещё нет строки autodeploy) — добавить её вручную через crontab -e.
+
+PATH=/usr/local/bin:/usr/bin:/bin
+
+# Каждые 3 минуты (со сдвигом на 2 от ethnicfestivals): новый коммит в main
+# выходит на сайт. Журнал: ~/florida-deploy.log.
+# Пауза: touch ~/florida-deploy.paused   Снять: rm ~/florida-deploy.paused
+2-59/3 * * * * bash /home/deploy/florida/deploy/autodeploy.sh >> "$HOME/florida-deploy.log" 2>&1
+
+# Каждую ночь в 04:00: бэкап базы, последние 14 — в ~/backups/florida.
+0 4 * * * cd /home/deploy/florida && RCLONE_REMOTE= bash deploy/backup.sh >> "$HOME/florida-backup.log" 2>&1
+
+# Дважды в день, 11:07 и 22:07 UTC (7:07 и 18:07 во Флориде летом): конвейер
+# новостей — то, что на Render было cron-задачей florida-pipeline.
+7 11,22 * * * cd /home/deploy/florida && docker compose exec -T web python manage.py run_pipeline >> "$HOME/florida-pipeline.log" 2>&1
+
+# Раз в неделю, по понедельникам в 09:41 UTC: база знаний иммиграционного помощника (официальные страницы
+# USCIS/EOIR/Госдепа из списка immigration/sources.py, Federal Register за 90 дней, наши гайды и новости).
+# Изменившиеся страницы перенарезаются; заодно удаляется переписка старше срока хранения.
+41 9 * * 1 cd /home/deploy/florida && docker compose exec -T web python manage.py immigration_update >> "$HOME/florida-immigration.log" 2>&1
+
+# «Живая музыка»: бот каждое утро сверяет расписания с сайтами заведений и ищет новые места (livemusic/collector.py).
+# 12:23 UTC = 7:23 зимой / 8:23 летом по Флориде — после утреннего сбора новостей. Расход — не больше
+# LIVEMUSIC_BUDGET_PER_DAY ($0.50 по умолчанию); итог каждого утра — в ~/florida-livemusic.log.
+23 12 * * * cd /home/deploy/florida && docker compose exec -T web python manage.py livemusic_collect >> "$HOME/florida-livemusic.log" 2>&1
+
+# «Что посмотреть»: бот каждое утро сверяет с сайтами репертуар кинотеатров, которые не сверял 3 дня
+# (CHECK_EVERY_DAYS), собирает описания и факты о новых фильмах и ищет новые кинотеатры (cinema/collector.py). 12:53 UTC — после «Живой музыки». Расход — не
+# больше CINEMA_BUDGET_PER_DAY ($0.50 по умолчанию); итог — в ~/florida-cinema.log. Вручную — кнопкой
+# «Сверить все сейчас» в админке («Кинотеатры») или POST /api/v1/cinema/collect/.
+53 12 * * * cd /home/deploy/florida && docker compose exec -T web python manage.py cinema_collect >> "$HOME/florida-cinema.log" 2>&1
+
+# Рассылка-приглашение бизнесам из справочника (outreach/): до 20 писем в день с ящика из «Почта → Настройки
+# почты», каждому бизнесу один раз. 14:17 UTC = 9:17 зимой / 10:17 летом по Флориде — рабочее утро.
+# Пока в админке не стоит галочка «рассылка включена», команда ничего не отправляет.
+17 14 * * * cd /home/deploy/florida && docker compose exec -T web python manage.py send_outreach >> "$HOME/florida-outreach.log" 2>&1
+# письмо раз в неделю подписчикам (newsletter): понедельник 12:30 UTC = 7:30 утра во Флориде
+30 12 * * 1 cd /home/deploy/florida && docker compose exec -T web python manage.py send_digest >> "$HOME/florida-newsletter.log" 2>&1

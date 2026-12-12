@@ -6,20 +6,42 @@ from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
 
+from core.i18n import Translatable
 from core.models import Author, Page
 from directory.models import Category, Listing
 from classifieds.models import Ad
 from classifieds.models import Category as AdCategory
 from events.models import Event
 from guides.models import Guide
+from kids.models import Club
+from places.models import Destination
 
 from .models import HIDDEN_IN_NAV, Article, Region, Topic
+
+
+RU_ONLY_URL_NAMES = {"guides:visit-cost"}  # страницы только на русском: /uk/-адреса нет (404)
 
 
 class SiteRootSitemap(Sitemap):
     """Sitemap без django.contrib.sites: домен берём из SITE_URL."""
 
     protocol = "https"
+    # Украинская версия (/uk/…) — отдельными адресами со ссылками hreflang друг на друга.
+    # Материалы без перевода и чужой текст (объявления) — только русский адрес.
+    i18n = True
+    alternates = True
+    x_default = True
+
+    def get_languages_for_item(self, item):
+        if isinstance(item, Event) and item.language:  # событие только для одной версии сайта
+            return [item.language]
+        if isinstance(item, Translatable) and not item.has_uk:
+            return [settings.LANGUAGE_CODE]
+        if isinstance(item, Ad):
+            return [settings.LANGUAGE_CODE]
+        if item in RU_ONLY_URL_NAMES:
+            return [settings.LANGUAGE_CODE]
+        return super().get_languages_for_item(item)
 
     def get_domain(self, site=None):
         return settings.SITE_URL.split("://", 1)[-1]
@@ -34,7 +56,8 @@ class SiteRootSitemap(Sitemap):
     def get_urls(self, page=1, site=None, protocol=None):
         urls = super().get_urls(page=page, site=site, protocol=protocol)
         for url in urls:
-            url["images"] = self.images(url["item"])
+            item = url["item"]
+            url["images"] = self.images(item[0] if isinstance(item, tuple) else item)
         return urls
 
 
@@ -48,7 +71,9 @@ class ArticleSitemap(SiteRootSitemap):
     limit = 5000
 
     def items(self):
-        return Article.objects.published().order_by("-published_at")
+        # короткие заметки закрыты noindex — в sitemap только полноценные материалы
+        articles = Article.objects.published().select_related("topic").order_by("-published_at")
+        return [a for a in articles if a.is_indexable]
 
     def lastmod(self, obj):
         return obj.revised_at or obj.published_at
@@ -91,7 +116,13 @@ class LegalSitemap(SiteRootSitemap):
     priority = 0.3
 
     def items(self):
-        return ["guides:list", "core-about", "core-dmca", "core-corrections"]
+        return ["guides:list", "guides:visit-cost", "hubs:hurricanes", "hubs:immigration", "hubs:newcomers", "core-about", "core-dmca", "core-corrections"]
+
+    def lastmod(self, item):
+        if item == "guides:visit-cost":
+            from guides.visit_cost import RULES_CHECKED
+            return RULES_CHECKED
+        return None
 
     def location(self, item):
         return reverse(item)
@@ -114,18 +145,65 @@ class GuideSitemap(SiteRootSitemap):
         return [{"loc": static_url(f"{path}.jpg"), "title": item.title} for path in item.image_paths]
 
 
+class DestinationSitemap(SiteRootSitemap):
+    """«Что посетить»: список и статьи; украинские адреса (/uk/chto-posetit/…) добавляет i18n сайтмапа."""
+
+    changefreq = "weekly"
+    priority = 0.7
+
+    def items(self):
+        # Русская версия каждой статьи — одна запись; у каждой статьи есть украинская пара (проверяет import_places).
+        return ["places:list", *Destination.objects.published().filter(lang="ru").order_by("region", "order")]
+
+    def location(self, item):
+        return reverse(item) if isinstance(item, str) else reverse("places:detail", args=[item.slug])
+
+    def lastmod(self, item):
+        return None if isinstance(item, str) else item.revised_at or item.published_at
+
+    def images(self, item):
+        if isinstance(item, str):
+            return []
+        return [{"loc": static_url(path), "title": item.title} for path in item.image_files]
+
+
 class DirectorySitemap(SiteRootSitemap):
     changefreq = "weekly"
     priority = 0.5
 
     def items(self):
         # пустые категории закрыты noindex — в sitemap только те, где есть записи
+        # карточки бизнесов — только с отзывами или нормальным описанием (Listing.is_indexable)
+        listings = (Listing.objects.filter(is_active=True, category__kind=Category.Kind.BUSINESS)
+                    .with_review_count().select_related("category").order_by("category__order", "pk"))
         return ["index", *Category.objects.filter(listings__is_active=True).distinct().order_by("kind", "order"),
-                *Listing.objects.filter(is_active=True, category__kind=Category.Kind.BUSINESS)
-                .select_related("category").order_by("category__order", "pk")]
+                *[item for item in listings if item.is_indexable]]
 
     def location(self, item):
         return reverse("directory:index") if item == "index" else item.get_absolute_url()
+
+
+class DirectoryRegionSitemap(SiteRootSitemap):
+    """Страницы «категория + регион» (/links/stomatologi/miami/) — только с MIN_REGION_PAGE и больше мест."""
+
+    changefreq = "weekly"
+    priority = 0.6
+
+    def items(self):
+        from collections import defaultdict
+
+        from directory.views import region_pages
+
+        by_category = defaultdict(list)
+        for item in (Listing.objects.active().filter(category__kind=Category.Kind.BUSINESS)
+                     .select_related("category", "region")):
+            by_category[item.category].append(item)
+        return [(category, region) for category in sorted(by_category, key=lambda c: c.order)
+                for region in region_pages(category, by_category[category])]
+
+    def location(self, item):
+        category, region = item
+        return reverse("directory:category-region", args=[category.slug, region.slug])
 
 
 class EventSitemap(SiteRootSitemap):
@@ -133,8 +211,8 @@ class EventSitemap(SiteRootSitemap):
     priority = 0.6
 
     def items(self):
-        # прошедшие события закрыты noindex — в sitemap только ближайшие
-        return ["list", *Event.objects.upcoming()]
+        # прошедшие и тонкие (короткое описание) события закрыты noindex — их в sitemap нет
+        return ["list", *[event for event in Event.objects.upcoming() if event.is_indexable]]
 
     def location(self, item):
         return reverse("events:list") if item == "list" else item.get_absolute_url()
@@ -153,12 +231,21 @@ class ClassifiedSitemap(SiteRootSitemap):
     priority = 0.5
 
     def items(self):
-        # рубрики без объявлений и истёкшие объявления закрыты noindex — в sitemap их нет
-        active = Ad.objects.active()
-        used = set(active.values_list("category_id", flat=True))
-        used |= set(AdCategory.objects.filter(pk__in=used).values_list("parent_id", flat=True))
-        cats = AdCategory.objects.filter(pk__in=used).order_by("parent_id", "order")
-        return ["index", *cats, *active.newest().prefetch_related("photos")]
+        # рубрики, где меньше MIN_INDEXABLE_ADS живых объявлений, и короткие или истёкшие объявления закрыты
+        # noindex — их в sitemap нет
+        from collections import Counter
+
+        from classifieds.models import MIN_INDEXABLE_ADS
+
+        active = list(Ad.objects.active().select_related("category").newest().prefetch_related("photos"))
+        counts = Counter()
+        for ad in active:
+            counts[ad.category_id] += 1
+            if ad.category.parent_id:
+                counts[ad.category.parent_id] += 1
+        cats = AdCategory.objects.filter(pk__in=[pk for pk, n in counts.items() if n >= MIN_INDEXABLE_ADS])
+        index = ["index"] if len(active) >= MIN_INDEXABLE_ADS else []
+        return [*index, *cats.order_by("parent_id", "order"), *[ad for ad in active if ad.is_indexable]]
 
     def location(self, item):
         return reverse("classifieds:index") if item == "index" else item.get_absolute_url()
@@ -172,6 +259,121 @@ class ClassifiedSitemap(SiteRootSitemap):
         return [{"loc": p.url, "title": item.title} for p in item.public_photos()]
 
 
+class KidsSitemap(SiteRootSitemap):
+    """«Детям»: списки с MIN_INDEXABLE и больше кружков (остальные закрыты noindex) и опубликованные карточки."""
+
+    changefreq = "weekly"
+    priority = 0.6
+
+    def items(self):
+        from kids import seo
+        from kids.views import indexable_sections
+
+        pages = indexable_sections()
+        if seo.ESA_PAGE_VERIFIED:
+            pages.append("esa")
+        # Карточки — только проверенные редакцией (непроверенные закрыты noindex, см. Club.is_indexable).
+        return [*pages, *Club.objects.published().filter(last_verified_at__isnull=False)
+                .select_related("city").order_by("pk")]
+
+    def get_languages_for_item(self, item):
+        if item == "esa":  # страница только по-русски
+            return [settings.LANGUAGE_CODE]
+        return super().get_languages_for_item(item)
+
+    def location(self, item):
+        if item == "esa":
+            return reverse("kids:esa")
+        return item.get_absolute_url()  # Club или kids.views.Section
+
+    def lastmod(self, item):
+        return item.updated_at if isinstance(item, Club) else None
+
+    def images(self, item) -> list[dict]:
+        if not isinstance(item, Club):
+            return []
+        return [{"loc": p.media.url, "title": item.name} for p in item.public_photos()]
+
+
+class LiveMusicSitemap(SiteRootSitemap):
+    """«Живая музыка»: страница раздела — только когда на ней достаточно заведений (livemusic.seo).
+
+    Украинский адрес — только когда все заведения на странице переведены. Своих страниц у заведений пока нет.
+    """
+
+    changefreq = "weekly"
+    priority = 0.5
+
+    def items(self):
+        from livemusic import seo
+
+        self._state = seo.page_state()
+        return ["list"] if self._state["ru"] else []
+
+    def get_languages_for_item(self, item):
+        return ["ru", "uk"] if self._state["uk"] else [settings.LANGUAGE_CODE]
+
+    def location(self, item):
+        return reverse("livemusic:list")
+
+    def lastmod(self, item):
+        from livemusic.models import Venue
+
+        latest = Venue.objects.visible().order_by("-updated_at").first()
+        return latest.updated_at if latest else None
+
+
+class FoodSitemap(SiteRootSitemap):
+    """«Где поесть»: страница раздела — только когда на ней достаточно ресторанов (food.seo); /uk/ — когда всё переведено."""
+
+    changefreq = "weekly"
+    priority = 0.5
+
+    def items(self):
+        from food import seo
+
+        self._state = seo.page_state()
+        return ["list"] if self._state["ru"] else []
+
+    def get_languages_for_item(self, item):
+        return ["ru", "uk"] if self._state["uk"] else [settings.LANGUAGE_CODE]
+
+    def location(self, item):
+        return reverse("food:list")
+
+    def lastmod(self, item):
+        from food.models import Restaurant
+
+        latest = Restaurant.objects.visible().order_by("-updated_at").first()
+        return latest.updated_at if latest else None
+
+
+class CinemaSitemap(SiteRootSitemap):
+    """«Что посмотреть»: страница раздела — только когда на ней достаточно фильмов (cinema.seo); /uk/ — когда всё
+    переведено."""
+
+    changefreq = "daily"
+    priority = 0.5
+
+    def items(self):
+        from cinema import seo
+
+        self._state = seo.page_state()
+        return ["list"] if self._state["ru"] else []
+
+    def get_languages_for_item(self, item):
+        return ["ru", "uk"] if self._state["uk"] else [settings.LANGUAGE_CODE]
+
+    def location(self, item):
+        return reverse("cinema:list")
+
+    def lastmod(self, item):
+        from cinema.models import Film
+
+        latest = Film.objects.now_showing().order_by("-updated_at").first()
+        return latest.updated_at if latest else None
+
+
 class AuthorSitemap(SiteRootSitemap):
     changefreq = "monthly"
     priority = 0.3
@@ -183,10 +385,13 @@ class AuthorSitemap(SiteRootSitemap):
 def google_news_items():
     """Google News sitemap: только заметки за последние 48 часов."""
     since = timezone.now() - timedelta(hours=48)
-    return Article.objects.published().filter(published_at__gte=since).order_by("-published_at")[:1000]
+    articles = Article.objects.published().filter(published_at__gte=since).order_by("-published_at")[:1000]
+    return [a for a in articles if a.is_indexable]
 
 
 SITEMAPS = {"sections": SectionSitemap, "articles": ArticleSitemap, "guides": GuideSitemap, "pages": PageSitemap,
+            "places": DestinationSitemap,
             "authors": AuthorSitemap, "legal": LegalSitemap,
-            "directory": DirectorySitemap, "events": EventSitemap,
-            "classifieds": ClassifiedSitemap}
+            "directory": DirectorySitemap, "directory-regions": DirectoryRegionSitemap, "events": EventSitemap,
+            "classifieds": ClassifiedSitemap, "kids": KidsSitemap, "livemusic": LiveMusicSitemap,
+            "food": FoodSitemap, "cinema": CinemaSitemap}

@@ -1,0 +1,10 @@
+{% load i18n %}
+{# vid — код браузера из статистики (hit.js): по нему сервер находит, откуда читатель пришёл; сам код не хранится. #}
+<form class="newsletter-form" method="post" action="{% url 'newsletter:subscribe' %}" onsubmit="try{this.vid.value=localStorage.getItem('fr_vid')||''}catch(e){}">{% csrf_token %}
+  <input type="hidden" name="vid" value="">
+  <label class="visually-hidden" for="nl-email">{% translate "Ваш e-mail" %}</label>
+  <input id="nl-email" type="email" name="email" required maxlength="254" autocomplete="email" placeholder="{% translate "Ваш e-mail" %}"{% if form.email.value %} value="{{ form.email.value }}"{% endif %}>
+  <input class="visually-hidden" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+  <button class="btn" type="submit">{% translate "Подписаться" %}</button>
+  {% if form.email.errors %}<p class="newsletter-form__error" role="alert">{{ form.email.errors|first }}</p>{% endif %}
+</form>

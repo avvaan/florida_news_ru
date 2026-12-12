@@ -1,0 +1,39 @@
+{% load i18n %}{# Карточка фильма: описание, интересные факты (каждый — с источником) и где идёт. #}
+<li class="dir__card kino-film" id="{{ film.anchor }}">
+  {% if film.poster_url %}<img class="kino-film__poster" src="{{ film.poster_url }}" alt="{% blocktranslate trimmed with title=film.tr.title %}Постер фильма «{{ title }}»{% endblocktranslate %}" loading="lazy" width="120" height="180" referrerpolicy="no-referrer">{% endif %}
+  <div class="kino-film__body">
+    <p class="lm-card__meta">{% for g in film.genre_labels %}{% if not forloop.first %} · {% endif %}<span class="lm-card__kind">{{ g }}</span>{% endfor %}{% if film.runtime_text %} · {{ film.runtime_text }}{% endif %}{% if film.rating %} · <abbr class="kino-film__rating" title="{{ film.rating_label }}">{{ film.rating }}</abbr>{% endif %}</p>
+    <h3 class="dir__card-h kino-film__h">{{ film.tr.title }}</h3>
+    {% if film.original_title and film.original_title != film.title or film.year %}<p class="kino-film__orig">{% if film.original_title != film.title %}{{ film.original_title }}{% endif %}{% if film.year %}{% if film.original_title != film.title %}, {% endif %}{{ film.year }}{% endif %}{% if film.countries %} · {{ film.countries }}{% endif %}</p>{% endif %}
+    {% if film.is_new or film.is_slavic %}<p class="dir__badges lm-card__badges">
+      {% if film.is_new %}<span class="dir__badge kino-badge--new">{% translate "Новинка проката" %}</span>{% endif %}
+      {% if film.is_slavic %}<span class="dir__badge">{% if film.language == "uk" %}{% translate "Фильм на украинском" %}{% else %}{% translate "Фильм на русском" %}{% endif %}</span>{% endif %}
+    </p>{% endif %}
+    {% if film.description %}<p class="lm-card__text kino-film__text">{{ film.tr.description }}</p>{% endif %}
+    {% if film.director or film.cast %}<dl class="dir__facts kino-film__people">
+      {% if film.director %}<div><dt>{% translate "Режиссёр" %}</dt><dd>{{ film.director }}</dd></div>{% endif %}
+      {% if film.cast %}<div><dt>{% translate "В ролях" %}</dt><dd>{{ film.cast }}</dd></div>{% endif %}
+    </dl>{% endif %}
+    {% with facts=film.localized_facts %}{% if facts %}
+    <details class="kino-facts"{% if forloop.first %} open{% endif %}>
+      <summary>{% blocktranslate trimmed count n=facts|length %}Интересный факт{% plural %}Интересные факты ({{ n }}){% endblocktranslate %}</summary>
+      <ol class="kino-facts__list">
+        {% for fact in facts %}<li>{{ fact.text }}{% if fact.source %} <a class="kino-facts__src" href="{{ fact.source }}" target="_blank" rel="noopener nofollow">{{ fact.domain }}</a>{% endif %}</li>{% endfor %}
+      </ol>
+    </details>
+    {% endif %}{% endwith %}
+    <div class="kino-film__where">
+      <h4 class="kino-film__where-h">{% blocktranslate trimmed count n=film.here|length %}Где идёт: {{ n }} кинотеатр{% plural %}Где идёт: {{ n }} кинотеатров{% endblocktranslate %}</h4>
+      <ul class="kino-film__cinemas">
+        {% for s in film.here|slice:":6" %}<li><a href="#{{ s.cinema.anchor }}">{{ s.cinema.name }}</a>{% if s.cinema.city %}, {{ s.cinema.city.tr.name }}{% endif %}{% if s.formats %} · {{ s.formats }}{% endif %}{% if s.language_note %} · {{ s.language_note }}{% endif %}{% if s.times_text %}<span class="kino-film__times">{{ s.times_text }}</span>{% endif %}{% if s.method == "search" %}<span class="kino-film__search">{% translate "по данным поиска" %}</span>{% endif %}</li>{% endfor %}
+      </ul>
+      {% if film.here|length > 6 %}<details class="kino-film__more"><summary>{% blocktranslate trimmed count n=film.here|length|add:"-6" %}Ещё {{ n }} кинотеатр{% plural %}Ещё {{ n }} кинотеатров{% endblocktranslate %}</summary>
+        <ul class="kino-film__cinemas">{% for s in film.here|slice:"6:" %}<li><a href="#{{ s.cinema.anchor }}">{{ s.cinema.name }}</a>{% if s.cinema.city %}, {{ s.cinema.city.tr.name }}{% endif %}{% if s.times_text %}<span class="kino-film__times">{{ s.times_text }}</span>{% endif %}</li>{% endfor %}</ul>
+      </details>{% endif %}
+    </div>
+    <p class="lm-card__links">
+      {% if film.trailer_url %}<a href="{{ film.trailer_url }}" target="_blank" rel="noopener nofollow">{% translate "Трейлер" %}</a>{% else %}<a href="{{ film.trailer_search_url }}" target="_blank" rel="noopener nofollow">{% translate "Найти трейлер на YouTube" %}</a>{% endif %}
+      <a href="{{ film.get_report_url }}" rel="nofollow">{% translate "Сообщить об ошибке" %}</a>
+    </p>
+  </div>
+</li>

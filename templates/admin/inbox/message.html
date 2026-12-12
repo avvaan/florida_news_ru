@@ -1,0 +1,53 @@
+{% extends "admin/inbox/_base.html" %}
+{% block mail %}
+<article class="mx-msg">
+  <div class="mx-msg__tools">
+    <a class="button" href="{% url 'admin:inbox-list' %}?f={{ folder|urlencode }}">← {{ current.title|default:folder }}</a>
+    {% if ms.can_send %}
+    <a class="button default" href="{% url 'admin:inbox-compose' %}?mode=reply&amp;uid={{ msg.uid }}&amp;f={{ folder|urlencode }}">↩ Ответить</a>
+    <a class="button" href="{% url 'admin:inbox-compose' %}?mode=all&amp;uid={{ msg.uid }}&amp;f={{ folder|urlencode }}">↩↩ Ответить всем</a>
+    <a class="button" href="{% url 'admin:inbox-compose' %}?mode=forward&amp;uid={{ msg.uid }}&amp;f={{ folder|urlencode }}">↪ Переслать</a>
+    {% endif %}
+    <form method="post" action="{% url 'admin:inbox-action' %}">{% csrf_token %}
+      <input type="hidden" name="f" value="{{ folder }}"><input type="hidden" name="uid" value="{{ msg.uid }}">
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      {% if msg.flagged %}<button class="button" name="action" value="unflag" title="Снять звёздочку">☆</button>{% else %}<button class="button" name="action" value="flag" title="Пометить звёздочкой">★</button>{% endif %}
+      <button class="button" name="action" value="unread">Не прочитано</button>
+      {% if current.role != "archive" %}<button class="button" name="action" value="archive">В архив</button>{% endif %}
+      {% if current.role == "spam" or current.role == "trash" or current.role == "archive" %}<button class="button" name="action" value="inbox">Во входящие</button>{% endif %}
+      {% if current.role != "spam" %}<button class="button" name="action" value="spam">Спам</button>{% endif %}
+      <button class="button" name="action" value="trash" {% if current.role == "trash" %}onclick="return confirm('Удалить письмо насовсем?')"{% endif %}>{% if current.role == "trash" %}Удалить насовсем{% else %}Удалить{% endif %}</button>
+      {% if move_targets %}<select name="dest" aria-label="Папка"><option value="">Перенести в…</option>{% for f in move_targets %}<option value="{{ f.name }}">{{ f.title }}</option>{% endfor %}</select><button class="button" name="action" value="move">Перенести</button>{% endif %}
+    </form>
+  </div>
+
+  <h1>{{ msg.subject|default:"(без темы)" }}</h1>
+  <dl class="mx-head">
+    <dt>От</dt><dd><strong>{{ msg.sender|default:msg.sender_email }}</strong>{% if msg.sender %} &lt;{{ msg.sender_email }}&gt;{% endif %}</dd>
+    {% if msg.to %}<dt>Кому</dt><dd>{{ msg.to_line }}</dd>{% endif %}
+    {% if msg.cc %}<dt>Копия</dt><dd>{{ msg.cc_line }}</dd>{% endif %}
+    {% if msg.reply_to %}<dt>Ответ на</dt><dd>{% for n, a in msg.reply_to %}{{ a }}{% if not forloop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
+    <dt>Дата</dt><dd>{{ msg.date|date:"j E Y, H:i"|default:"—" }}</dd>
+  </dl>
+
+  {% if html_url %}
+    {% if remote_images and not images %}
+    <div class="mx-note">Картинки из интернета скрыты: по ним отправитель узнаёт, что письмо открыли.
+      <a href="?f={{ folder|urlencode }}&amp;images=1">Показать картинки</a></div>
+    {% endif %}
+    <iframe class="mx-frame" src="{{ html_url }}" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="Текст письма"></iframe>
+    {% if msg.text %}<details style="margin-top:10px"><summary>Текстовая версия</summary><pre class="mx-text">{{ msg.text }}</pre></details>{% endif %}
+  {% else %}
+    <pre class="mx-text">{{ msg.text|default:"(пустое письмо)"|urlize }}</pre>
+  {% endif %}
+
+  {% if files %}
+  <ul class="mx-files">
+    {% for a in files %}
+    <li><a href="{% url 'admin:inbox-attachment' msg.uid a.index %}?f={{ folder|urlencode }}">📎 {{ a.filename }} <small>{{ a.size|filesizeformat }}</small></a></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <p style="margin-top:16px;font-size:12px"><a href="{% url 'admin:inbox-eml' msg.uid %}?f={{ folder|urlencode }}">Скачать письмо целиком (.eml)</a></p>
+</article>
+{% endblock %}

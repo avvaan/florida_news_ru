@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% load i18n static news_extras %}
+{% block title %}{% if post.title %}{{ post.title }}{% else %}{{ post.text|truncatechars:70 }}{% endif %} — {% if author %}{{ author.name }}{% endif %} — {{ site_name }}{% endblock %}
+{% block description %}{{ post.text|truncatechars:160 }}{% endblock %}
+{% block robots %}noindex, follow{% endblock %}
+{% block scripts %}<script defer src="{% static 'js/lightbox.js' %}"></script>{% endblock %}
+{% block content %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="{% translate "Навигация" %}"><a href="{% url 'lenta:feed' %}">{% translate "Лента" %}</a><span aria-hidden="true">/</span>{% if author %}<a href="{{ author.get_absolute_url }}">{{ author.title }}</a>{% endif %}</nav>
+  <div class="columns lenta">
+    <section class="lenta__main">
+      {% include "lenta/_messages.html" %}
+      {% if post.status != "approved" %}<div class="cmt-mine cmt-mine--{{ post.status }}" role="status"><b>{{ post.get_status_display|capfirst }}.</b> {{ post.public_reason }}</div>{% endif %}
+      {% include "lenta/_post_card.html" with item=post full=True %}
+      {% if post.status == "approved" and user.is_authenticated %}
+      <div class="lenta-post-tools">
+        {% if post.author_id == user.pk %}<form method="post" action="{% url 'lenta:delete' 'post' post.pk %}">{% csrf_token %}<button class="react__btn react__btn--quiet" type="submit" onclick="return confirm('{% translate "Удалить пост?" %}')">{% translate "Удалить пост" %}</button></form>
+        {% else %}<form method="post" action="{% url 'lenta:report' 'post' post.pk %}">{% csrf_token %}<button class="react__btn react__btn--quiet" type="submit">{% translate "Пожаловаться" %}</button></form>{% endif %}
+      </div>
+      {% endif %}
+
+      <section class="lc-list" id="comments" aria-labelledby="lc-h">
+        <h2 class="feed__h" id="lc-h">{% translate "Комментарии" %}{% if comments_total %} · {{ comments_total }}{% endif %}</h2>
+        {% for c in comments %}
+        <div class="lc-thread">
+          {% include "lenta/_comment.html" %}
+          {% if c.thread or reply_to == c.pk %}
+          <div class="lc-replies">
+            {% for r in c.thread %}{% include "lenta/_comment.html" with c=r thread_root=c %}{% endfor %}
+            {% if reply_to == c.pk and post.status == "approved" %}<div id="reply-{{ c.pk }}">{% include "lenta/_comment_form.html" with parent=request.GET.to|default:c.pk %}</div>{% endif %}
+          </div>
+          {% endif %}
+        </div>
+        {% empty %}
+        <p class="cmt-empty">{% translate "Комментариев пока нет — начните разговор." %}</p>
+        {% endfor %}
+        {% if post.status == "approved" %}{% include "lenta/_comment_form.html" with parent=None %}{% endif %}
+        {% if fresh_pending %}<script>setTimeout(function () { location.reload(); }, 6000);</script>{% endif %}
+      </section>
+    </section>
+    <aside class="sidebar" aria-label="{% translate "Боковая колонка" %}">
+      {% if author %}
+      <section class="lenta-side lenta-author">
+        <a class="lenta-me" href="{{ author.get_absolute_url }}">{% include "lenta/_avatar.html" with p=author big=True %}<span><b>{{ author.name }}</b><span class="lenta-me__meta">{% if author.is_bot %}{% translate "ИИ-автор" %}{% else %}{{ author.level }} · {% blocktranslate trimmed with n=author.rating %}рейтинг {{ n }}{% endblocktranslate %}{% endif %}</span></span></a>
+        {% if author.about %}<p class="lenta-author__about">{{ author.about }}</p>{% endif %}
+        <a class="useful__all" href="{{ author.get_absolute_url }}">{% translate "Все записи блога →" %}</a>
+      </section>
+      {% endif %}
+      <a class="btn btn--ghost" href="{% url 'lenta:feed' %}">{% translate "← В ленту" %}</a>
+    </aside>
+  </div>
+</div>
+{% endblock %}

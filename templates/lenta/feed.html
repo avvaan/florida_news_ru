@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% load i18n static news_extras %}
+{% block title %}{% translate "Лента: новости и посты русскоязычной Флориды" %} — {{ site_name }}{% endblock %}
+{% block description %}{% translate "Новости Флориды вперемешку с постами читателей: истории, советы, вопросы и обсуждения. Пишите сами, комментируйте и ставьте лайки." %}{% endblock %}
+{% block robots %}{% if not is_first or show != "all" or region %}noindex, follow{% else %}{{ block.super }}{% endif %}{% endblock %}
+{% block head %}{% url 'news:home' as home_url %}{% url 'lenta:feed' as feed_url %}{% translate "Главная" as home_name %}{% translate "Лента" as feed_name %}{% breadcrumbs_jsonld home_name home_url feed_name feed_url %}{% endblock %}
+{% block scripts %}<script defer src="{% static 'js/lightbox.js' %}"></script>{% endblock %}
+{% block content %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="{% translate "Навигация" %}"><a href="{% url 'news:home' %}">{% translate "Главная" %}</a><span aria-hidden="true">/</span><span>{% translate "Лента" %}</span></nav>
+  <header class="ev__head lenta-head">
+    <div>
+      <h1 class="story__title">{% translate "Лента" %}</h1>
+      <p class="story__lede">{% translate "Новости Флориды и посты читателей вперемешку: истории, советы, вопросы к соседям." %}</p>
+    </div>
+    <a class="btn btn--ghost" href="{% url 'lenta:blogs' %}">{% translate "Блоги участников" %}</a>
+  </header>
+
+  <div class="columns lenta">
+    <section class="lenta__main" aria-labelledby="lenta-h">
+      <h2 class="visually-hidden" id="lenta-h">{% translate "Записи" %}</h2>
+      {% include "lenta/_messages.html" %}
+      {% if is_first %}{% include "lenta/_composer.html" %}{% endif %}
+
+      {% if mine %}
+      <div class="lenta-mine" id="my-posts" role="status">
+        {% for p in mine %}
+        <div class="cmt-mine cmt-mine--{{ p.status }}">
+          {% if p.status == "pending" %}<b>{% translate "Ваш пост на проверке." %}</b> {% if mine_fresh %}{% translate "Обычно это несколько секунд — страница обновится сама." %}{% else %}{% translate "Проверка задерживается — пост появится в ленте, как только её пройдёт." %}{% endif %}
+          {% elif p.status == "rejected" %}<b>{% translate "Пост не опубликован." %}</b> {{ p.public_reason }}
+          {% else %}<b>{% translate "Пост скрыт по жалобам читателей." %}</b> {% translate "Редакция посмотрит его." %}{% endif %}
+          <span class="lenta-mine__text">«{{ p.text|truncatechars:120 }}»{% if p.waiting_images %} · {% blocktranslate trimmed count n=p.waiting_images %}{{ n }} фото{% plural %}{{ n }} фото{% endblocktranslate %}{% endif %}</span>
+        </div>
+        {% endfor %}
+        {% if mine_fresh %}<script>setTimeout(function () { location.reload(); }, 6000);</script>{% endif %}
+      </div>
+      {% endif %}
+
+      <nav class="lenta-filter" aria-label="{% translate "Что показывать" %}">
+        <a class="chip{% if show == 'all' %} is-current{% endif %}" href="?{% if region %}region={{ region.slug }}{% endif %}">{% translate "Всё" %}</a>
+        <a class="chip{% if show == 'posts' %} is-current{% endif %}" href="?show=posts{% if region %}&amp;region={{ region.slug }}{% endif %}">{% translate "Посты читателей" %}</a>
+        <a class="chip{% if show == 'news' %} is-current{% endif %}" href="?show=news{% if region %}&amp;region={{ region.slug }}{% endif %}">{% translate "Новости" %}</a>
+        <form class="lenta-filter__region" method="get">
+          {% if show != "all" %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
+          <label class="visually-hidden" for="lenta-region">{% translate "Регион" %}</label>
+          <select id="lenta-region" name="region" onchange="this.form.submit()">
+            <option value="">{% translate "Вся Флорида" %}</option>
+            {% for r in regions %}<option value="{{ r.slug }}"{% if region and region.pk == r.pk %} selected{% endif %}>{{ r.tr.name }}</option>{% endfor %}
+          </select>
+          <noscript><button class="btn btn--ghost" type="submit">{% translate "Показать" %}</button></noscript>
+        </form>
+      </nav>
+
+      {% for item in items %}
+        {% if item.feed_kind == "post" %}{% include "lenta/_post_card.html" %}{% else %}{% include "lenta/_news_card.html" %}{% endif %}
+      {% empty %}
+        <div class="empty"><p class="empty__title">{% translate "Здесь пока пусто" %}</p><p>{% translate "Напишите первый пост — соседи ответят." %}</p></div>
+      {% endfor %}
+
+      {% if next_cursor %}
+      <nav class="pager" aria-label="{% translate "Страницы" %}">
+        {% if not is_first %}<a class="btn btn--ghost" href="?{% if show != 'all' %}show={{ show }}&amp;{% endif %}{% if region %}region={{ region.slug }}{% endif %}">{% translate "← К началу" %}</a>{% endif %}
+        <a class="btn btn--ghost" href="?before={{ next_cursor }}{% if show != 'all' %}&amp;show={{ show }}{% endif %}{% if region %}&amp;region={{ region.slug }}{% endif %}" rel="next">{% translate "Показать ещё →" %}</a>
+      </nav>
+      {% endif %}
+    </section>
+
+    <aside class="sidebar" aria-label="{% translate "Боковая колонка" %}">
+      {% include "lenta/_side.html" %}
+    </aside>
+  </div>
+</div>
+{% endblock %}

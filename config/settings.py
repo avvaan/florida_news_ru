@@ -1,4 +1,4 @@
-"""Настройки проекта «Florida RU».
+"""Настройки проекта «TutFlorida».
 
 Все секреты и всё, что отличается между локальной машиной и продом,
 читается из переменных окружения (см. .env.example).
@@ -42,16 +42,23 @@ CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
 # Публичный адрес сайта — нужен для ссылок в Telegram, sitemap и canonical.
 # Канонический адрес сайта: canonical, og:url, JSON-LD, sitemap, RSS, robots.txt, ссылки в Telegram.
-SITE_URL = os.environ.get("SITE_URL", "http://localhost:8000" if DEBUG else "https://florida-ru.com").rstrip("/")
+SITE_URL = os.environ.get("SITE_URL", "http://localhost:8000" if DEBUG else "https://tutflorida.com").rstrip("/")
 if ".onrender.com" in SITE_URL:  # служебный адрес Render никогда не бывает каноническим
-    SITE_URL = "https://florida-ru.com"
+    SITE_URL = "https://tutflorida.com"
 CANONICAL_HOST = SITE_URL.split("://", 1)[-1].split("/", 1)[0]
-# Запросы на эти хосты получают 301 на SITE_URL с тем же путём (кроме проверки здоровья).
-REDIRECT_TO_CANONICAL_SUFFIXES = (".onrender.com",)
+# Запросы на эти хосты получают 301 на SITE_URL с тем же путём (кроме проверки здоровья):
+# служебный адрес Render, www-вариант и прежний домен florida-ru.com (оставлен на год после переезда на
+# tutflorida.com в ноябре 2026, чтобы старые ссылки и рейтинг перешли на новый адрес).
+REDIRECT_TO_CANONICAL_SUFFIXES = (".onrender.com", "florida-ru.com", f"www.{CANONICAL_HOST}")
 HEALTHCHECK_PATH = "/healthz"
-SITE_NAME = "Florida RU"
+SITE_NAME = "TutFlorida"
 # Мета-тег подтверждения сайта в Google Search Console (только значение content="…").
-GOOGLE_SITE_VERIFICATION = os.environ.get("GOOGLE_SITE_VERIFICATION", "").strip()
+# Search Console выдаёт для DNS строку «google-site-verification=КОД», а мета-тегу нужен только КОД:
+# приставку срезаем, иначе подтверждение через HTML-тег не проходит.
+GOOGLE_SITE_VERIFICATION = os.environ.get("GOOGLE_SITE_VERIFICATION", "").strip().removeprefix(
+    "google-site-verification=").strip()
+# Подтверждение домена для официального реестра MCP: строка «v=MCPv1; k=ed25519; p=…» (docs/AI_AGENTS.md).
+MCP_REGISTRY_AUTH = os.environ.get("MCP_REGISTRY_AUTH", "").strip()
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -68,12 +75,25 @@ INSTALLED_APPS = [
     "pipeline",
     "social",
     "guides",
+    "places",
     "ads",
     "stats",
     "directory",
     "events",
     "classifieds",
     "comments",
+    "gallery",
+    "hubs",
+    "kids",
+    "livemusic",
+    "food",
+    "cinema",
+    "immigration",
+    "agents",
+    "lenta",
+    "inbox",
+    "outreach",
+    "newsletter",
     "rest_framework",
     "rest_framework.authtoken",
     "drf_spectacular",
@@ -85,9 +105,14 @@ DIRECTORY_MODERATION_SYNC = env_bool("DIRECTORY_MODERATION_SYNC")
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
-    "core.middleware.CanonicalHostMiddleware",  # *.onrender.com → 301 на florida-ru.com
+    "core.middleware.CanonicalHostMiddleware",  # florida-ru.com, www, *.onrender.com → 301 на tutflorida.com
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    # Сжатие HTML/XML/JSON до отправки в Cloudflare: канал домашнего сервера узкий. Ниже WhiteNoise — статику
+    # тот отдаёт сам, уже сжатой при сборке, и сюда она не доходит. Выше всех, кто меняет ответ: сжимает готовый.
+    "core.middleware.TextGZipMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.locale.LocaleMiddleware",  # /uk/… — украинская версия, без префикса — русская
+    "core.middleware.PreferredLanguageMiddleware",  # украинский браузер → та же страница на /uk/
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -108,6 +133,8 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "core.context_processors.site",
+                "lenta.context_processors.member",
+                "core.context_processors.languages",
             ],
         },
     },
@@ -122,6 +149,19 @@ DATABASES = {
     )
 }
 
+# Кэш — таблица django_cache в той же базе (создаёт миграция core 0021). Он общий для всех процессов
+# gunicorn и для команд, запущенных через docker compose exec/run: на нём держатся лимиты (показы контактов
+# и правки объявлений, сигналы статистики), редкие задачи («не чаще раза в час») и кэш sitemap. Кэш в памяти
+# процесса (по умолчанию в Django) тут не годится: у каждого из шести процессов он свой, и лимит
+# «10 в час» превращался бы в «до 60 в час». Redis не нужен: записей мало, база рядом.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "django_cache",
+        "OPTIONS": {"MAX_ENTRIES": 20000},
+    }
+}
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
@@ -130,6 +170,10 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 LANGUAGE_CODE = "ru"
+# Русский — основной язык (адреса без префикса), украинский — /uk/… Строки интерфейса пишутся
+# по-русски, перевод — в locale/uk/LC_MESSAGES/django.po; контент — поля *_uk (см. core/i18n.py).
+LANGUAGES = [("ru", "Русский"), ("uk", "Українська")]
+LOCALE_PATHS = [BASE_DIR / "locale"]
 TIME_ZONE = "America/New_York"
 USE_I18N = True
 USE_TZ = True
@@ -171,7 +215,7 @@ LOGGING = {
 
 FETCH_USER_AGENT = os.environ.get(
     "FETCH_USER_AGENT",
-    f"FloridaRUBot/1.0 (+{SITE_URL}/about/)",
+    f"TutFloridaBot/1.0 (+{SITE_URL}/about/)",
 )
 FETCH_TIMEOUT = int(os.environ.get("FETCH_TIMEOUT", "20"))
 # После скольких ошибок подряд источник помечается как сломанный.
@@ -200,9 +244,31 @@ AI_DEDUP_MODEL = os.environ.get("AI_DEDUP_MODEL") or (
 )
 AI_WRITER_MODEL = os.environ.get("AI_WRITER_MODEL") or _DEFAULT_MODELS["writer"]
 AI_VERIFIER_MODEL = os.environ.get("AI_VERIFIER_MODEL") or AI_CLASSIFIER_MODEL
+# Иммиграционный помощник (/immigration/): дешёвая модель для разбора вопроса и ответа по найденным фрагментам.
+IMMIGRATION_AI_MODEL = os.environ.get("IMMIGRATION_AI_MODEL") or AI_CLASSIFIER_MODEL
+# Перевод контента на украинский (core/translation.py). Пусто — модель отбора: перевод ru→uk ей по силам.
+AI_TRANSLATOR_MODEL = os.environ.get("AI_TRANSLATOR_MODEL") or AI_CLASSIFIER_MODEL
+# Сколько долларов в день можно потратить на перевод (кроме срочного перевода свежих заметок).
+AI_TRANSLATE_BUDGET_PER_DAY = os.environ.get("AI_TRANSLATE_BUDGET_PER_DAY", "1.00")
+# Бот «Живой музыки» (livemusic_collect, раз в день утром): сколько долларов в день он может потратить
+# на чтение сайтов заведений ИИ и поиск новых мест в Perplexity.
+LIVEMUSIC_BUDGET_PER_DAY = os.environ.get("LIVEMUSIC_BUDGET_PER_DAY", "0.50")
+# Поиск новых мест: первый поисковик (см. SIGNALS_SEARCH_PROVIDER ниже): "deepseek" (по умолчанию), "anthropic",
+# "perplexity"; остальные — запасные.
+LIVEMUSIC_SEARCH_PROVIDER = os.environ.get("LIVEMUSIC_SEARCH_PROVIDER", "deepseek").strip().lower()
+# Бот «Что посмотреть» (cinema_collect, раз в день утром): репертуар кинотеатров, описания и факты о фильмах.
+CINEMA_BUDGET_PER_DAY = os.environ.get("CINEMA_BUDGET_PER_DAY", "0.50")
+CINEMA_SEARCH_PROVIDER = os.environ.get("CINEMA_SEARCH_PROVIDER", "deepseek").strip().lower()
+# Фильм с описанием и фактами (у каждого — источник) публикуется без редактора. "0" — только после проверки.
+CINEMA_AUTOPUBLISH_FILMS = os.environ.get("CINEMA_AUTOPUBLISH_FILMS", "1") == "1"
 # Проверка картинок из форм (афиши, фото бизнесов): нужна модель со зрением — Claude через ключ Anthropic.
 # Без ключа картинки из форм не публикуются, текст проверяется как обычно.
 AI_VISION_MODEL = os.environ.get("AI_VISION_MODEL") or ("claude-haiku-5-5" if ANTHROPIC_API_KEY else "")
+# /ask — вопросы чужих ИИ-агентов (agents/ask.py): модель разбора и ответа и сколько вопросов одновременно идут в
+# модель. Каждый вопрос держит рабочий поток на время ответа модели; при 6 процессах × 4 потока два места — это
+# 22 потока, которые всегда остаются читателям. Остальным агентам — «попробуйте через минуту».
+AGENT_ASK_MODEL = os.environ.get("AGENT_ASK_MODEL") or AI_CLASSIFIER_MODEL
+AGENT_ASK_CONCURRENCY = int(os.environ.get("AGENT_ASK_CONCURRENCY") or "2")
 
 # ImageKit: хранилище и CDN для картинок из форм. Загружаем только то, что одобрила модерация.
 IMAGEKIT_PRIVATE_KEY = os.environ.get("IMAGEKIT_PRIVATE_KEY", "")
@@ -243,6 +309,12 @@ if pricing_json := os.environ.get("AI_PRICING_JSON"):
 PERPLEXITY_API_KEY = os.environ.get("PERPLEXITY_API_KEY", "")
 PERPLEXITY_API_URL = os.environ.get("PERPLEXITY_API_URL", "https://api.perplexity.ai/v1/responses")
 PERPLEXITY_MODEL = os.environ.get("PERPLEXITY_MODEL", "perplexity/sonar")
+# Поиск по сети (сигналы и бот «Живой музыки»): "deepseek" — встроенный веб-поиск DeepSeek Flash (по умолчанию:
+# поиски бесплатны, платим только токены), "anthropic" — веб-поиск Claude ($0.01 за поиск), "perplexity" — API
+# только с оплаченными кредитами. Заданный — первым, остальные (у кого есть ключ) — запасные.
+SIGNALS_SEARCH_PROVIDER = os.environ.get("SIGNALS_SEARCH_PROVIDER", "deepseek").strip().lower()
+DEEPSEEK_SEARCH_MODEL = os.environ.get("DEEPSEEK_SEARCH_MODEL", "deepseek-flash")
+CLAUDE_SEARCH_MODEL = os.environ.get("CLAUDE_SEARCH_MODEL", "claude-haiku-5-5")
 XAI_API_KEY = os.environ.get("XAI_API_KEY", "")
 XAI_API_URL = os.environ.get("XAI_API_URL", "https://api.x.ai/v1/responses")
 XAI_MODEL = os.environ.get("XAI_MODEL", "grok-4.7")
@@ -260,10 +332,34 @@ TELEGRAM_CHANNEL_ID = os.environ.get("TELEGRAM_CHANNEL_ID", "")
 # Ссылка на канал для кнопок «Подписаться». Пусто — кнопки не показываются.
 TELEGRAM_CHANNEL_URL = os.environ.get("TELEGRAM_CHANNEL_URL", "").strip()
 
+# --- Facebook ----------------------------------------------------------------
+
+# Страница Facebook для автопостинга заметок (pipeline/facebook.py). Пусто — только лог.
+FACEBOOK_PAGE_ID = os.environ.get("FACEBOOK_PAGE_ID", "").strip()
+FACEBOOK_PAGE_TOKEN = os.environ.get("FACEBOOK_PAGE_TOKEN", "").strip()
+
 # Демо-режим: показывает плашку «демо-данные» (для локального просмотра с seed_demo).
 DEMO_MODE = env_bool("DEMO_MODE", False)
 FORMS_URLFIELD_ASSUME_HTTPS = True
 SERVE_MEDIA = env_bool("SERVE_MEDIA", False)
+
+# --- Почта (коды входа в иммиграционный помощник) -------------------------------------------------
+# Без EMAIL_HOST письма не отправляются, а вход читателей показывает «пока не настроен».
+# Пример для SMTP почтового сервиса: EMAIL_HOST=smtp.example.com EMAIL_PORT=587 EMAIL_HOST_USER=…
+# EMAIL_HOST_PASSWORD=… EMAIL_USE_TLS=1 DEFAULT_FROM_EMAIL="TutFlorida <no-reply@tutflorida.com>"
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", False)
+EMAIL_TIMEOUT = 20
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "TutFlorida <no-reply@tutflorida.com>")
+# Почту можно настроить и в админке («Почта» → «Настройки почты»): тогда она главнее EMAIL_HOST.
+# inbox.backend выбирает SMTP из админки, иначе из окружения, иначе печатает письмо в консоль.
+EMAIL_BACKEND = "inbox.backend.EmailBackend"
+# Готова ли почта по окружению. Полная проверка (с настройками из админки) — inbox.conf.email_ready().
+EMAIL_CONFIGURED = bool(EMAIL_HOST) or DEBUG
 
 # --- API для удалённого управления ----------------------------------------------
 # Доступ — только сотрудникам (is_staff) по токену: заголовок «Authorization: Token <ключ>».
@@ -278,12 +374,15 @@ REST_FRAMEWORK = {
     "PAGE_SIZE": 50,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.UserRateThrottle"],
-    "DEFAULT_THROTTLE_RATES": {"user": "600/hour"},
+    "DEFAULT_THROTTLE_RATES": {"user": os.environ.get("API_RATE_LIMIT", "3000/hour")},
 }
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Florida RU — API управления",
-    "DESCRIPTION": "Заметки, источники, реклама, настройки, страницы, запуск конвейера и статистика. "
-                   "Авторизация: заголовок `Authorization: Token <ключ>` (ключ сотрудника).",
-    "VERSION": "1.0.0",
+    "TITLE": "TutFlorida — API управления",
+    "DESCRIPTION": "Всё управление сайтом: заметки, фото и видео (медиатека), афиша, справочник, гайды, "
+                   "объявления, комментарии, реклама, страницы, источники, настройки, запуск конвейера и статистика. "
+                   "Авторизация: заголовок `Authorization: Token <ключ>` (ключ сотрудника). "
+                   "Подробное описание для агента: docs/API.md в репозитории.",
+    "VERSION": "2.0.0",
+    "COMPONENT_SPLIT_REQUEST": True,
     "SERVE_PERMISSIONS": ["rest_framework.permissions.IsAdminUser"],
 }

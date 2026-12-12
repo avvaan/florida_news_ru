@@ -1,0 +1,66 @@
+{% extends "admin/change_list.html" %}
+{% load humanize %}
+{% block title %}Рассылка бизнесам | {{ site_title|default:"Django site admin" }}{% endblock %}
+{% block extrastyle %}{{ block.super }}
+<style>
+  .or-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .or-card { border: 1px solid var(--border-color); border-radius: 8px; padding: 12px 16px; }
+  .or-card__label { color: var(--body-quiet-color); font-size: 13px; }
+  .or-card__num { font-size: 28px; font-weight: 700; line-height: 1.2; margin-top: 4px; }
+  .or-card__sub { color: var(--body-quiet-color); font-size: 13px; }
+  .or-box { border: 1px solid var(--border-color); border-radius: 8px; padding: 14px 16px; margin-bottom: 18px; }
+  .or-box h2 { font-size: 15px; margin: 0 0 10px; padding: 0; background: none; color: var(--body-fg); text-transform: none; letter-spacing: 0; }
+  .or-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 0 18px; }
+  .or-state { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .or-pill { padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+  .or-pill--on { background: #d8f2ee; color: #0b5e5a; }
+  .or-pill--off { background: #fde2e1; color: #8a1c17; }
+  .or-letter { white-space: pre-wrap; font-family: inherit; font-size: 14px; line-height: 1.5; margin: 0; max-height: 460px; overflow: auto; }
+  .or-list { margin: 0; padding-left: 18px; }
+  .or-list li { margin-bottom: 4px; }
+  .or-list small { color: var(--body-quiet-color); }
+  .or-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+  .or-actions form { margin: 0; }
+  .or-warn { color: #8a1c17; }
+</style>
+{% endblock %}
+{% block content_title %}
+  <h1>Рассылка бизнесам</h1>
+  <div class="or-state">
+    {% if conf.enabled %}<span class="or-pill or-pill--on">Включена: {{ conf.per_day }} писем в день</span>
+    {% else %}<span class="or-pill or-pill--off">Выключена</span>{% endif %}
+    {% if smtp_ready %}<span class="or-pill or-pill--on">Почта настроена</span>
+    {% else %}<span class="or-pill or-pill--off">Почта не настроена</span>{% endif %}
+    <span>От кого: <strong>{{ sender }}</strong></span>
+    <a href="{% url 'admin:outreach_outreachsettings_change' conf.pk %}">Изменить текст и настройки →</a>
+  </div>
+  {% if not smtp_ready %}<p class="or-warn">Чтобы письма уходили, заполните ящик info@tutflorida.com в разделе <a href="{% url 'admin:app_list' 'inbox' %}">Почта → Настройки почты</a>.</p>{% endif %}
+  {% if not postal_address %}<p class="or-warn">В подвале письма нет почтового адреса отправителя — по закону CAN-SPAM он обязателен. Впишите его в настройках рассылки.</p>{% endif %}
+
+  <div class="or-cards">
+    <div class="or-card"><div class="or-card__label">Сегодня</div><div class="or-card__num">{{ sent_today }} / {{ conf.per_day }}</div><div class="or-card__sub">отправлено писем</div></div>
+    <div class="or-card"><div class="or-card__label">Всего отправлено</div><div class="or-card__num">{{ sent_total|intcomma }}</div><div class="or-card__sub">не принято адресов: {{ failed_total }} · отписались: {{ optouts }}</div></div>
+    <div class="or-card"><div class="or-card__label">В очереди</div><div class="or-card__num">{{ queue_count|intcomma }}</div><div class="or-card__sub">бизнесов с e-mail, которым ещё не писали</div></div>
+    <div class="or-card"><div class="or-card__label">Бизнесов в справочнике</div><div class="or-card__num">{{ businesses|intcomma }}</div><div class="or-card__sub">с e-mail: {{ with_email }} · сайт ещё не проверен: {{ to_lookup }} · нет сайта или почты на нём: {{ no_site }}</div></div>
+  </div>
+
+  <div class="or-actions">
+    <form method="post" action="{% url 'admin:outreach_send_test' %}">{% csrf_token %}<button class="button" type="submit">Прислать образец мне ({{ request.user.email|default:"e-mail не указан" }})</button></form>
+    <form method="post" action="{% url 'admin:outreach_send_now' %}" onsubmit="return confirm('Отправить остаток сегодняшнего лимита сейчас?')">{% csrf_token %}<button class="button" type="submit">Отправить сегодняшние сейчас</button></form>
+    <form method="post" action="{% url 'admin:outreach_find_emails' %}">{% csrf_token %}<button class="button" type="submit"{% if lookup_running or not to_lookup %} disabled{% endif %}>{% if lookup_running %}Ищем e-mail на сайтах…{% else %}Найти e-mail на сайтах ({{ lookup_batch }} бизнесов){% endif %}</button></form>
+  </div>
+
+  <div class="or-two">
+    <div class="or-box">
+      <h2>Следующие на очереди</h2>
+      {% if queue_next %}<ol class="or-list">{% for l in queue_next %}<li><a href="{% url 'admin:directory_listing_change' l.pk %}">{{ l.name }}</a> <small>{{ l.email }} · {{ l.category.name }}</small></li>{% endfor %}</ol>
+      {% else %}<p>Очередь пуста. Нажмите «Найти e-mail на сайтах» — или подождите: каждое утро рассылка сама проверяет до 100 сайтов (даже выключенная). E-mail можно вписать и вручную в карточке бизнеса.</p>{% endif %}
+    </div>
+    <div class="or-box">
+      <h2>Так выглядит письмо</h2>
+      {% if preview_body %}<p><strong>Тема:</strong> {{ preview_subject }}</p><pre class="or-letter">{{ preview_body }}</pre>
+      {% else %}<p>Нет бизнесов для образца.</p>{% endif %}
+    </div>
+  </div>
+  <h2>Журнал</h2>
+{% endblock %}

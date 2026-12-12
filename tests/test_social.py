@@ -30,8 +30,8 @@ from .helpers import fake_deepseek_response, make_source
 
 pytestmark = pytest.mark.django_db
 
-BODY = " ".join(["слово"] * 100)
-KEYS = dict(PERPLEXITY_API_KEY="pk", XAI_API_KEY="xk", AI_PROVIDER="deepseek")
+BODY = " ".join(["слово"] * 450)
+KEYS = dict(PERPLEXITY_API_KEY="pk", XAI_API_KEY="xk", AI_PROVIDER="deepseek", ANTHROPIC_API_KEY="", DEEPSEEK_API_KEY="")
 
 
 class FakeDeepSeek:
@@ -99,6 +99,108 @@ def test_perplexity_saves_items_links_and_cost():
     assert calls.count() == 5
     # токены + плата за запрос: (800 * 1.00 + 400 * 1.00) / 1e6 + 0.012
     assert calls.first().cost_usd == Decimal("0.013200")
+
+
+class FakeClaudeSearch:
+    """Клиент Anthropic с веб-поиском: текст ответа и блок результатов поиска."""
+
+    def __init__(self, text):
+        self.text, self.calls = text, []
+        self.messages = self
+
+    def create(self, **kw):
+        from types import SimpleNamespace as NS
+
+        self.calls.append(kw)
+        results = NS(type="web_search_tool_result", content=[
+            NS(url="https://www.wesh.test/storm", title="Шторм у побережья", page_age="2026-10-17")])
+        usage = NS(input_tokens=10_000, output_tokens=500, cache_read_input_tokens=0, cache_creation_input_tokens=0,
+                   server_tool_use=NS(web_search_requests=2))
+        return NS(id="msg_1", stop_reason="end_turn", usage=usage,
+                  content=[NS(type="server_tool_use"), results, NS(type="text", text=self.text)])
+
+
+class FakeDeepSeekSearch:
+    """OpenAI-совместимый клиент DeepSeek с встроенным веб-поиском: текст, шаги поиска и цитаты."""
+
+    def __init__(self, text):
+        from types import SimpleNamespace as NS
+
+        self.text, self.calls = text, []
+        self.chat = NS(completions=self)
+
+    def create(self, **kw):
+        from types import SimpleNamespace as NS
+
+        self.calls.append(kw)
+        message = NS(content=self.text, annotations=[NS(type="url_citation", url_citation=NS(
+            url="https://www.wftv.test/cite", title="Цитата"))],
+            server_tool_calls=[{"index": 0, "calls": [{"type": "deepseek_web_search", "kind": "search", "sources": [
+                {"title": "Пробки на I-4", "url": "https://www.wesh.test/i4", "snippet": "…",
+                 "published_at": "2026-10-17"}]}]}])
+        usage = NS(prompt_tokens=12_000, completion_tokens=600, prompt_cache_hit_tokens=2_000,
+                   prompt_cache_miss_tokens=10_000, server_tool_use={"tool_search": 3})
+        return NS(id="ds_1", usage=usage, choices=[NS(finish_reason="stop", message=message)])
+
+
+@override_settings(**{**KEYS, "DEEPSEEK_API_KEY": "dk", "ANTHROPIC_API_KEY": "ak"})
+def test_web_signals_go_through_deepseek_search_first():
+    fake = FakeDeepSeekSearch('{"items": [{"url": "https://www.local10.test/news/boil", "title": "Кипятите воду", '
+                              '"summary": "Предписание.", "author": "Local 10", "published": ""}]}')
+    with mock.patch("pipeline.ai.get_client", return_value=fake), mock.patch.object(collectors, "post_json") as post:
+        stats = collectors.collect_search(SignalSource.Kind.PERPLEXITY, RunLog())
+    assert stats == {"created": 1, "failed": 0} and not post.called
+    request = fake.calls[0]
+    assert request["model"] == "deepseek-flash" and request["tools"] == [{"type": "deepseek_web_search"}]
+    assert request["extra_body"] == {"thinking": {"type": "disabled"}} and "response_format" not in request
+    call = AICall.objects.filter(purpose="signals").first()
+    # только токены (поиски DeepSeek бесплатны): 10k × $0.30/M + 2k из кэша × $0.03/M + 600 × $1.20/M
+    assert call.cost_usd == Decimal("0.003780") and call.model == "deepseek-flash"
+    fake.text = "Ничего структурированного"  # без JSON — сигналы из источников поиска и цитат
+    Signal.objects.all().delete()
+    with mock.patch("pipeline.ai.get_client", return_value=fake):
+        collectors.collect_search(SignalSource.Kind.PERPLEXITY, RunLog())
+    assert set(Signal.objects.values_list("url", flat=True)) >= {"https://www.wesh.test/i4", "https://www.wftv.test/cite"}
+
+
+@override_settings(**{**KEYS, "ANTHROPIC_API_KEY": "ak"})
+def test_web_signals_go_through_claude_search_first():
+    fake = FakeClaudeSearch('{"items": [{"url": "https://www.local10.test/news/boil", "title": "Кипятите воду", '
+                            '"summary": "Предписание.", "author": "Local 10", "published": ""}]}')
+    with mock.patch("pipeline.ai.get_client", return_value=fake), mock.patch.object(collectors, "post_json") as post:
+        stats = collectors.collect_search(SignalSource.Kind.PERPLEXITY, RunLog())
+    assert stats == {"created": 1, "failed": 0} and not post.called  # Perplexity не трогали
+    request = fake.calls[0]
+    assert request["model"] == "claude-haiku-5-5" and request["tools"][0]["type"] == "web_search_20250305"
+    call = AICall.objects.filter(purpose="signals").first()
+    # Haiku 5.5: 10k × $0.10/M + 500 × $0.50/M + 2 поиска × $0.01
+    assert call.cost_usd == Decimal("0.021250")
+    # текст без JSON — сигналы из результатов поиска
+    fake.text = "Ничего структурированного"
+    Signal.objects.all().delete()
+    with mock.patch("pipeline.ai.get_client", return_value=fake):
+        collectors.collect_search(SignalSource.Kind.PERPLEXITY, RunLog())
+    assert Signal.objects.filter(url="https://www.wesh.test/storm").exists()
+
+
+@override_settings(**{**KEYS, "ANTHROPIC_API_KEY": "ak"})
+def test_web_signals_fall_back_to_perplexity_when_claude_fails():
+    import anthropic
+
+    class Broken:
+        messages = None
+
+        def __init__(self):
+            self.messages = self
+
+        def create(self, **kw):
+            raise anthropic.APIConnectionError(request=mock.Mock())
+    data = responses_api([{"url": "https://www.local10.test/x", "title": "Новость", "summary": "", "author": "",
+                           "published": ""}])
+    with mock.patch("pipeline.ai.get_client", return_value=Broken()), \
+            mock.patch.object(collectors, "post_json", return_value=data) as post:
+        stats = collectors.collect_search(SignalSource.Kind.PERPLEXITY, RunLog())
+    assert post.called and stats["created"] == 1
 
 
 @override_settings(**KEYS)

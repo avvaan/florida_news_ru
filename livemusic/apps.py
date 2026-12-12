@@ -1,0 +1,7 @@
+from django.apps import AppConfig
+
+
+class LivemusicConfig(AppConfig):
+    default_auto_field = "django.db.models.BigAutoField"
+    name = "livemusic"
+    verbose_name = "Живая музыка: рестораны, бары, кафе"
