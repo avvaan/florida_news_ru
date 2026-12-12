@@ -40,3 +40,5 @@ PATH=/usr/local/bin:/usr/bin:/bin
 # почты», каждому бизнесу один раз. 14:17 UTC = 9:17 зимой / 10:17 летом по Флориде — рабочее утро.
 # Пока в админке не стоит галочка «рассылка включена», команда ничего не отправляет.
 17 14 * * * cd /home/deploy/florida && docker compose exec -T web python manage.py send_outreach >> "$HOME/florida-outreach.log" 2>&1
+# письмо раз в неделю подписчикам (newsletter): понедельник 12:30 UTC = 7:30 утра во Флориде
+30 12 * * 1 cd /home/deploy/florida && docker compose exec -T web python manage.py send_digest >> "$HOME/florida-newsletter.log" 2>&1
