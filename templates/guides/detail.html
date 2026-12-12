@@ -34,7 +34,7 @@
       {% if guide.has_cover %}{% with ph=guide|guide_photo:1 %}
       <figure class="story__figure">
         <img src="{% guide_src guide 1 %}" alt="{{ ph.alt|default:guide.tr.title }}" width="1200" height="675" fetchpriority="high">
-        <figcaption>{% if ph %}{% if ph.credit and ph.source_url %}<a href="{{ ph.source_url }}" target="_blank" rel="noopener nofollow">{{ ph.credit }}</a>{% else %}{{ ph.credit }}{% endif %}{% else %}{% blocktranslate trimmed %}Иллюстрация «{{ site_name }}»{% endblocktranslate %}{% endif %}</figcaption>
+        <figcaption>{% if ph %}{{ ph.credit_html }}{% else %}{% blocktranslate trimmed %}Иллюстрация «{{ site_name }}»{% endblocktranslate %}{% endif %}</figcaption>
       </figure>
       {% endwith %}{% endif %}
 
@@ -59,7 +59,7 @@
           {% elif b.kind == "img" %}{% if guide|guide_image:b.number %}{% with ph=guide|guide_photo:b.number %}
             <figure class="guide__figure">
               {% guide_src guide b.number as big %}{% guide_src guide b.number "640" as small %}<img src="{{ big }}" srcset="{{ small }} 640w, {{ big }} 1200w" sizes="(min-width: 760px) 680px, 100vw" alt="{% if b.caption %}{{ b.caption }}{% elif ph %}{{ ph.alt }}{% endif %}" width="1200" height="675" loading="lazy" decoding="async">
-              {% if b.caption or ph.credit %}<figcaption>{{ b.caption }}{% if b.caption and ph.credit %} · {% endif %}{% if ph.credit and ph.source_url %}<a href="{{ ph.source_url }}" target="_blank" rel="noopener nofollow">{{ ph.credit }}</a>{% else %}{{ ph.credit }}{% endif %}</figcaption>{% endif %}
+              {% if b.caption or ph.credit %}<figcaption>{{ b.caption }}{% if b.caption and ph.credit %} · {% endif %}{{ ph.credit_html }}</figcaption>{% endif %}
             </figure>
           {% endwith %}{% endif %}
           {% else %}<p>{{ b.text }}</p>{% endif %}

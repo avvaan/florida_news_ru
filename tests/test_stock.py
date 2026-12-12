@@ -266,3 +266,60 @@ def test_guide_without_static_cover_gets_photo_cover(env):
         kind="photo", url="https://ik.test/g.jpg", storage="imagekit"))
     guide = Guide.objects.cards().get(pk=guide.pk)
     assert guide.has_cover and Guide.objects.of_the_day() == guide
+
+
+# --- Unsplash ------------------------------------------------------------------------------------------
+
+UNSPLASH_RESULT = {"results": [
+    {"id": "abc", "width": 5000, "height": 3000, "alt_description": "yellow school bus on a street",
+     "urls": {"raw": "https://images.unsplash.com/photo-1?ixid=x", "small": "https://images.unsplash.com/photo-1?w=400"},
+     "links": {"html": "https://unsplash.com/photos/abc", "download_location": "https://api.unsplash.com/photos/abc/download?ixid=x"},
+     "user": {"name": "Jane Roe", "links": {"html": "https://unsplash.com/@jane"}}},
+    {"id": "tall", "width": 3000, "height": 5000, "urls": {"raw": "r", "small": "s"}, "links": {"html": "h"}, "user": {}},
+]}
+
+
+def test_unsplash_search_parses_and_builds_attribution_links(settings):
+    settings.UNSPLASH_ACCESS_KEY, settings.UNSPLASH_APP_NAME = "key", "tutflorida"
+    with mock.patch.object(stock, "_get", return_value=UNSPLASH_RESULT) as get:
+        found = stock.search_unsplash("school bus")
+    assert get.call_args.kwargs["headers"]["Authorization"] == "Client-ID key"
+    [photo] = found  # вертикальное отсеяно
+    assert photo.full == "https://images.unsplash.com/photo-1?ixid=x&w=1600&h=900&fit=crop&crop=entropy&auto=format&q=80"
+    assert photo.page == "https://unsplash.com/photos/abc?utm_source=tutflorida&utm_medium=referral"
+    assert photo.author_url == "https://unsplash.com/@jane?utm_source=tutflorida&utm_medium=referral"
+    assert photo.credit == "Фото: Jane Roe / Unsplash (иллюстративное)"
+    assert stock.search_unsplash in stock.providers_for("education")
+    settings.UNSPLASH_ACCESS_KEY = ""
+    assert stock.search_unsplash("bus") == []
+
+
+def test_unsplash_photo_is_hotlinked_tracked_and_credited(env, settings, client):
+    fake, found, download = env
+    settings.UNSPLASH_ACCESS_KEY, settings.UNSPLASH_APP_NAME = "key", "tutflorida"
+    with mock.patch.object(stock, "_get", return_value=UNSPLASH_RESULT):
+        found[:] = stock.search_unsplash("school bus")
+    article = make_article()
+    with mock.patch.object(stock.requests, "get") as track:
+        assert stock.attach(article)
+    track.assert_called_once()
+    assert track.call_args.args[0] == "https://api.unsplash.com/photos/abc/download?ixid=x"  # отметка скачивания
+    download.assert_not_called()  # к себе не копируем
+    photo = Article.objects.get(pk=article.pk).photo
+    assert photo.storage == MediaItem.Storage.EXTERNAL and photo.provider == "unsplash"
+    assert photo.sized(640).endswith("&w=640&h=360&fit=crop&crop=entropy&auto=format&q=80")
+    html = client.get(article.get_absolute_url()).content.decode()
+    assert ('Фото: <a href="https://unsplash.com/@jane?utm_source=tutflorida&amp;utm_medium=referral" target="_blank" '
+            'rel="noopener nofollow">Jane Roe</a> / <a href="https://unsplash.com/photos/abc?utm_source=tutflorida'
+            '&amp;utm_medium=referral" target="_blank" rel="noopener nofollow">Unsplash</a> (иллюстративное)') in html
+    assert "images.unsplash.com/photo-1?ixid=x&amp;w=1200&amp;h=675" in html
+
+
+def test_credit_html_variants():
+    plain = MediaItem(credit="Фото: NOAA")
+    assert plain.credit_html == "Фото: NOAA"
+    linked = MediaItem(credit="Фото: Bob / Flickr, CC BY 2.0 (иллюстративное)", source_url="https://flickr/1")
+    assert linked.credit_html == ('<a href="https://flickr/1" target="_blank" rel="noopener nofollow">'
+                                  'Фото: Bob / Flickr, CC BY 2.0 (иллюстративное)</a>')
+    both = MediaItem(credit="Фото: <b>Bob</b> / Unsplash", source_url="https://u/p", author_url="https://u/@b")
+    assert "&lt;b&gt;Bob&lt;/b&gt;</a> / <a href=\"https://u/p\"" in both.credit_html  # имя экранируется
