@@ -7,7 +7,8 @@ import pytest
 from directory.models import INDEX_MIN_WORDS, Category, Listing
 from news.templatetags.news_extras import paragraphs
 
-DATA = Path(__file__).resolve().parent.parent / "directory" / "data" / "businesses_2026_12_vrachi_opisaniya.json"
+DATA_DIR = Path(__file__).resolve().parent.parent / "directory" / "data"
+DATA_FILES = sorted(DATA_DIR.glob("businesses_2026_12_vrachi_opisaniya*.json"))
 
 
 def test_paragraphs_filter():
@@ -38,8 +39,9 @@ def test_doctor_card_shows_paragraphs_and_opens_for_search(client):
     assert "подробно" not in listing_page  # в списке только выдержка из первого абзаца
 
 
-def test_description_file_is_complete():
-    rows = json.loads(DATA.read_text(encoding="utf-8"))
+@pytest.mark.parametrize("path", DATA_FILES, ids=lambda p: p.name)
+def test_description_file_is_complete(path):
+    rows = json.loads(path.read_text(encoding="utf-8"))
     assert rows
     for row in rows:
         assert row["match"] and row["description"], row
