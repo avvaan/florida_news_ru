@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load static news_extras comments_tags i18n %}
 {% block title %}{{ item.name }}{% if item.city %} — {{ item.city }}{% endif %}: {% translate "отзывы" %} — {{ site_name }}{% endblock %}
-{% block description %}{% if item.description %}{{ item.tr.description|truncatechars:150 }}{% else %}{% blocktranslate trimmed with name=item.name category_name=category.tr.name|lower %}{{ name }} — {{ category_name }} во Флориде.{% endblocktranslate %}{% endif %} {% translate "Отзывы русскоязычных клиентов." %}{% endblock %}
+{% block description %}{% if item.description %}{% with parts=item.tr.description|paragraphs %}{{ parts.0|truncatechars:150 }}{% endwith %}{% else %}{% blocktranslate trimmed with name=item.name category_name=category.tr.name|lower %}{{ name }} — {{ category_name }} во Флориде.{% endblocktranslate %}{% endif %} {% translate "Отзывы русскоязычных клиентов." %}{% endblock %}
 {% block og %}{% include "includes/og.html" with title=item.name|add:" — "|add:site_name description=item.tr.description|default:category.tr.name url=item.get_absolute_url %}{% endblock %}
 {% block canonical %}{{ item.get_absolute_url|absolute }}{% endblock %}
 {% block alternates %}{% include "includes/alternates.html" with obj=item %}{% endblock %}
@@ -18,7 +18,7 @@
     {% with rating=item.comments.rating %}{% if rating.count %}<p class="cmt-rating"><a href="#comments"><span class="cmt-rating__stars" aria-hidden="true">{{ rating.avg|stars }}</span> <b>{{ rating.avg|floatformat:1 }}</b> · {{ rating.count }} {{ rating.count|plural_ru:_("отзыв,отзыва,отзывов") }}</a></p>{% endif %}{% endwith %}
     {% if item.city %}<p class="dir__city"><svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>{{ item.city }}{% if item.region and item.region.name != item.city %} · {{ item.region.tr.name }}{% endif %}</p>{% endif %}
     {% if item.photo %}<figure class="biz-page__photo"><img src="{{ item.photo|media_sized:1000 }}" alt="{{ item.photo.alt|default:item.name }}"{% if item.photo.width %} width="{{ item.photo.width }}" height="{{ item.photo.height }}"{% endif %}>{% if item.photo.figcaption %}<figcaption>{{ item.photo.figcaption }}</figcaption>{% endif %}</figure>{% endif %}
-    {% if item.description %}<p class="story__lede">{{ item.tr.description }}</p>{% endif %}
+    {% if item.description %}{% with parts=item.tr.description|paragraphs %}<p class="story__lede">{{ parts.0 }}</p>{% if parts|length > 1 %}<div class="story__body biz-page__about">{% for p in parts|slice:"1:" %}<p>{{ p }}</p>{% endfor %}</div>{% endif %}{% endwith %}{% endif %}
     <dl class="dir__facts">
       {% if item.address %}<div><dt>{% translate "Адрес" %}</dt><dd><a href="https://www.google.com/maps/search/?api=1&amp;query={{ item.address|urlencode }}" target="_blank" rel="noopener">{{ item.address }}</a></dd></div>{% endif %}
       {% if item.hours %}<div><dt>{% translate "Когда" %}</dt><dd>{{ item.tr.hours }}</dd></div>{% endif %}

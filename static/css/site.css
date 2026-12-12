@@ -393,6 +393,8 @@ span.chip:hover { background: var(--mist); color: var(--gulf-deep); }
 .story__gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 16px; margin-top: 28px; max-width: 68ch; }
 .story__gallery img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); }
 .biz-page__photo { margin: 16px 0 0; max-width: 68ch; }
+.story--page .biz-page__about { margin-top: 14px; font-size: 1.05rem; line-height: 1.6; }
+.biz-page__about p + p { margin-top: 10px; }
 .biz-page__photo img { display: block; width: 100%; height: auto; max-height: 420px; object-fit: cover; border-radius: var(--radius); }
 .story__body { margin-top: 28px; max-width: 68ch; font-size: 1.15rem; line-height: 1.7; }
 .story__body p + p { margin-top: 1.05em; }

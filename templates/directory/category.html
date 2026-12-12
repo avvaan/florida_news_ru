@@ -43,7 +43,7 @@
             {% if item.city %}<p class="dir__city"><svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>{{ item.city }}{% if item.region and item.region.name != item.city %} · {{ item.region.tr.name }}{% endif %}{% if item.distance %} · <b class="dir__dist">{{ item.distance }}</b>{% endif %}</p>{% endif %}
             <h2 class="dir__card-h">{% if category.kind == "business" %}<a href="{{ item.get_absolute_url }}">{{ item.name }}</a>{% elif item.url %}<a href="{{ item.url }}" target="_blank" rel="noopener">{{ item.name }}</a>{% else %}{{ item.name }}{% endif %}</h2>
             {% if category.kind == "business" %}<p class="dir__reviews"><a href="{{ item.get_absolute_url }}#comments">{% if item.rating_count %}<span class="cmt-rating__stars" aria-hidden="true">{{ item.rating_avg|stars }}</span> <b>{{ item.rating_avg|floatformat:1 }}</b> · {{ item.rating_count }} {{ item.rating_count|plural_ru:_("отзыв,отзыва,отзывов") }}{% else %}{% translate "Оставить отзыв" %}{% endif %}</a></p>{% endif %}
-            {% if item.description %}<p>{{ item.tr.description }}</p>{% endif %}
+            {% if item.description %}<p>{% with parts=item.tr.description|paragraphs %}{{ parts.0|truncatewords:40 }}{% endwith %}</p>{% endif %}
             <dl class="dir__facts">
               {% if item.address %}<div><dt>{% translate "Адрес" %}</dt><dd><a href="https://www.google.com/maps/search/?api=1&amp;query={{ item.address|urlencode }}" target="_blank" rel="noopener">{{ item.address }}</a></dd></div>{% endif %}
               {% if item.hours %}<div><dt>{% translate "Когда" %}</dt><dd>{{ item.tr.hours }}</dd></div>{% endif %}
