@@ -1,0 +1,71 @@
+{% extends "admin/inbox/_base.html" %}
+{% block mail %}
+<div class="mx-bar">
+  <h1>{{ title }}{% if total %} <small style="font-weight:400;color:var(--body-quiet-color)">{{ total }}</small>{% endif %}</h1>
+  <form method="get" action="{% url 'admin:inbox-list' %}" role="search">
+    <input type="hidden" name="f" value="{{ folder }}">
+    <input type="search" name="q" value="{{ query }}" placeholder="Поиск по письмам">
+    <input type="submit" value="Найти">
+    {% if query %}<a href="{% url 'admin:inbox-list' %}?f={{ folder|urlencode }}">сбросить</a>{% endif %}
+  </form>
+  <div class="mx-chips">
+    <a href="{% url 'admin:inbox-list' %}?f={{ folder|urlencode }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}" class="{% if not only %}is-on{% endif %}">Все</a>
+    <a href="{% url 'admin:inbox-list' %}?f={{ folder|urlencode }}&amp;only=unread{% if query %}&amp;q={{ query|urlencode }}{% endif %}" class="{% if only == 'unread' %}is-on{% endif %}">Непрочитанные</a>
+    <a href="{% url 'admin:inbox-list' %}?f={{ folder|urlencode }}&amp;only=flagged{% if query %}&amp;q={{ query|urlencode }}{% endif %}" class="{% if only == 'flagged' %}is-on{% endif %}">★ Со звёздочкой</a>
+  </div>
+  <a href="" title="Обновить">⟳ Обновить</a>
+</div>
+
+{% if error %}<div class="mx-err">{{ error }}</div>{% endif %}
+
+<form method="post" action="{% url 'admin:inbox-action' %}" id="mx-form">{% csrf_token %}
+  <input type="hidden" name="f" value="{{ folder }}">
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <div class="mx-tools">
+    <label title="Отметить все"><input type="checkbox" id="mx-all"></label>
+    <button class="button" name="action" value="read">Прочитано</button>
+    <button class="button" name="action" value="unread">Не прочитано</button>
+    <button class="button" name="action" value="flag">★</button>
+    {% if current.role != "archive" %}<button class="button" name="action" value="archive">В архив</button>{% endif %}
+    {% if current.role == "spam" or current.role == "trash" or current.role == "archive" %}<button class="button" name="action" value="inbox">Во входящие</button>{% endif %}
+    {% if current.role != "spam" %}<button class="button" name="action" value="spam">Спам</button>{% endif %}
+    <button class="button" name="action" value="trash" {% if current.role == "trash" %}onclick="return confirm('Удалить отмеченные письма насовсем?')"{% endif %}>{% if current.role == "trash" %}Удалить насовсем{% else %}Удалить{% endif %}</button>
+    {% if move_targets %}
+    <select name="dest" aria-label="Папка"><option value="">Перенести в…</option>{% for f in move_targets %}<option value="{{ f.name }}">{{ f.title }}</option>{% endfor %}</select>
+    <button class="button" name="action" value="move">Перенести</button>
+    {% endif %}
+  </div>
+
+  {% if items %}
+  <table class="mx-list">
+    <tbody>
+    {% for m in items %}
+      <tr class="{% if not m.seen %}is-new{% endif %}">
+        <td class="c-chk"><input type="checkbox" name="uid" value="{{ m.uid }}" class="mx-chk" aria-label="Отметить"></td>
+        <td class="c-star">{% if m.flagged %}★{% endif %}</td>
+        <td class="c-from"><a href="{% url 'admin:inbox-message' m.uid %}?f={{ folder|urlencode }}" title="{{ m.sender_email }}">{% if current.role == "sent" or current.role == "drafts" %}{{ m.to|default:"—" }}{% else %}{{ m.sender|default:"—" }}{% endif %}</a></td>
+        <td><a href="{% url 'admin:inbox-message' m.uid %}?f={{ folder|urlencode }}">{% if m.answered %}<span class="ans" title="Отвечено">↩</span>{% endif %}{{ m.subject|default:"(без темы)" }}</a></td>
+        <td class="c-att">{% if m.has_attachments %}📎{% endif %}</td>
+        <td class="c-date" title="{{ m.date|date:'d.m.Y H:i' }}">{% if m.date %}{% if m.date|date:"Ymd" == now_ymd %}{{ m.date|date:"H:i" }}{% else %}{{ m.date|date:"j M" }}{% endif %}{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% elif not error %}
+  <p class="mx-empty">{% if query or only %}Ничего не найдено.{% else %}В папке нет писем.{% endif %}</p>
+  {% endif %}
+</form>
+
+{% if pages > 1 %}
+<div class="mx-pages">
+  {% if prev_url %}<a href="{{ prev_url }}">← новее</a>{% endif %}
+  <span>стр. {{ page }} из {{ pages }}</span>
+  {% if next_url %}<a href="{{ next_url }}">старее →</a>{% endif %}
+</div>
+{% endif %}
+<script>
+  document.getElementById("mx-all")?.addEventListener("change", e => {
+    document.querySelectorAll(".mx-chk").forEach(c => { c.checked = e.target.checked; });
+  });
+</script>
+{% endblock %}

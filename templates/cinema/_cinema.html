@@ -1,0 +1,21 @@
+{% load i18n %}{# Карточка кинотеатра. Координаты — для «Рядом со мной» (static/js/livemusic-near.js): считаются только в браузере. #}
+<li class="dir__card lm-card" id="{{ c.anchor }}"{% with p=c.point %}{% if p %} data-lat="{{ p.0|stringformat:".5f" }}" data-lng="{{ p.1|stringformat:".5f" }}"{% if not c.point_is_exact %} data-approx="1"{% endif %}{% endif %}{% endwith %}>
+  <p class="lm-card__meta">{% if c.chain %}<span class="lm-card__kind">{{ c.chain }}</span> · {% endif %}{% if c.city %}<svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>{{ c.city.tr.name }}{% endif %}<span class="lm-card__dist" data-near-dist hidden></span></p>
+  <h3 class="dir__card-h lm-card__h">{{ c.name }}</h3>
+  {% if c.shows_ru_uk or c.is_stale %}<p class="dir__badges lm-card__badges">
+    {% if c.shows_ru_uk %}<span class="dir__badge">{% translate "Бывают фильмы на русском и украинском" %}</span>{% endif %}
+    {% if c.is_stale %}<span class="dir__badge lm-badge--stale">{% translate "Репертуар давно не сверяли — уточните на сайте" %}</span>{% endif %}
+  </p>{% endif %}
+  <dl class="dir__facts lm-card__facts">
+    <div><dt>{% translate "Сейчас" %}</dt><dd>{% if c.n_films %}{% blocktranslate trimmed count n=c.n_films %}{{ n }} фильм{% plural %}{{ n }} фильмов{% endblocktranslate %}{% else %}{% translate "репертуар уточняется" %}{% endif %}</dd></div>
+    <div><dt>{% translate "Адрес" %}</dt><dd>{% if c.route_url %}<a href="{{ c.route_url }}" target="_blank" rel="noopener nofollow">{% if c.address %}{{ c.address }}{% else %}{% translate "Маршрут" %}{% endif %}</a>{% elif c.city %}{{ c.city.tr.name }}{% else %}{% translate "не указано" %}{% endif %}</dd></div>
+  </dl>
+  {% if c.description %}<p class="lm-card__text">{{ c.tr.description }}</p>{% endif %}
+  <p class="lm-card__links">
+    {% if c.tickets_url %}<a href="{{ c.tickets_url }}" target="_blank" rel="noopener nofollow">{% translate "Сеансы и билеты" %}</a>{% endif %}
+    {% if c.phone %}<a href="{{ c.phone_href }}">{{ c.phone }}</a>{% endif %}
+  </p>
+  <p class="lm-card__verified">
+    {% if c.last_checked_at %}{% if c.last_checked_at.year == today.year %}{% firstof c.last_checked_at|date:"j E" as vdate %}{% else %}{% firstof c.last_checked_at|date:"j E Y" as vdate %}{% endif %}{% if c.checked_on_site %}{% blocktranslate trimmed with date=vdate %}Репертуар сверен с сайтом кинотеатра {{ date }}{% endblocktranslate %}{% else %}{% blocktranslate trimmed with date=vdate %}Репертуар по данным поиска, {{ date }}{% endblocktranslate %}{% endif %} · {% endif %}<a href="{{ c.get_report_url }}" rel="nofollow">{% translate "Сообщить об ошибке" %}</a>
+  </p>
+</li>

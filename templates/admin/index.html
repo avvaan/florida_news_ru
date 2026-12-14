@@ -1,0 +1,320 @@
+{% extends "admin/index.html" %}
+{% load humanize %}
+
+{% block extrastyle %}{{ block.super }}
+<style>
+  .db { --db-accent: #0b7a75; --db-accent-soft: #7fd1c7; --db-critical: #b42318; --db-serious: #c25700; --db-warning: #a15c07; --db-good: #2e7d32; }
+  @media (prefers-color-scheme: dark) { .db { --db-accent: #4fb8ae; --db-accent-soft: #2b6f69; --db-critical: #f97066; --db-serious: #fb923c; --db-warning: #fac515; --db-good: #6fcf73; } }
+  html[data-theme="dark"] .db { --db-accent: #4fb8ae; --db-accent-soft: #2b6f69; --db-critical: #f97066; --db-serious: #fb923c; --db-warning: #fac515; --db-good: #6fcf73; }
+  html[data-theme="light"] .db { --db-accent: #0b7a75; --db-accent-soft: #7fd1c7; --db-critical: #b42318; --db-serious: #c25700; --db-warning: #a15c07; --db-good: #2e7d32; }
+  .dashboard #content { width: auto; max-width: 1400px; }
+  .dashboard #content.colM { margin-right: 0; }
+  .db { max-width: 1400px; }
+  .db-head { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: baseline; justify-content: space-between; margin-bottom: 16px; }
+  .db-head h1 { margin: 0; }
+  .db-head__left { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+  .db-mail { display: inline-flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 10px; background: var(--db-accent); color: #fff !important; font-size: 16px; font-weight: 700; text-decoration: none; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+  .db-mail:hover, .db-mail:focus { filter: brightness(1.1); text-decoration: none; }
+  .db-mail__n { background: #fff; color: var(--db-accent); border-radius: 999px; padding: 1px 9px; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .db-mail--off { background: transparent; color: var(--db-serious) !important; border: 2px solid var(--db-serious); box-shadow: none; }
+  .db-head__meta { color: var(--body-quiet-color); font-size: 13px; }
+  .db-grid { display: grid; gap: 16px; grid-template-columns: repeat(12, 1fr); margin-bottom: 16px; }
+  .db-box { border: 1px solid var(--border-color); border-radius: 8px; padding: 14px 16px; min-width: 0; grid-column: span 12; }
+  .db-box h2 { font-size: 15px; margin: 0 0 12px; padding: 0; background: none; color: var(--body-fg); text-transform: none; letter-spacing: 0; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .db-box h2 a { font-size: 13px; font-weight: 400; }
+  @media (min-width: 900px) { .db-span-4 { grid-column: span 4; } .db-span-5 { grid-column: span 5; } .db-span-6 { grid-column: span 6; } .db-span-7 { grid-column: span 7; } .db-span-8 { grid-column: span 8; } }
+  @media (min-width: 600px) and (max-width: 899px) { .db-span-4, .db-span-5, .db-span-6, .db-span-7 { grid-column: span 6; } }
+
+  .db-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .db-card { border: 1px solid var(--border-color); border-radius: 8px; padding: 12px 16px; text-decoration: none; color: inherit; display: block; }
+  a.db-card:hover { border-color: var(--db-accent); }
+  .db-card__label { color: var(--body-quiet-color); font-size: 13px; }
+  .db-card__num { font-size: 28px; font-weight: 700; line-height: 1.2; margin-top: 4px; font-variant-numeric: tabular-nums; color: var(--body-fg); }
+  .db-card__num small { font-size: 15px; font-weight: 400; color: var(--body-quiet-color); }
+  .db-card__sub { color: var(--body-quiet-color); font-size: 13px; margin-top: 2px; }
+  .db-meter { height: 6px; background: var(--hairline-color); border-radius: 3px; margin-top: 8px; overflow: hidden; }
+  .db-meter span { display: block; height: 100%; background: var(--db-accent); border-radius: 3px; }
+  .db-meter.is-full span { background: var(--db-serious); }
+  .db-up { color: var(--db-good); } .db-down { color: var(--db-critical); }
+
+  .db-attn { list-style: none; margin: 0; padding: 0; }
+  .db-attn li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--hairline-color); }
+  .db-attn li:last-child { border-bottom: 0; }
+  .db-attn a { flex: 1; text-decoration: none; }
+  .db-attn a:hover { text-decoration: underline; }
+  .db-tag { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; border: 1px solid currentColor; min-width: 74px; text-align: center; }
+  .db-tag--critical { color: var(--db-critical); } .db-tag--serious { color: var(--db-serious); }
+  .db-tag--warning { color: var(--db-warning); } .db-tag--info { color: var(--body-quiet-color); }
+  .db-tag--good { color: var(--db-good); }
+  .db-count { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 2.5em; text-align: right; }
+  .db-ok { color: var(--db-good); font-weight: 600; margin: 4px 0; }
+
+  .db-chart { display: flex; align-items: flex-end; gap: 4px; height: 120px; border-bottom: 1px solid var(--border-color); }
+  .db-bar { flex: 1 1 0; height: 100%; display: flex; align-items: flex-end; position: relative; min-width: 4px; }
+  .db-bar span { display: block; width: 100%; background: var(--db-accent); border-radius: 4px 4px 0 0; min-height: 1px; }
+  .db-bar:hover span { opacity: .75; }
+  .db-bar:last-child span { background: var(--db-accent-soft); }
+  .db-axis { display: flex; gap: 4px; margin-top: 4px; font-size: 11px; color: var(--body-quiet-color); }
+  .db-axis span { flex: 1 1 0; text-align: center; overflow: hidden; white-space: nowrap; }
+  .db-note { color: var(--body-quiet-color); font-size: 12px; margin-top: 8px; }
+
+  .db-table { width: 100%; border-collapse: collapse; }
+  .db-table th { text-align: left; font-weight: 600; color: var(--body-quiet-color); font-size: 12px; padding: 4px; border-bottom: 1px solid var(--border-color); }
+  .db-table td { padding: 6px 4px; border-bottom: 1px solid var(--hairline-color); vertical-align: top; }
+  .db-table tr:last-child td { border-bottom: 0; }
+  .db-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; width: 1%; padding-left: 12px; }
+  .db-table small { display: block; color: var(--body-quiet-color); }
+
+  .db-scroll { overflow-x: auto; }
+  .db-scroll th, .db-scroll td { white-space: nowrap; }
+  .db-funnel td:first-child { width: 45%; }
+  .db-run { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+  .db-run form { margin: 0; }
+  .db-run .button { padding: 6px 12px; }
+  .db-kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; margin: 0 0 12px; }
+  .db-kv dt { color: var(--body-quiet-color); } .db-kv dd { margin: 0; }
+  .db-apps { margin-top: 8px; }
+  .db-apps > summary { cursor: pointer; font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+  .db-apps #content-main { float: none; width: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 0 16px; align-items: start; }
+</style>
+{% endblock %}
+
+{% block coltype %}colM{% endblock %}
+
+{% block content_title %}{% endblock %}
+
+{% block content %}
+<div class="db">
+  <div class="db-head">
+    <div class="db-head__left">
+      <h1>Сводка</h1>
+      {% if perms.inbox.use_mailbox and mail.ms.can_read %}
+      <a class="db-mail" href="{% url 'admin:inbox-list' %}">✉ Почта{% if mail.unseen.n %} <span class="db-mail__n" title="непрочитанных на {{ mail.unseen.at|date:'H:i' }}">{{ mail.unseen.n }}</span>{% endif %}</a>
+      {% elif perms.inbox.change_mailsettings %}
+      <a class="db-mail db-mail--off" href="{% url 'admin:inbox-settings' %}">✉ Почта не настроена — настроить</a>
+      {% endif %}
+    </div>
+    <div class="db-head__meta">
+      {{ now|date:"l, j E, H:i" }} (Флорида) ·
+      следующий проход конвейера ≈ {{ pipeline.next_run|date:"j E, H:i" }} ·
+      <a href="/" target="_blank" rel="noopener">открыть сайт ↗</a>
+    </div>
+  </div>
+
+  {# --- Требует внимания --- #}
+  <div class="db-box" style="margin-bottom:16px">
+    <h2>Требует внимания</h2>
+    {% if attention %}
+    <ul class="db-attn">
+      {% for item in attention %}
+      <li>
+        <span class="db-tag db-tag--{{ item.level }}">{% if item.level == "critical" %}⛔ срочно{% elif item.level == "serious" %}⚠ проблема{% elif item.level == "warning" %}● важно{% else %}ℹ к сведению{% endif %}</span>
+        <a href="{{ item.url }}">{{ item.text }}</a>
+        {% if item.n is not None %}<span class="db-count">{{ item.n|intcomma }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="db-ok">✓ Всё в порядке: очереди пусты, конвейер и источники работают.</p>
+    {% endif %}
+  </div>
+
+  {# --- Главные цифры --- #}
+  <div class="db-cards">
+    <a class="db-card" href="{% url 'admin:news_article_changelist' %}?status__exact=published">
+      <div class="db-card__label">Опубликовано сегодня</div>
+      <div class="db-card__num">{{ content.today }} <small>вчера {{ content.yesterday }}</small></div>
+      <div class="db-card__sub">за 7 дней {{ content.week }} · всего {{ content.total|intcomma }}</div>
+    </a>
+    <a class="db-card" href="{% url 'admin:core_sitesettings_changelist' %}">
+      <div class="db-card__label">Дневной лимит заметок</div>
+      <div class="db-card__num">{{ budget.state.articles_today }} <small>из {{ budget.state.max_articles }}</small></div>
+      <div class="db-meter{% if budget.state.articles_exceeded %} is-full{% endif %}"><span style="width: {{ budget.articles_pct }}%"></span></div>
+      <div class="db-card__sub">бизнес: {{ budget.business_today }} из {{ budget.max_business }} · срочное сверх лимита</div>
+    </a>
+    <a class="db-card" href="{% url 'admin:pipeline_aicall_changelist' %}">
+      <div class="db-card__label">ИИ сегодня</div>
+      <div class="db-card__num">${{ budget.state.spent_today|floatformat:2 }} <small>из ${{ budget.state.budget }}</small></div>
+      <div class="db-meter{% if budget.state.money_exceeded %} is-full{% endif %}"><span style="width: {{ budget.spent_pct }}%"></span></div>
+      <div class="db-card__sub">месяц ${{ budget.month_cost|floatformat:2 }} · прогноз ≈ ${{ budget.month_forecast|floatformat:0 }}</div>
+    </a>
+    {% if perms.inbox.use_mailbox or perms.inbox.change_mailsettings %}
+    <a class="db-card" href="{% if mail.ms.can_read and perms.inbox.use_mailbox %}{% url 'admin:inbox-list' %}{% else %}{% url 'admin:inbox-settings' %}{% endif %}">
+      <div class="db-card__label">Почта{% if mail.ms.address %} {{ mail.ms.address }}{% endif %}</div>
+      {% if mail.ms.can_read %}
+      <div class="db-card__num">{% if mail.unseen %}{{ mail.unseen.n }} <small>непрочитанных</small>{% else %}✉ <small>открыть ящик</small>{% endif %}</div>
+      <div class="db-card__sub">{% if mail.unseen %}на {{ mail.unseen.at|date:"H:i" }} · {% endif %}письма, ответы, вложения</div>
+      {% elif mail.ms.can_send %}
+      <div class="db-card__num">✓ <small>отправка работает</small></div>
+      <div class="db-card__sub">чтение писем: укажите IMAP-сервер</div>
+      {% else %}
+      <div class="db-card__num">— <small>не настроена</small></div>
+      <div class="db-card__sub">читатели не могут войти — настроить</div>
+      {% endif %}
+    </a>
+    {% endif %}
+    <a class="db-card" href="{% url 'admin:stats_dailystat_changelist' %}">
+      <div class="db-card__label">Посетители сегодня</div>
+      <div class="db-card__num">{{ traffic.today.visitors|intcomma }} <small>вчера {{ traffic.yesterday.visitors|intcomma }}</small></div>
+      <div class="db-card__sub">{{ traffic.today.views|intcomma }} просмотров · ботов отсеяно {{ traffic.bots_today|intcomma }}</div>
+    </a>
+    <a class="db-card" href="{% url 'admin:stats_dailystat_changelist' %}?days=7">
+      <div class="db-card__label">Посетители за 7 дней</div>
+      <div class="db-card__num">{{ traffic.week_visitors|intcomma }}{% if traffic.week_change is not None %} <small class="{% if traffic.week_change >= 0 %}db-up{% else %}db-down{% endif %}">{% if traffic.week_change >= 0 %}▲ +{% else %}▼ {% endif %}{{ traffic.week_change }}%</small>{% endif %}</div>
+      <div class="db-card__sub">сумма дневных посетителей{% if traffic.week_change is not None %} · к прошлой неделе{% endif %}</div>
+    </a>
+  </div>
+
+  <div class="db-grid">
+    {# --- Конвейер --- #}
+    <div class="db-box db-span-7">
+      <h2>Конвейер <a href="{% url 'admin:pipeline_pipelinerun_changelist' %}">все запуски →</a></h2>
+      <div class="db-run">
+        {% if pipeline.active %}
+          <span class="db-tag db-tag--warning">⏳ работает</span>
+          <span>запущен в {{ pipeline.active.started_at|date:"H:i" }} — <a href="{% url 'admin:pipeline_pipelinerun_change' pipeline.active.pk %}">журнал</a></span>
+        {% elif pipeline.stale %}
+          <span class="db-tag db-tag--critical">⛔ давно не было успешного прохода</span>
+        {% elif pipeline.last and not pipeline.last.run.success %}
+          <span class="db-tag db-tag--serious">⚠ последний проход со сбоем</span>
+        {% else %}
+          <span class="db-tag db-tag--good">✓ работает по расписанию</span>
+        {% endif %}
+        {% if pipeline.last_ok %}<span class="db-head__meta">последний успешный: {{ pipeline.last_ok.finished_at|naturaltime }}</span>{% endif %}
+        {% if user.is_superuser and not pipeline.active %}
+        <form method="post" action="{% url 'admin:dashboard-run-pipeline' %}" onsubmit="return confirm('Запустить полный проход: сбор, отбор, написание и публикация? Это расходует бюджет на ИИ.')">
+          {% csrf_token %}<button type="submit" class="button">▶ Запустить сейчас</button>
+        </form>
+        {% endif %}
+      </div>
+      {% if pipeline.runs %}
+      <div class="db-scroll"><table class="db-table">
+        <thead><tr><th>Запуск</th><th class="num">Новых записей</th><th class="num">Сюжетов</th><th class="num">Оценено</th><th class="num">Написано</th><th class="num">Ошибок фидов</th><th class="num">Время</th></tr></thead>
+        <tbody>
+        {% for r in pipeline.runs %}
+          <tr>
+            <td><a href="{{ r.url }}">{{ r.run.started_at|date:"j E, H:i" }}</a>
+              {% if r.unfinished %}<span class="db-tag db-tag--warning">идёт</span>{% elif not r.run.success %}<span class="db-tag db-tag--serious">сбой</span>{% endif %}
+              {% if r.source != "cron" %}<small>{{ r.source }}</small>{% endif %}</td>
+            <td class="num">{{ r.items_new|default_if_none:"—" }}</td>
+            <td class="num">{{ r.new_stories|default_if_none:"—" }}</td>
+            <td class="num">{{ r.classified|default_if_none:"—" }}</td>
+            <td class="num">{{ r.written|default_if_none:"—" }}</td>
+            <td class="num">{{ r.sources_failed|default_if_none:"—" }}</td>
+            <td class="num">{% if r.duration_min is not None %}{{ r.duration_min }} мин{% else %}—{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% else %}<p>Запусков ещё не было.</p>{% endif %}
+    </div>
+
+    {# --- Воронка за сутки --- #}
+    <div class="db-box db-span-5">
+      <h2>За последние 24 часа</h2>
+      <table class="db-table db-funnel">
+        {% for s in funnel.steps %}
+        <tr>
+          <td><a href="{{ s.url }}">{{ s.label }}</a></td>
+          <td><div class="db-meter" style="margin-top:6px"><span style="width: {{ s.pct }}%"></span></div></td>
+          <td class="num">{{ s.n|intcomma }}</td>
+        </tr>
+        {% endfor %}
+      </table>
+      <p class="db-note">Режим публикации: {% if conf.publish_without_review %}всё написанное публикуется сразу{% elif conf.auto_publish_enabled %}автопубликация от важности {{ conf.auto_publish_min_score }}{% else %}всё через «На проверку»{% endif %} · порог отбора {{ conf.min_score_to_write }}/10 · Telegram {% if conf.telegram_enabled %}включён{% else %}dry-run{% endif %}.</p>
+    </div>
+
+    {# --- Публикации по дням --- #}
+    <div class="db-box db-span-6">
+      <h2>Публикации по дням <a href="{% url 'admin:news_article_changelist' %}">все заметки →</a></h2>
+      <div class="db-chart" role="img" aria-label="Опубликованные заметки за {{ content.series|length }} дней">
+        {% for d in content.series %}<div class="db-bar" title="{{ d.date|date:'j E, D' }}: {{ d.n }} заметок"><span style="height: {{ d.pct|stringformat:'s' }}%"></span></div>{% endfor %}
+      </div>
+      <div class="db-axis">{% for d in content.series %}<span>{{ d.date|date:"j" }}</span>{% endfor %}</div>
+      <p class="db-note">Максимум за день: {{ content.peak }}. Сегодняшний столбик бледнее — день ещё идёт.{% if content.urgent_now %} Сейчас висит «Срочно»: {{ content.urgent_now }}.{% endif %}{% if content.not_in_telegram and conf.telegram_enabled %} Не ушло в Telegram за неделю: {{ content.not_in_telegram }}.{% endif %}</p>
+    </div>
+
+    {# --- Посетители по дням --- #}
+    <div class="db-box db-span-6">
+      <h2>Посетители по дням <a href="{% url 'admin:stats_dailystat_changelist' %}">вся статистика →</a></h2>
+      <div class="db-chart" role="img" aria-label="Посетители по дням за {{ traffic.series|length }} дней">
+        {% for d in traffic.series %}<div class="db-bar" title="{{ d.date|date:'j E, D' }}: {{ d.visitors }} посетителей, {{ d.views }} просмотров"><span style="height: {{ d.pct|stringformat:'s' }}%"></span></div>{% endfor %}
+      </div>
+      <div class="db-axis">{% for d in traffic.series %}<span>{{ d.date|date:"j" }}</span>{% endfor %}</div>
+      <p class="db-note">Максимум за день: {{ traffic.peak|intcomma }} посетителей. Только люди, боты не считаются.</p>
+    </div>
+
+    {# --- Самое читаемое --- #}
+    <div class="db-box db-span-7">
+      <h2>Самое читаемое за 7 дней</h2>
+      {% if traffic.top %}
+      <table class="db-table">
+        {% for a in traffic.top %}<tr><td><a href="{{ a.path }}" target="_blank" rel="noopener">{{ a.title }}</a></td><td class="num">{{ a.n|intcomma }}</td></tr>{% endfor %}
+      </table>
+      {% else %}<p>Пока нет данных.</p>{% endif %}
+    </div>
+
+    {# --- Темы и источники трафика --- #}
+    <div class="db-box db-span-5">
+      <h2>Темы за 7 дней</h2>
+      {% if content.by_topic %}
+      <table class="db-table">
+        {% for t in content.by_topic %}<tr><td>{{ t.name }}<div class="db-meter"><span style="width: {{ t.pct }}%"></span></div></td><td class="num">{{ t.n }}</td></tr>{% endfor %}
+      </table>
+      {% else %}<p>За неделю публикаций не было.</p>{% endif %}
+      {% if traffic.sources %}
+      <h2 style="margin-top:16px">Откуда приходят читатели</h2>
+      <table class="db-table">
+        {% for s in traffic.sources %}<tr><td>{{ s.name }}<div class="db-meter"><span style="width: {{ s.pct }}%"></span></div></td><td class="num">{{ s.n|intcomma }} · {{ s.pct }}%</td></tr>{% endfor %}
+      </table>
+      {% endif %}
+    </div>
+
+    {# --- Источники --- #}
+    <div class="db-box db-span-6">
+      <h2>Источники новостей <a href="{% url 'admin:sources_source_changelist' %}">все →</a></h2>
+      <dl class="db-kv">
+        <dt>Работают</dt><dd><strong>{{ sources.healthy }}</strong> из {{ sources.active }} включённых (всего в базе {{ sources.total }})</dd>
+        <dt>Сломаны</dt><dd>{{ sources.broken_count }}</dd>
+      </dl>
+      {% if sources.broken %}
+      <table class="db-table">
+        <thead><tr><th>С ошибками</th><th class="num">Подряд</th></tr></thead>
+        {% for s in sources.broken %}<tr><td><a href="{% url 'admin:sources_source_change' s.pk %}">{{ s.name }}</a>{% if s.is_broken %} <span class="db-tag db-tag--serious">сломан</span>{% endif %}<small>{{ s.last_error|truncatechars:110 }}</small></td><td class="num">{{ s.consecutive_failures }}</td></tr>{% endfor %}
+      </table>
+      {% endif %}
+      {% if sources.stale %}
+      <table class="db-table" style="margin-top:8px">
+        <thead><tr><th>Молчат больше 48 часов</th><th class="num">Последний успех</th></tr></thead>
+        {% for s in sources.stale %}<tr><td><a href="{% url 'admin:sources_source_change' s.pk %}">{{ s.name }}</a></td><td class="num">{% if s.last_success_at %}{{ s.last_success_at|date:"j E, H:i" }}{% else %}никогда{% endif %}</td></tr>{% endfor %}
+      </table>
+      {% endif %}
+      {% if not sources.broken and not sources.stale %}<p class="db-ok">✓ Все включённые источники отвечают.</p>{% endif %}
+    </div>
+
+    {# --- Погода и сообщество --- #}
+    <div class="db-box db-span-6">
+      <h2>Погодные предупреждения <a href="{% url 'admin:sources_weatheralert_changelist' %}?is_active__exact=1">все →</a></h2>
+      {% if sources.alerts %}
+      <table class="db-table">
+        {% for a in sources.alerts %}<tr><td><a href="{% url 'admin:sources_weatheralert_change' a.pk %}">{{ a.event_ru|default:a.event }}</a> <span class="db-tag db-tag--{% if a.severity == 'Extreme' %}critical{% elif a.severity == 'Severe' %}serious{% elif a.severity == 'Moderate' %}warning{% else %}info{% endif %}">{{ a.get_severity_display }}</span><small>{{ a.area|truncatechars:120 }}</small></td><td class="num">{% if a.expires %}до {{ a.expires|date:"j E, H:i" }}{% endif %}</td></tr>{% endfor %}
+      </table>
+      {% else %}<p class="db-ok">✓ Активных предупреждений нет.</p>{% endif %}
+
+      <h2 style="margin-top:16px">Сайт и сообщество</h2>
+      <table class="db-table">
+        {% for c in community %}<tr><td><a href="{{ c.url }}">{{ c.label }}</a></td><td class="num">{{ c.n|intcomma }}</td></tr>{% endfor %}
+      </table>
+    </div>
+  </div>
+
+  <details class="db-apps" open>
+    <summary>Все разделы админки</summary>
+    <div id="content-main">
+      {% include "admin/app_list.html" with app_list=app_list show_changelinks=True %}
+    </div>
+  </details>
+</div>
+{% endblock %}
+
+{% block sidebar %}{% endblock %}

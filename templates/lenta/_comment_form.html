@@ -1,0 +1,14 @@
+{% load i18n %}{# Форма комментария; parent — id комментария, на который отвечают. #}
+{% if profile %}
+<form class="lc-form" method="post" action="{% url 'lenta:comment-create' post.pk %}">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="dir-form__error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+  {% if parent %}<input type="hidden" name="parent" value="{{ parent }}">{% endif %}
+  <label class="visually-hidden" for="lc-text-{{ parent|default:'0' }}">{% translate "Комментарий" %}</label>
+  <textarea id="lc-text-{{ parent|default:'0' }}" name="text" rows="{% if parent %}2{% else %}3{% endif %}" maxlength="2000" required placeholder="{% if parent %}{% translate "Ваш ответ…" %}{% else %}{% translate "Напишите комментарий…" %}{% endif %}"{% if parent %} autofocus{% endif %}>{{ form.text.value|default:"" }}</textarea>
+  {% for e in form.text.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}
+  <button class="btn" type="submit">{% if parent %}{% translate "Ответить" %}{% else %}{% translate "Отправить" %}{% endif %}</button>
+</form>
+{% else %}
+<p class="lc-guest"><a href="{% url 'lenta:login' %}?next={{ request.path }}">{% translate "Войдите" %}</a>, {% translate "чтобы комментировать и ставить лайки." %}</p>
+{% endif %}

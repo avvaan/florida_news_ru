@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Отписка от писем — {{ site_name }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block content %}
+<div class="wrap">
+  <section class="story story--page dir-form">
+    {% if done %}
+    <h1 class="story__title">Готово, больше не пишем</h1>
+    <p class="story__lede">Адрес {{ record.email }} исключён из рассылки. Запись о вашем бизнесе в справочнике остаётся — если хотите её изменить или убрать, напишите нам{% if site_conf.contact_email %} на <a href="mailto:{{ site_conf.contact_email }}">{{ site_conf.contact_email }}</a>{% endif %}.</p>
+    {% else %}
+    <h1 class="story__title">Отписаться от писем</h1>
+    <p class="story__lede">Больше не присылать письма на {{ record.email }}?</p>
+    <form method="post">{% csrf_token %}<button class="btn" type="submit">Да, отписаться</button></form>
+    {% endif %}
+    <p><a href="{% url 'news:home' %}">← На главную</a></p>
+  </section>
+</div>
+{% endblock %}
