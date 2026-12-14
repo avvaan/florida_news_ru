@@ -41,6 +41,7 @@ router.register("cinema/showings", cinema_api.ShowingViewSet, basename="showing"
 urlpatterns = [
     path("v1/settings/", views.SettingsView.as_view(), name="api-settings"),
     path("v1/stats/", views.StatsView.as_view(), name="api-stats"),
+    path("v1/traffic/", views.TrafficView.as_view(), name="api-traffic"),
     path("v1/covers/", views.CoversView.as_view(), name="api-covers"),
     path("v1/immigration/update/", immigration_api.UpdateView.as_view(), name="api-immigration-update"),
     path("v1/immigration/sources/", immigration_api.SourcesView.as_view(), name="api-immigration-sources"),

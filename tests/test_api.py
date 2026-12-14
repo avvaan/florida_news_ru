@@ -244,3 +244,27 @@ def test_about_page_schedule_migration():
     seed.update_about_schedule(apps, None)
     page.refresh_from_db()
     assert "Дважды в день, утром и вечером" in page.body and "Каждые несколько часов" not in page.body
+
+
+def test_traffic_for_staff_only(api, article):
+    from stats.models import Hit
+
+    today = timezone.localdate()
+    Hit.objects.create(date=today, path="/", visitor="a", device="mobile", source="google.com")
+    Hit.objects.create(date=today, path="/guides/florida-id/", visitor="a", device="mobile")
+    Hit.objects.create(date=today, path="/", visitor="b", device="desktop", is_bot=True, bot_reason="curl")
+
+    assert APIClient().get("/api/v1/traffic/").status_code in (401, 403)
+    resp = api.get("/api/v1/traffic/?days=7")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["days"] == 7 and len(data["daily"]) == 7
+    assert data["today"] == {"views": 2, "visitors": 1}
+    assert data["daily"][-1]["bots"] == 1
+    assert {p["path"] for p in data["top_pages"]} == {"/", "/guides/florida-id/"}
+    assert "guides" in data["content"]
+
+
+def test_traffic_for_admin_and_bad_days(api):
+    assert api.get("/api/v1/traffic/?days=abc").json()["days"] == 28
+    assert api.get("/api/v1/traffic/?days=5000").json()["days"] == 365

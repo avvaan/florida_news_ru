@@ -285,6 +285,7 @@ POST /api/v1/livemusic/venues/
 | Что | Запрос |
 |---|---|
 | Сводка по всему сайту | `GET /stats/` |
+| Посещаемость: по дням, страницы, источники, гайды | `GET /traffic/?days=28` (1–365) |
 | Теги | `GET/POST /tags/`, `PATCH/DELETE /tags/{slug}/` |
 | Страницы «О проекте», «Контакты», … | `GET/POST /pages/`, `PATCH /pages/{slug}/` |
 | Авторы и редакторы | `GET/POST /authors/`, `PATCH/DELETE /authors/{slug}/` (фото — multipart `photo`) |

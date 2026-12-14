@@ -1,5 +1,7 @@
 """API удалённого управления сайтом. Документация: /api/docs/ (Swagger)."""
 
+from datetime import timedelta
+
 from django.conf import settings
 from django.db.models import Count, Q, Sum
 from django.templatetags.static import static
@@ -317,6 +319,44 @@ class StatsView(APIView):
             "media": dict(MediaItem.objects.values_list("kind").annotate(n=Count("id"))),
             "weather_alerts_active": WeatherAlert.objects.filter(is_active=True, is_hidden=False).count(),
             "last_run": s.PipelineRunSerializer(last).data if last else None,
+        })
+
+
+class TrafficView(APIView):
+    """Посещаемость (люди без ботов), страницы, источники и список гайдов — для автопилота развития сайта."""
+
+    @extend_schema(parameters=[OpenApiParameter("days", int, description="период в днях, 1–365 (по умолчанию 28)")],
+                   responses={200: dict})
+    def get(self, request):
+        from guides.models import Guide
+        from stats.admin import build_dashboard
+
+        try:
+            days = min(max(int(request.query_params.get("days", 28)), 1), 365)
+        except ValueError:
+            days = 28
+        board = build_dashboard(days)
+        start = timezone.localdate() - timedelta(days=days - 1)
+        published = Article.objects.published().filter(published_at__date__gte=start)
+        per_day = dict(published.values_list("published_at__date").annotate(n=Count("id")))
+        return Response({
+            "days": days,
+            "today": board["today"],
+            "yesterday": board["yesterday"],
+            "period": board["period"],
+            "avg_visitors_per_day": board["avg_visitors"],
+            "views_per_visitor": board["views_per_visitor"],
+            "counter_since": board["js_since"],
+            "daily": [{"date": d["date"], "views": d["views"], "visitors": d["visitors"], "bots": d["bots"],
+                       "articles_published": per_day.get(d["date"], 0)} for d in board["series"]],
+            "devices": [{"device": d["label"], "pct": d["pct"]} for d in board["devices"]],
+            "top_pages": board["pages"],
+            "sources": board["sources"],
+            "content": {
+                "articles_published_total": Article.objects.published().count(),
+                "articles_published_in_period": published.count(),
+                "guides": list(Guide.objects.values("slug", "title", "status", "published_at").order_by("slug")),
+            },
         })
 
 
