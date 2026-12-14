@@ -17,6 +17,7 @@ router.register("pipeline", views.PipelineViewSet)
 urlpatterns = [
     path("v1/settings/", views.SettingsView.as_view(), name="api-settings"),
     path("v1/stats/", views.StatsView.as_view(), name="api-stats"),
+    path("v1/traffic/", views.TrafficView.as_view(), name="api-traffic"),
     path("v1/covers/", views.CoversView.as_view(), name="api-covers"),
     path("v1/", include(router.urls)),
     path("schema/", SpectacularAPIView.as_view(), name="api-schema"),

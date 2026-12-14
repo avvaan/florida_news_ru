@@ -52,6 +52,8 @@ HEALTHCHECK_PATH = "/healthz"
 SITE_NAME = "Florida RU"
 # Мета-тег подтверждения сайта в Google Search Console (только значение content="…").
 GOOGLE_SITE_VERIFICATION = os.environ.get("GOOGLE_SITE_VERIFICATION", "").strip()
+# Ключ только для чтения /api/v1/traffic/ (заголовок X-Analytics-Key) — для автопилота развития сайта.
+ANALYTICS_API_KEY = os.environ.get("ANALYTICS_API_KEY", "").strip()
 
 INSTALLED_APPS = [
     "django.contrib.admin",
