@@ -73,6 +73,22 @@ class Guide(models.Model):
         "официальные сайты", max_length=500, blank=True,
         help_text="Через запятую, например: flhsmv.gov, floridadisaster.org. draft_guide берёт факты только оттуда",
     )
+    author_name = models.CharField(
+        "автор-партнёр", max_length=120, blank=True,
+        help_text="Если гайд написала компания (например, клиника), а не редакция: её название в подписи",
+    )
+    author_url = models.URLField("сайт автора", max_length=500, blank=True)
+    author_about = models.CharField("кто автор", max_length=200, blank=True,
+                                    help_text="Например: стоматологическая клиника в Форт-Лодердейле")
+    author_contact_url = models.URLField("ссылка на контакты автора", max_length=500, blank=True)
+    author_details = models.CharField("контакты автора", max_length=300, blank=True,
+                                      help_text="Город, телефон, адрес — строка в карточке автора в конце гайда")
+    on_home = models.BooleanField("показать на главной", default=False,
+                                  help_text="Заметная карточка на главной под главными новостями")
+    also_in = models.CharField(
+        "ссылка из другого гайда", max_length=200, blank=True,
+        help_text="«slug гайда | заголовок раздела»: в конце этого раздела появится ссылка на этот гайд",
+    )
     review_notes = models.TextField("замечания проверки", blank=True)
     human_reviewed = models.BooleanField(
         "проверено человеком", default=False,
@@ -103,6 +119,17 @@ class Guide(models.Model):
     @property
     def is_published(self) -> bool:
         return self.status == self.Status.PUBLISHED and self.published_at is not None
+
+    @property
+    def is_partner(self) -> bool:
+        """Гайд написала компания-партнёр, а не редакция."""
+        return bool(self.author_name)
+
+    @property
+    def also_in_target(self) -> tuple[str, str]:
+        """(slug гайда, заголовок раздела), из которого ссылаемся на этот гайд."""
+        slug, _, heading = self.also_in.partition("|")
+        return slug.strip(), heading.strip()
 
     @property
     def can_publish(self) -> bool:

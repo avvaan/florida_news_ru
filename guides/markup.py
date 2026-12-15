@@ -4,6 +4,7 @@
 - «## Заголовок» — раздел (попадает в оглавление), «### Подзаголовок» — внутри раздела;
 - строки, все начинающиеся с «- », — список; с «1. », «2. » … — нумерованный список;
 - «> текст» — врезка («> **Важно.** …»);
+- «>> текст» — готовый текст для читателя (письмо на английском), с кнопкой «Скопировать»;
 - строки «| a | b |» — таблица: первая строка — шапка, вторая — «|---|---|»;
 - «[[img:2|Подпись]]» — иллюстрация гайда номер 2 (1 — обложка);
 - всё остальное — абзац.
@@ -31,7 +32,7 @@ THOUSANDS_RE = re.compile(r"(?<=\d) (?=\d{3}(?!\d))")  # «$25 000» не раз
 
 @dataclass
 class Block:
-    kind: str                      # h2, h3, p, ul, ol, note, table, img
+    kind: str                      # h2, h3, p, ul, ol, note, copy, table, img, partner
     text: SafeString | str = ""    # h2/h3/p/note — готовый HTML
     items: list = field(default_factory=list)  # ul/ol — HTML пунктов; table — строки ячеек
     head: list = field(default_factory=list)   # table — HTML ячеек шапки
@@ -87,6 +88,9 @@ def parse(body: str) -> list[Block]:
             blocks.append(Block("ul", items=[inline(BULLET_RE.sub("", line)) for line in lines]))
         elif _is_list(lines, NUMBER_RE):
             blocks.append(Block("ol", items=[inline(NUMBER_RE.sub("", line)) for line in lines]))
+        elif first.startswith(">>"):
+            text = "\n".join(line.lstrip(">").strip() for line in lines)
+            blocks.append(Block("copy", text=inline(text)))
         elif first.startswith(">"):
             text = "\n".join(line.lstrip(">").strip() for line in lines)
             blocks.append(Block("note", text=inline(text)))
@@ -103,7 +107,7 @@ def plain_length(body: str) -> int:
     text = re.sub(r"\[\[img:[^\]]*\]\]", "", body)
     text = LINK_RE.sub(r"\1", text)
     text = text.replace("**", "")
-    text = re.sub(r"^(#{2,3} |[-•] |\d{1,2}[.)] |> ?)", "", text, flags=re.M)
+    text = re.sub(r"^(#{2,3} |[-•] |\d{1,2}[.)] |>{1,2} ?)", "", text, flags=re.M)
     text = re.sub(r"^\|?\s*:?-{2,}.*$", "", text, flags=re.M)
     text = re.sub(r"\n{2,}", "\n", text)
     return len(text.strip())

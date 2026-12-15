@@ -11,7 +11,7 @@
   {% for t in guide.topics.all %}<meta property="article:tag" content="{{ t.name }}">{% endfor %}
 {% endblock %}
 {% block robots %}{% if is_preview %}noindex, nofollow{% else %}{{ block.super }}{% endif %}{% endblock %}
-{% block head %}{% if not is_preview %}{% guide_jsonld guide %}{% guide_faq_jsonld guide %}{% url 'news:home' as home_url %}{% url 'guides:list' as guides_url %}{% breadcrumbs_jsonld "Главная" home_url "Гайды" guides_url guide.title guide.get_absolute_url %}{% endif %}{% endblock %}
+{% block head %}<script defer src="{% static 'js/copy.js' %}"></script>{% if not is_preview %}{% guide_jsonld guide %}{% guide_faq_jsonld guide %}{% url 'news:home' as home_url %}{% url 'guides:list' as guides_url %}{% breadcrumbs_jsonld "Главная" home_url "Гайды" guides_url guide.title guide.get_absolute_url %}{% endif %}{% endblock %}
 {% block content %}
 <div class="wrap">
   {% if is_preview %}<p class="preview-note">Черновик: гайд не опубликован, читатели его не видят. Опубликуйте в админке после проверки.</p>{% endif %}
@@ -21,13 +21,18 @@
   <div class="story-layout">
     <article class="story guide">
       <header class="story__head">
+        {% if guide.is_partner %}<p class="memo-label">Памятка от {{ guide.author_name }}</p>{% endif %}
         <h1 class="story__title">{{ guide.title }}</h1>
         {% if guide.teaser %}<p class="story__lede">{{ guide.teaser }}</p>{% endif %}
         <p class="story__meta">
           {% with when=guide.revised_at|default:guide.published_at %}{% if when %}<span><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg>Обновлено <time datetime="{{ when|date:'c' }}">{{ when|date:"j E Y" }}</time></span>{% endif %}{% endwith %}
           <span>{{ guide.reading_minutes }} {{ guide.reading_minutes|plural_ru:"минута,минуты,минут" }} чтения</span>
         </p>
+        {% if guide.is_partner %}
+        <p class="story__byline">Материал для {{ site_name }} подготовила команда <a href="{{ guide.author_url }}" target="_blank" rel="noopener">{{ guide.author_name }}</a>{% if guide.author_about %} — {{ guide.author_about }}{% endif %}</p>
+        {% else %}
         <p class="story__byline"><a href="{% url 'core-about' %}">Редакция {{ site_name }}</a></p>
+        {% endif %}
       </header>
 
       {% if guide.cover %}
@@ -45,12 +50,22 @@
       {% endif %}{% endwith %}
 
       <div class="story__body guide__body">
-        {% for b in guide.blocks %}
+        {% for b in blocks %}
           {% if b.kind == "h2" %}<h2 id="{{ b.anchor }}">{{ b.text }}</h2>
           {% elif b.kind == "h3" %}<h3>{{ b.text }}</h3>
           {% elif b.kind == "ul" %}<ul>{% for item in b.items %}<li>{{ item }}</li>{% endfor %}</ul>
           {% elif b.kind == "ol" %}<ol>{% for item in b.items %}<li>{{ item }}</li>{% endfor %}</ol>
           {% elif b.kind == "note" %}<aside class="guide__note"><p>{{ b.text }}</p></aside>
+          {% elif b.kind == "copy" %}<figure class="guide__copy">
+            <figcaption>Скопируйте и отправьте в клинику</figcaption>
+            <blockquote lang="en"><p>{{ b.text }}</p></blockquote>
+            <button class="guide__copy-btn" type="button" data-copy hidden>Скопировать</button>
+          </figure>
+          {% elif b.kind == "partner" %}{% with memo=b.items.0 %}<aside class="guide__memo">
+            <p class="memo-label">Памятка по теме от {{ memo.author_name }}</p>
+            <p class="guide__memo-title"><a href="{{ memo.get_absolute_url }}">{{ memo.title }} →</a></p>
+            {% if memo.teaser %}<p class="guide__memo-text">{{ memo.teaser }}</p>{% endif %}
+          </aside>{% endwith %}
           {% elif b.kind == "table" %}<div class="guide__table"><table>
             <thead><tr>{% for c in b.head %}<th scope="col">{{ c }}</th>{% endfor %}</tr></thead>
             <tbody>{% for row in b.items %}<tr>{% for c in row %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody>
@@ -64,9 +79,17 @@
           {% else %}<p>{{ b.text }}</p>{% endif %}
         {% endfor %}
       </div>
+      {% if guide.is_partner %}
+      <aside class="memo-author" aria-label="Автор памятки">
+        <p class="memo-label">Автор памятки</p>
+        <p class="memo-author__text">Эту памятку для читателей {{ site_name }} написала команда <a href="{{ guide.author_url }}" target="_blank" rel="noopener"><b>{{ guide.author_name }}</b></a>{% if guide.author_about %} — {{ guide.author_about }}{% endif %}.</p>
+        {% if guide.author_contact_url %}<p class="memo-author__text"><a href="{{ guide.author_contact_url }}" target="_blank" rel="noopener">{{ guide.author_name }}: контакты и запись</a>{% if guide.author_details %}. {{ guide.author_details }}{% endif %}</p>
+        {% elif guide.author_details %}<p class="memo-author__text">{{ guide.author_details }}</p>{% endif %}
+      </aside>
+      {% endif %}
       {% with srcs=guide.sources.all %}{% if srcs %}
       <section class="sources" aria-labelledby="src-h">
-        <h2 class="sources__h" id="src-h">Официальные источники</h2>
+        <h2 class="sources__h" id="src-h">{% if guide.is_partner %}Источники{% else %}Официальные источники{% endif %}</h2>
         <ul class="sources__list">
           {% for s in srcs %}
           <li><a href="{{ s.url }}" target="_blank" rel="noopener nofollow"><b>{{ s.name }}</b>{% if s.title %}<span>{{ s.title }}</span>{% endif %}<svg class="i" aria-hidden="true"><use href="#i-external"/></svg></a></li>
@@ -74,7 +97,7 @@
         </ul>
       </section>
       {% endif %}{% endwith %}
-      <p class="story__disclaimer">{{ disclaimer }} Правила меняются — перед важными решениями сверяйтесь с официальными сайтами.</p>
+      <p class="story__disclaimer">{% if guide.is_partner %}Памятку подготовила {{ guide.author_name }}; она не заменяет осмотр и консультацию врача. {% endif %}{{ disclaimer }} Правила меняются — перед важными решениями сверяйтесь с официальными сайтами.</p>
     </article>
     {% if others %}
     <aside class="sidebar sidebar--story" aria-labelledby="guides-h">

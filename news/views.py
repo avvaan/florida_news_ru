@@ -100,6 +100,8 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
         "guides": Guide.objects.featured(),
         "business_latest": list(published().filter(topic__slug=BUSINESS)[:4]) if region is None and topic is None else [],
         "guide_sections": Guide.objects.by_section() if region is None and topic is None and first_page else [],
+        "home_memo": Guide.objects.published().filter(on_home=True).order_by("-published_at").first()
+        if region is None and topic is None and first_page else None,
         **(extra or {}),
     }
     return render(request, template, context)

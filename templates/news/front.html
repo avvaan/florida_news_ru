@@ -69,6 +69,15 @@
   {% endif %}
   {% endif %}
 
+  {% if home_memo %}
+  <section class="memo-card" aria-labelledby="memo-h">
+    <p class="memo-label">Памятка от {{ home_memo.author_name }}{% if home_memo.author_about %} · {{ home_memo.author_about }}{% endif %}</p>
+    <h2 class="memo-card__title" id="memo-h"><a href="{{ home_memo.get_absolute_url }}">{{ home_memo.title }}</a></h2>
+    {% if home_memo.teaser %}<p class="memo-card__text">{{ home_memo.teaser }}</p>{% endif %}
+    <a class="memo-card__more" href="{{ home_memo.get_absolute_url }}" tabindex="-1" aria-hidden="true">Читать памятку →</a>
+  </section>
+  {% endif %}
+
   {% if ads.top %}<div class="ad-top">{% include "includes/ad.html" with ad=ads.top wide=True %}</div>{% endif %}
 
   <div class="columns">

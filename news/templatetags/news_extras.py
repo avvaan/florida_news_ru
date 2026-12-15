@@ -144,7 +144,10 @@ def guide_jsonld(guide) -> str:
         "datePublished": published.isoformat(),
         "dateModified": (guide.revised_at or published).isoformat(),
         "inLanguage": "ru",
-        "author": editorial_author(),
+        "author": (
+            {"@type": "Organization", "name": guide.author_name, "url": guide.author_url}
+            if guide.is_partner else editorial_author()
+        ),
         "publisher": publisher(),
         "citation": [s.url for s in guide.sources.all()],
         "wordCount": guide.word_count,
