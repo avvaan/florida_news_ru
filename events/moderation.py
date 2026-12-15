@@ -21,6 +21,7 @@ from core import images
 from directory.moderation import DEFAULT_REJECT, VIOLATION_MESSAGES, RegionChoice, stop_text_violation
 from news.models import Region
 
+from . import notify
 from .models import Event
 
 log = logging.getLogger(__name__)
@@ -223,6 +224,7 @@ def moderate(event: Event) -> Event:
     if event.image_status == Event.ImageStatus.PENDING:
         upload_image(event)
     event.save()
+    notify.notify_once(event)
     return event
 
 

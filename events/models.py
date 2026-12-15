@@ -83,6 +83,10 @@ class Event(Translatable):
         "от ИИ-агента", default=False, db_default=False,
         help_text="Заявка пришла через публичный MCP-сервер (/mcp), а не через форму. Проверка та же, что у формы",
     )
+    organizer_notified_at = models.DateTimeField(
+        "письмо организатору", null=True, blank=True,
+        help_text="Когда организатору ушло письмо «событие опубликовано» (events/notify.py)",
+    )
 
     violation = models.CharField("нарушение", max_length=30, blank=True)
     reason = models.TextField("решение ИИ: почему", blank=True)
