@@ -35,7 +35,7 @@ def test_festivals_on_home_and_events_topic(client):
 
 
 def test_festivals_in_afisha_with_event_markup(client):
-    assert Event.objects.published().filter(slug__in=featured.slugs()).count() == 2
+    assert Event.objects.published().filter(slug__in=featured.slugs()).count() == 3  # 2 фестиваля + ёлка-пикник (0011)
     listing = get(client, "/afisha/")
     assert "fests--wide" in listing and 'content="noindex' not in listing
     assert listing.count(f'href="{SLAVIC}"') == 2  # крупная карточка (фото и заголовок), в сетке «Все события» — нет
@@ -67,8 +67,8 @@ def test_festivals_stay_on_top_of_imported_events(client):
 
 def test_play_featured_right_after_festivals():
     keys = [e.key for e in featured.upcoming(TODAY)]
-    assert keys == ["slavic-food-fest-2027", "georgian-festival-2027", "po-shchuchemu-veleniyu-2026"]
-    play = featured.upcoming(TODAY)[2]
+    assert keys == ["elka-piknik-2026", "slavic-food-fest-2027", "georgian-festival-2027", "po-shchuchemu-veleniyu-2026"]
+    play = featured.upcoming(TODAY)[3]
     assert play.starts is None and play.page_url.endswith("-2026-12-19/")
 
 
@@ -87,3 +87,16 @@ def test_folk_dance_calendar_events(client):
     assert "Super Greek Fest" in get(client, "/afisha/")
     page = get(client, jax.get_absolute_url())
     assert "добавила редакция" in page and "добавил организатор" not in page
+
+
+def test_recommended_event_first_with_badge(client):
+    """Рекомендуемое событие стоит первым и на всю ширину, с плашкой «Рекомендуем»; прошло — скрылось само."""
+    listing = get(client, "/afisha/")
+    top = listing.split("Все события", 1)[0]
+    first = top.split('<article class="fest', 2)[1]
+    assert first.startswith(" fest--recommended") and "Новогодняя ёлка-пикник" in first
+    assert '<span class="fest__badge">Рекомендуем</span>' in first
+    assert "events/novogodniy-ekspress-chudes-480.webp" in first and "Регистрация на подарки" in first
+    assert top.count("fest__badge") == 1  # плашка только у рекомендуемого
+    assert "Рекомендуем" in get(client, "/")  # и в блоке «Куда сходить» на главной
+    assert "elka-piknik-2026" not in [e.key for e in featured.upcoming(date(2026, 12, 27))]

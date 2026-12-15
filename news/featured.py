@@ -35,6 +35,8 @@ class FeaturedEvent:
     image_alt: str
     tag: str
     slug: str  # событие в афише /afisha/<slug>/ (events/migrations/0003_festivals_2027.py)
+    recommended: bool = False  # плашка «Рекомендуем»; такие события стоят в блоке первыми
+    cta: str = ""  # подпись кнопки, если «Билеты и программа» / «Программа» не подходят
 
     @property
     def page_url(self) -> str:
@@ -83,9 +85,23 @@ EVENTS = [
         image="po-shchuchemu-veleniyu", image_alt=_("Актёры в костюмах героев сказки «По щучьему велению»"),
         tag=_("Детям и семьям"), slug="po-shchuchemu-veleniyu-muzykalnyy-novogodniy-spektakl-dlya-vsey-semi-2026-12-19",
     ),
+    FeaturedEvent(
+        key="elka-piknik-2026",
+        title=_("Новогодняя ёлка-пикник"),
+        teaser=_("Дед Мороз, Снегурочка и развлечения для детей, бесплатные подарки и пицца, шахматы и спортивные "
+                 "площадки в парке. Подарки — по предварительной регистрации, их количество ограничено."),
+        day=date(2026, 12, 26), starts=time(11), ends=time(14),
+        venue="Sanlando Park", address="401 W Highland St", city=_("Алтамонте-Спрингс"),
+        price=_("Вход бесплатный"),
+        url="https://newyear.51stateinsurance.com/", tickets_url="",  # вход свободный, регистрация — за подарками
+        image="novogodniy-ekspress-chudes",
+        image_alt=_("Афиша «Новогодний экспресс чудес 2027»: поезд Деда Мороза с подарками"),
+        tag=_("Детям и семьям"), slug="novogodnyaya-yolka-piknik-altamonte-springs-2026-12-26",
+        recommended=True, cta=_("Регистрация на подарки"),
+    ),
 ]
 
-# Порядок в блоке: сначала фестивали (по дате), потом остальное (по дате).
+# Порядок в блоке: сначала рекомендуемые, потом фестивали (по дате), потом остальное (по дате).
 FESTIVAL_KEYS = {"slavic-food-fest-2027", "georgian-festival-2027"}
 
 
@@ -95,4 +111,4 @@ def slugs() -> set[str]:
 
 def upcoming(today: date | None = None) -> list[FeaturedEvent]:
     today = today or timezone.localdate()
-    return sorted((e for e in EVENTS if e.day >= today), key=lambda e: (e.key not in FESTIVAL_KEYS, e.day))
+    return sorted((e for e in EVENTS if e.day >= today), key=lambda e: (not e.recommended, e.key not in FESTIVAL_KEYS, e.day))
