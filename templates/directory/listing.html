@@ -30,6 +30,10 @@
       {% if item.guide %}<a class="btn btn--ghost" href="{{ item.guide.get_absolute_url }}">{% translate "Подробнее в гайде" %}</a>{% endif %}
     </p>
 
+    {% for e in experts %}
+    <p class="ex-link">{% if e.can_be_asked %}{% translate "Отвечает на вопросы читателей:" %}{% else %}{% translate "Пишет для читателей:" %}{% endif %} <a href="{{ e.get_absolute_url }}"><b>{{ e.name }}</b></a>, {{ e.headline }}</p>
+    {% endfor %}
+
     {% comments_block item %}
 
     <aside class="dir-owner">

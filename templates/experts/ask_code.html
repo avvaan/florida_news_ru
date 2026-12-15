@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Код из письма" %} — {{ site_name }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block content %}
+<div class="wrap">
+  <section class="story story--page dir-form">
+    <h1 class="story__title">{% translate "Подтвердите e-mail" %}</h1>
+    <p class="story__lede">{% blocktranslate trimmed %}Мы отправили шестизначный код на {{ email }}. Введите его, и вопрос уйдёт специалисту. Код действует 15 минут; если письма нет — проверьте «Спам».{% endblocktranslate %}</p>
+    <form class="dir-form__form" method="post" novalidate>
+      {% csrf_token %}
+      {% include "classifieds/_field.html" with field=form.code %}
+      <button class="btn" type="submit">{% translate "Отправить вопрос" %}</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

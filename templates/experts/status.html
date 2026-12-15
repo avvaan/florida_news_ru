@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Ваш вопрос" %} — {{ site_name }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block content %}
+<div class="wrap">
+  <section class="story story--page dir-form">
+    <h1 class="story__title">{% if is_live %}{% translate "На ваш вопрос ответили" %}{% elif item.status == "answered" or item.status == "hidden" %}{% translate "Вопрос снят с сайта" %}{% elif item.status == "rejected" %}{% translate "Вопрос не принят" %}{% elif item.status == "closed" %}{% translate "Вопрос закрыт без ответа" %}{% elif item.status == "pending" %}{% translate "Вопрос принят" %}{% else %}{% translate "Вопрос у специалистов" %}{% endif %}</h1>
+    {% include "lenta/_messages.html" %}
+    <p class="story__lede">{% if is_live %}<a class="btn" href="{{ item.get_absolute_url }}">{% translate "Прочитать ответ" %}</a>
+      {% elif item.status == "rejected" %}{{ item.public_reason }}
+      {% elif item.status == "closed" %}{% translate "Нам жаль: специалисты не ответили. Контакты есть в справочнике." %}
+      {% elif item.status == "pending" %}{% translate "Проверим текст, уберём личные данные и передадим специалисту. Когда он ответит, придёт письмо." %}
+      {% elif item.status == "open" %}{% if item.expert and not item.open_to_topic %}{% blocktranslate trimmed with name=item.expert.name %}Его получает {{ name }}. Когда придёт ответ, мы напишем вам.{% endblocktranslate %}{% else %}{% blocktranslate trimmed with topic=item.topic.tr.name %}Его видят специалисты темы «{{ topic }}». Когда придёт ответ, мы напишем вам.{% endblocktranslate %}{% endif %}{% endif %}</p>
+    {% if item.public_text and item.status != "hidden" %}<h2 class="cab__h">{% translate "Так вопрос выглядит на сайте" %}</h2><div class="ex-asked"><p><b>{{ item.title }}</b></p>{{ item.public_text|linebreaks }}</div>{% endif %}
+    {% if can_withdraw %}<form method="post" class="ex-withdraw">{% csrf_token %}<button class="btn btn--ghost" type="submit" onclick="return confirm('{% translate "Снять вопрос? Вернуть его будет нельзя." %}')">{% translate "Снять вопрос" %}</button></form>
+    {% else %}<p><a class="btn" href="{% url 'experts:ask' %}">{% translate "Задать другой вопрос" %}</a></p>{% endif %}
+  </section>
+</div>
+{% endblock %}

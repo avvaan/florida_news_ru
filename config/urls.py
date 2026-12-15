@@ -61,6 +61,7 @@ urlpatterns += i18n_patterns(
     path("gde-poest/", include("food.urls")),
     path("chto-posmotret/", include("cinema.urls")),
     path("immigration/", include("immigration.urls")),
+    path("", include("experts.urls")),  # раньше ленты: /kabinet/ekspert/ иначе поймает /kabinet/<tab>/
     path("", include("lenta.urls")),
     path("", include("hubs.urls")),
     path("", include("news.urls")),

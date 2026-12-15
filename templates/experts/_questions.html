@@ -1,0 +1,9 @@
+{% load i18n news_extras experts_tags %}<ul class="ex-qs">
+  {% for q in questions %}
+  <li class="ex-q">
+    <h3 class="ex-q__title"><a href="{{ q.get_absolute_url }}">{{ q.title }}</a></h3>
+    {% with a=q.shown_answers.0 %}<p class="ex-q__teaser">{{ a.text|plain|truncatechars:180 }}</p>
+    <p class="ex-q__meta">{% blocktranslate trimmed with name=a.expert.name %}Отвечает {{ name }}{% endblocktranslate %}{% if q.shown_answers|length > 1 %} {% translate "специалист,специалиста,специалистов" as w %}{% with n=q.shown_answers|length|add:"-1" %}{% translate "и ещё" %} {{ n }} {{ n|plural_ru:w }}{% endwith %}{% endif %} · {{ q.topic.tr.name }} · <time datetime="{{ q.published_at|date:'c' }}">{{ q.published_at|date:"j E Y"|lower }}</time></p>{% endwith %}
+  </li>
+  {% endfor %}
+</ul>

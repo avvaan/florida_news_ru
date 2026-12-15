@@ -154,7 +154,8 @@ def listing_detail(request, slug, pk, item_slug):
     others = (Listing.objects.active().filter(category=item.category).exclude(pk=item.pk)
               .select_related("region")[:20])
     nearby = sorted(others, key=lambda other: other.region_id != item.region_id)[:4]  # сначала из того же региона
-    return render(request, "directory/listing.html", {"item": item, "category": item.category, "nearby": nearby})
+    return render(request, "directory/listing.html", {
+        "item": item, "category": item.category, "nearby": nearby, "experts": item.experts.active()})
 
 
 def ip_hash(request) -> str:

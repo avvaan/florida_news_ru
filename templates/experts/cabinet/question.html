@@ -1,0 +1,16 @@
+{% extends "experts/cabinet/base.html" %}
+{% load i18n experts_tags %}
+{% block cabinet %}
+<p><a href="{% url 'experts:cabinet' %}">← {% translate "Все вопросы" %}</a></p>
+<h2 class="ex-cab__h">{{ item.title }}</h2>
+<p class="cab-item__meta">{{ item.topic.name }}{% if item.city %} · {{ item.city }}{% endif %} · {{ item.created_at|date:"j E Y"|lower }}</p>
+<div class="ex-asked">{{ item.public_text|linebreaks }}</div>
+{% for a in others %}<details class="dir-form__rules"><summary>{% blocktranslate trimmed with name=a.expert.name %}Ответ коллеги: {{ name }}{% endblocktranslate %}</summary><div class="ex-other">{% expert_text a.text %}</div></details>{% endfor %}
+<form class="dir-form__form ex-form" method="post" novalidate>
+  {% csrf_token %}
+  {% include "classifieds/_field.html" with field=form.text %}
+  {% include "experts/cabinet/_markup.html" %}
+  <button class="btn" type="submit">{% if mine %}{% translate "Сохранить правки" %}{% else %}{% translate "Опубликовать ответ" %}{% endif %}</button>
+</form>
+{% if not mine %}<form method="post" action="{% url 'experts:cabinet-decline' item.pk %}" class="ex-withdraw">{% csrf_token %}<button class="btn btn--ghost" type="submit">{% translate "Не моя тема" %}</button></form>{% endif %}
+{% endblock %}

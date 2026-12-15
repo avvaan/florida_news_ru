@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% load static i18n news_extras experts_tags %}
+{% block title %}{{ item.name }}, {{ item.headline }} — {{ site_name }}{% endblock %}
+{% block description %}{{ item.name }}, {{ item.headline }}. {{ item.about|plain|truncatechars:120 }}{% endblock %}
+{% block og %}{% include "includes/og.html" with type="profile" title=item.name|add:", "|add:item.headline description=item.about|plain|truncatechars:180 url=item.get_absolute_url image_url=item.photo_url image_alt=item.name %}{% endblock %}
+{% block canonical %}{{ item.get_absolute_url|absolute }}{% endblock %}
+{% block alternates %}{% include "includes/alternates.html" with obj=item %}{% endblock %}
+{% block robots %}{% if is_preview or is_uk or page_obj.number > 1 %}noindex, follow{% else %}{{ block.super }}{% endif %}{% endblock %}
+{% block head %}{% if not is_preview %}{% expert_jsonld item %}{% url 'news:home' as home_url %}{% url 'experts:index' as list_url %}{% translate "Главная" as home_label %}{% translate "Эксперты" as list_label %}{% breadcrumbs_jsonld home_label home_url list_label list_url item.name item.get_absolute_url %}{% endif %}{% endblock %}
+{% block scripts %}<script defer src="{% static 'js/experts.js' %}"></script>{% endblock %}
+{% block content %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="{% translate "Навигация" %}"><a href="{% url 'news:home' %}">{% translate "Главная" %}</a><span aria-hidden="true">/</span><a href="{% url 'experts:index' %}">{% translate "Эксперты" %}</a></nav>
+  {% if is_preview %}<p class="preview-note">{% translate "Страница ещё не открыта: её видите только вы и редакция." %}</p>{% endif %}
+  <article class="story ex-page">
+    <header class="ex-head">
+      {% include "experts/_photo.html" with e=item size=128 big=True %}
+      <div class="ex-head__text">
+        <h1 class="story__title">{{ item.name }}</h1>
+        <p class="ex-head__role">{{ item.headline }}{% if item.company %} · {{ item.company }}{% endif %}</p>
+        <ul class="chips">{% for t in topics %}<li><a class="chip" href="{{ t.get_absolute_url }}">{{ t.tr.name }}</a></li>{% endfor %}</ul>
+      </div>
+    </header>
+    <div class="ex-actions">
+      {% if item.can_be_asked %}<a class="btn btn--sun" href="{% url 'experts:ask' %}?ekspert={{ item.slug }}">{% translate "Задать вопрос" %}</a>{% endif %}
+      {% if item.phone %}<a class="btn btn--ghost" href="{{ item.phone_href }}" data-ex-click="phone" data-ex="{{ item.pk }}">{{ item.phone }}</a>{% endif %}
+      {% if item.website %}<a class="btn btn--ghost" href="{{ item.website }}" target="_blank" rel="noopener nofollow" data-ex-click="site" data-ex="{{ item.pk }}">{{ item.domain }}</a>{% endif %}
+    </div>
+    <dl class="dir__facts">
+      {% if item.city %}<div><dt>{% translate "Где" %}</dt><dd>{{ item.city }}</dd></div>{% endif %}
+      {% if item.languages %}<div><dt>{% translate "Языки" %}</dt><dd>{{ item.languages }}</dd></div>{% endif %}
+      {% if item.license_text %}<div><dt>{% translate "Лицензия" %}</dt><dd>{{ item.license_text }}{% if item.license_url %} · <a href="{{ item.license_url }}" target="_blank" rel="noopener">{% translate "проверить в реестре" %}</a>{% endif %}</dd></div>{% endif %}
+      {% if listing %}<div><dt>{% translate "Справочник" %}</dt><dd><a href="{{ listing.get_absolute_url }}">{{ listing.name }}</a></dd></div>{% endif %}
+    </dl>
+    {% if item.about %}<div class="story__body">{% expert_text item.about %}</div>{% endif %}
+
+    {% if articles %}<section class="ex-section" aria-labelledby="ex-art"><h2 class="feed__h" id="ex-art">{% translate "Статьи" %}</h2>{% include "experts/_articles.html" %}</section>{% endif %}
+    {% if questions %}<section class="ex-section" aria-labelledby="ex-ans"><h2 class="feed__h" id="ex-ans">{% translate "Ответы на вопросы" %}</h2>{% include "experts/_questions.html" %}{% include "includes/pager.html" with more=_("Ещё →") %}</section>{% endif %}
+    {% include "experts/_disclaimer.html" %}
+  </article>
+</div>
+{% endblock %}

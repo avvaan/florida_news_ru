@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load i18n news_extras %}
+{% block title %}{{ item.tr.name }}: {% translate "вопросы специалистам во Флориде" %} — {{ site_name }}{% endblock %}
+{% block description %}{{ item.tr.description }} {% translate "Ответы русскоязычных специалистов Флориды." %}{% endblock %}
+{% block canonical %}{{ item.get_absolute_url|absolute }}{% endblock %}
+{% block alternates %}{% include "includes/alternates.html" with obj=item %}{% endblock %}
+{% block robots %}{% if not experts or page_obj.number > 1 or not item.shown_translated %}noindex, follow{% else %}{{ block.super }}{% endif %}{% endblock %}
+{% block head %}{% url 'news:home' as home_url %}{% url 'experts:index' as list_url %}{% translate "Главная" as home_label %}{% translate "Эксперты" as list_label %}{% breadcrumbs_jsonld home_label home_url list_label list_url item.tr.name item.get_absolute_url %}{% endblock %}
+{% block content %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="{% translate "Навигация" %}"><a href="{% url 'news:home' %}">{% translate "Главная" %}</a><span aria-hidden="true">/</span><a href="{% url 'experts:index' %}">{% translate "Эксперты" %}</a></nav>
+  <header class="ev__head">
+    <div>
+      <h1 class="story__title">{{ item.tr.name }}</h1>
+      {% if item.description %}<p class="story__lede">{{ item.tr.description }}</p>{% endif %}
+    </div>
+    {% if can_ask %}<a class="btn btn--sun" href="{% url 'experts:ask' %}?tema={{ item.slug }}">{% translate "Задать вопрос" %}</a>{% endif %}
+  </header>
+  {% if experts %}<section class="ex-section" aria-labelledby="ex-who"><h2 class="feed__h" id="ex-who">{% translate "Кто отвечает" %}</h2>{% include "experts/_cards.html" %}</section>{% endif %}
+  {% if questions %}<section class="ex-section" aria-labelledby="ex-last"><h2 class="feed__h" id="ex-last">{% translate "Вопросы и ответы" %}</h2>{% include "experts/_questions.html" %}{% include "includes/pager.html" with more=_("Ещё →") %}</section>{% endif %}
+  {% include "experts/_disclaimer.html" %}
+</div>
+{% endblock %}

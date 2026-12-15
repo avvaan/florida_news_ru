@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Приглашение" %} — {{ site_name }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block content %}
+<div class="wrap">
+  <section class="story story--page dir-form">
+    {% if expired %}
+    <h1 class="story__title">{% translate "Ссылка больше не действует" %}</h1>
+    <p class="story__lede">{% translate "Если вы уже открывали кабинет, войдите по коду на ваш e-mail. Если нет, попросите у редакции новое приглашение." %}</p>
+    <p><a class="btn" href="{% url 'lenta:login' %}?next={% url 'experts:cabinet' %}">{% translate "Войти" %}</a></p>
+    {% else %}
+    <h1 class="story__title">{% blocktranslate trimmed with name=expert.name %}Здравствуйте, {{ name }}!{% endblocktranslate %}</h1>
+    <p class="story__lede">{% translate "Это ваш кабинет на TutFlorida. Здесь вы отвечаете на вопросы читателей, пишете статьи и правите свою страницу." %}</p>
+    <ul class="ex-terms">
+      <li>{% translate "Вопрос и ваш ответ публикуются вместе, под вашим именем." %}</li>
+      <li>{% translate "Вы сами решаете, на какие вопросы отвечать." %}</li>
+      <li>{% translate "За точность ответов и за правила своей профессии, в том числе правила рекламы, отвечаете вы." %}</li>
+    </ul>
+    <form method="post">{% csrf_token %}<button class="btn" type="submit">{% translate "Принять и открыть кабинет" %}</button></form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

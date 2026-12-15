@@ -49,3 +49,7 @@ PATH=/usr/local/bin:/usr/bin:/bin
 17 14 * * * cd /home/deploy/florida && docker compose exec -T web python manage.py send_outreach >> "$HOME/florida-outreach.log" 2>&1
 # письмо раз в неделю подписчикам (newsletter): понедельник 12:30 UTC = 7:30 утра во Флориде
 30 12 * * 1 cd /home/deploy/florida && docker compose exec -T web python manage.py send_digest >> "$HOME/florida-newsletter.log" 2>&1
+
+# «Эксперты»: раз в час повторить сорвавшиеся проверки и письма, напомнить специалистам о вопросах без ответа (3 дня),
+# открыть вопрос всей теме (ещё 2 дня), закрыть старые и стереть личные данные (experts/service.py: tick).
+43 * * * * cd /home/deploy/florida && docker compose exec -T web python manage.py experts_tick >> "$HOME/florida-experts.log" 2>&1
