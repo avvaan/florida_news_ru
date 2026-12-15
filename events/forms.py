@@ -4,7 +4,7 @@ from django import forms
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
-from core import images
+from core import honeypot, images
 
 from .models import Event
 
@@ -17,9 +17,7 @@ class EventForm(forms.ModelForm):
         help_text=_("JPG, PNG или WebP до 8 МБ. Появится на сайте после автоматической проверки."),
         widget=forms.ClearableFileInput(attrs={"accept": "image/jpeg,image/png,image/webp"}),
     )
-    company = forms.CharField(required=False, widget=forms.TextInput(attrs={
-        "autocomplete": "off", "tabindex": "-1",
-    }))  # ловушка для ботов: поле скрыто, человек его не заполняет
+    leave_blank = honeypot.field()  # ловушка для ботов: поле скрыто, человек его не заполняет
     agree = forms.BooleanField(
         label=_("Подтверждаю, что представляю организатора и данные верны. Согласен с правилами афиши"),
     )

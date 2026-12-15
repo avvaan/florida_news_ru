@@ -68,7 +68,7 @@
           {% for e in form.email.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}
           <label class="imm-ask__consent">{{ form.consent }} <span>{{ form.consent.label }}</span></label>
           {% for e in form.consent.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}
-          <div class="imm-ask__trap" aria-hidden="true">{{ form.company }}</div>
+          <div class="imm-ask__trap" aria-hidden="true">{{ form.leave_blank }}</div>
         </div>
         {% elif chat_email %}
         <p class="imm-ask__who">{% blocktranslate with email=chat_email %}Вы пишете как {{ email }}{% endblocktranslate %} · <button class="imm-linkbtn" type="submit" form="imm-forget">{% translate "сменить" %}</button></p>

@@ -328,7 +328,7 @@ def test_report_creates_record(client, catalog):
     report = ClubReport.objects.get()
     assert report.club == club and report.reason == "outdated" and report.ip_hash
     assert "Спасибо! Редакция проверит карточку." in client.get(resp["Location"]).content.decode()
-    client.post(club.get_report_url(), {"reason": "error", "company": "bot"})  # ловушка для ботов
+    client.post(club.get_report_url(), {"reason": "error", "leave_blank": "bot"})  # ловушка для ботов
     assert ClubReport.objects.count() == 1
 
 
@@ -363,7 +363,7 @@ def test_submit_form_validation_other_city_and_bot(client):
     assert not Club.objects.exists()
     client.post("/deti/dobavit/", {**FORM, "city_choice": "other", "city_other": "Deltona"})
     assert Club.objects.get().city is None and "Deltona" in Club.objects.get().editor_note
-    client.post("/deti/dobavit/", {**FORM, "company": "spam"})
+    client.post("/deti/dobavit/", {**FORM, "leave_blank": "spam"})
     assert Club.objects.count() == 1
 
 

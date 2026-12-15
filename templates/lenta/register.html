@@ -11,7 +11,7 @@
       {% csrf_token %}
       <input type="hidden" name="next" value="{{ next }}">
       {% if form.non_field_errors %}<div class="dir-form__error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
-      <div class="dir-form__trap" aria-hidden="true"><label for="id_company">{% translate "Компания" %}</label>{{ form.company }}</div>
+      <div class="dir-form__trap" aria-hidden="true"><label for="id_leave_blank">{% translate "Оставьте это поле пустым" %}</label>{{ form.leave_blank }}</div>
       {% include "classifieds/_field.html" with field=form.login %}
       {% include "classifieds/_field.html" with field=form.password1 %}
       {% include "classifieds/_field.html" with field=form.password2 %}

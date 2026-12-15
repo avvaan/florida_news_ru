@@ -1,15 +1,15 @@
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
+from core import honeypot
+
 from .models import Category, Submission
 
 
 class SubmissionForm(forms.ModelForm):
     """Заявка бизнеса в справочник. Контакт заявителя не публикуется — он нужен только редакции."""
 
-    company = forms.CharField(required=False, widget=forms.TextInput(attrs={
-        "autocomplete": "off", "tabindex": "-1",
-    }))  # ловушка для ботов: поле скрыто, человек его не заполняет
+    leave_blank = honeypot.field()  # ловушка для ботов: поле скрыто, человек его не заполняет
     agree = forms.BooleanField(
         label=_("Подтверждаю, что представляю этот бизнес и данные верны. Согласен с правилами справочника"),
     )
@@ -70,7 +70,7 @@ class SubmissionForm(forms.ModelForm):
 class ListingUpdateForm(forms.ModelForm):
     """«Это ваш бизнес? Обновите данные» — правку смотрит редактор, сама она не публикуется."""
 
-    company = forms.CharField(required=False, widget=forms.TextInput(attrs={"autocomplete": "off", "tabindex": "-1"}))
+    leave_blank = honeypot.field()
     agree = forms.BooleanField(label=_("Подтверждаю, что представляю этот бизнес"))
 
     class Meta:

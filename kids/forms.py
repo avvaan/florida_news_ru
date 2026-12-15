@@ -1,7 +1,19 @@
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
-from .models import ESA_PROGRAMS, LANGUAGES, MAX_AGE, Category, City, Club, ClubReport, Esa, Format
+from core import honeypot
+
+from .models import (
+    ESA_PROGRAMS,
+    LANGUAGES,
+    MAX_AGE,
+    Category,
+    City,
+    Club,
+    ClubReport,
+    Esa,
+    Format,
+)
 
 OTHER_CITY = "other"
 
@@ -9,7 +21,7 @@ OTHER_CITY = "other"
 class ClubSubmitForm(forms.ModelForm):
     """«Добавить кружок»: владелец или родитель. Создаёт черновик — публикует только редактор."""
 
-    company = forms.CharField(required=False, widget=forms.TextInput(attrs={"autocomplete": "off", "tabindex": "-1"}))
+    leave_blank = honeypot.field()
     city_choice = forms.ChoiceField(label=_("Город"), required=False)
     city_other = forms.CharField(label=_("Другой город"), required=False, max_length=80)
     languages = forms.MultipleChoiceField(
@@ -132,7 +144,7 @@ class ClubSubmitForm(forms.ModelForm):
 
 
 class ReportForm(forms.ModelForm):
-    company = forms.CharField(required=False, widget=forms.TextInput(attrs={"autocomplete": "off", "tabindex": "-1"}))
+    leave_blank = honeypot.field()
 
     class Meta:
         model = ClubReport

@@ -1,6 +1,8 @@
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
+from core import honeypot
+
 from .models import Reader
 
 CONSENT_LABEL = _("Понимаю, что это общая информация, а не юридическая консультация")
@@ -11,7 +13,7 @@ class LoginForm(forms.Form):
         "autocomplete": "email", "inputmode": "email", "placeholder": "name@example.com"}))
     consent = forms.BooleanField(label=CONSENT_LABEL, error_messages={"required": _("Без этого согласия помощник "
                                                                                     "недоступен.")})
-    company = forms.CharField(required=False, widget=forms.TextInput(attrs={"autocomplete": "off", "tabindex": "-1"}))
+    leave_blank = honeypot.field()
 
 
 class CodeForm(forms.Form):
@@ -37,8 +39,7 @@ class AskForm(forms.Form):
                 choices=[("", _("Регион — по желанию"))] + list(Reader.Region.choices))
             self.fields["consent"] = forms.BooleanField(label=CONSENT_LABEL, error_messages={
                 "required": _("Без этого согласия помощник недоступен.")})
-            self.fields["company"] = forms.CharField(required=False, widget=forms.TextInput(
-                attrs={"autocomplete": "off", "tabindex": "-1"}))
+            self.fields[honeypot.FIELD] = honeypot.field()
 
     def clean_email(self):
         from . import accounts, emailcheck

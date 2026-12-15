@@ -1761,8 +1761,8 @@ msgstr ""
 
 #: templates/classifieds/submit.html:26 templates/directory/submit.html:25
 #: templates/directory/update.html:21 templates/events/submit.html:25
-msgid "Компания"
-msgstr "Компанія"
+msgid "Оставьте это поле пустым"
+msgstr "Залиште це поле порожнім"
 
 #: templates/classifieds/submit.html:48
 msgid "убрать"

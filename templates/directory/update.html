@@ -18,8 +18,8 @@
     <form class="dir-form__form" method="post" novalidate>
       {% csrf_token %}
       {% if form.non_field_errors %}<div class="dir-form__error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
-      <div class="dir-form__trap" aria-hidden="true"><label for="id_company">{% translate "Компания" %}</label>{{ form.company }}</div>
-      {% for field in form %}{% if field.name != "company" and field.name != "agree" and field.name != "remove" %}
+      <div class="dir-form__trap" aria-hidden="true"><label for="id_leave_blank">{% translate "Оставьте это поле пустым" %}</label>{{ form.leave_blank }}</div>
+      {% for field in form %}{% if field.name != "leave_blank" and field.name != "agree" and field.name != "remove" %}
       {% if field.name == "contact_name" %}<h2 class="sidebar__h">{% translate "Как с вами связаться (на сайте не публикуется)" %}</h2>{% endif %}
       <div class="dir-form__field{% if field.errors %} has-error{% endif %}">
         <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span aria-hidden="true">*</span>{% endif %}</label>

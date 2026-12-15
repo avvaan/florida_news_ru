@@ -1,6 +1,8 @@
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
+from core import honeypot
+
 from .models import DAYS, City, Genre, Kind, Region, Venue, VenueReport
 
 OTHER_CITY = "other"
@@ -10,7 +12,7 @@ CONTACT_FIELDS = ("website", "instagram", "facebook", "phone")
 class VenueSubmitForm(forms.ModelForm):
     """«Добавить заведение»: владелец или посетитель. Создаёт черновик — публикует только редактор."""
 
-    company = forms.CharField(required=False, widget=forms.TextInput(attrs={"autocomplete": "off", "tabindex": "-1"}))
+    leave_blank = honeypot.field()
     city_choice = forms.ChoiceField(label=_("Город"))
     city_other = forms.CharField(label=_("Другой город"), required=False, max_length=80)
     days = forms.MultipleChoiceField(
@@ -116,7 +118,7 @@ class VenueSubmitForm(forms.ModelForm):
 
 
 class ReportForm(forms.ModelForm):
-    company = forms.CharField(required=False, widget=forms.TextInput(attrs={"autocomplete": "off", "tabindex": "-1"}))
+    leave_blank = honeypot.field()
 
     class Meta:
         model = VenueReport

@@ -21,8 +21,8 @@
     <form class="dir-form__form" method="post" novalidate>
       {% csrf_token %}
       {% if form.non_field_errors %}<div class="dir-form__error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
-      <div class="dir-form__trap" aria-hidden="true"><label for="id_company">{% translate "Компания" %}</label>{{ form.company }}</div>
-      {% for field in form %}{% if field.name != "company" and field.name != "agree" %}
+      <div class="dir-form__trap" aria-hidden="true"><label for="id_leave_blank">{% translate "Оставьте это поле пустым" %}</label>{{ form.leave_blank }}</div>
+      {% for field in form %}{% if field.name != "leave_blank" and field.name != "agree" %}
       {% if field.name == "submitter_role" %}
       <fieldset class="dir-form__field kids-form__choices{% if field.errors %} has-error{% endif %}">
         <legend>{{ field.label }} <span aria-hidden="true">*</span></legend>

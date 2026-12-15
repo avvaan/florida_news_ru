@@ -1,6 +1,7 @@
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
+from core import honeypot
 from livemusic.forms import OTHER_CITY
 from livemusic.models import City, Region
 
@@ -10,7 +11,7 @@ from .models import Cinema, Origin, Report, Status
 class CinemaSubmitForm(forms.ModelForm):
     """«Добавить кинотеатр»: сотрудник или зритель. Создаёт черновик — публикует редактор."""
 
-    company = forms.CharField(required=False, widget=forms.TextInput(attrs={"autocomplete": "off", "tabindex": "-1"}))
+    leave_blank = honeypot.field()
     city_choice = forms.ChoiceField(label=_("Город"))
     city_other = forms.CharField(label=_("Другой город"), required=False, max_length=80)
     agree = forms.BooleanField(
@@ -86,7 +87,7 @@ class CinemaSubmitForm(forms.ModelForm):
 
 
 class ReportForm(forms.ModelForm):
-    company = forms.CharField(required=False, widget=forms.TextInput(attrs={"autocomplete": "off", "tabindex": "-1"}))
+    leave_blank = honeypot.field()
 
     class Meta:
         model = Report

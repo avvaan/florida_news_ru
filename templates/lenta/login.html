@@ -26,7 +26,7 @@
         <input type="hidden" name="next" value="{{ next }}">
         <h2 class="login-way__title">{% translate "По коду на e-mail" %}</h2>
         {% if form.non_field_errors %}<div class="dir-form__error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
-        <div class="dir-form__trap" aria-hidden="true"><label for="id_company">{% translate "Компания" %}</label>{{ form.company }}</div>
+        <div class="dir-form__trap" aria-hidden="true"><label for="id_leave_blank">{% translate "Оставьте это поле пустым" %}</label>{{ form.leave_blank }}</div>
         {% include "classifieds/_field.html" with field=form.email %}
         <button class="btn btn--ghost" type="submit">{% translate "Получить код" %}</button>
         <p class="dir-form__help">{% translate "Пароль не нужен: пришлём одноразовый код. Тот же вход, что у иммиграционного помощника." %}</p>

@@ -16,7 +16,7 @@
     {% else %}
     <form class="dir-form__form" method="post" action="{{ obj.get_report_url }}">
       {% csrf_token %}
-      <div class="dir-form__trap" aria-hidden="true"><label for="id_company">{% translate "Компания" %}</label>{{ form.company }}</div>
+      <div class="dir-form__trap" aria-hidden="true"><label for="id_leave_blank">{% translate "Оставьте это поле пустым" %}</label>{{ form.leave_blank }}</div>
       <fieldset class="dir-form__field kids-report__reasons"><legend>{{ form.reason.label }}</legend>{{ form.reason }}{% for e in form.reason.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}</fieldset>
       {% include "classifieds/_field.html" with field=form.comment %}
       {% include "classifieds/_field.html" with field=form.contact %}

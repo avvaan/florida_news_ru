@@ -2,6 +2,7 @@ from django import forms
 from django.utils.translation import gettext_lazy as _
 
 from comments.forms import LINK_RE
+from core import honeypot
 from news.models import Region
 
 from .models import Post, PostComment, Profile
@@ -16,7 +17,7 @@ def _no_links(text: str) -> str:
 class LoginForm(forms.Form):
     email = forms.EmailField(label=_("Ваш e-mail"), widget=forms.EmailInput(attrs={
         "autocomplete": "email", "inputmode": "email", "placeholder": "name@example.com"}))
-    company = forms.CharField(required=False, widget=forms.TextInput(attrs={"autocomplete": "off", "tabindex": "-1"}))
+    leave_blank = honeypot.field()
 
 
 class CodeForm(forms.Form):
@@ -185,7 +186,7 @@ class RegisterForm(NewPasswordMixin, ProfileForm):
         "Латиница, цифры, точка, дефис или подчёркивание. Логин не показываем — на сайте видно только имя."),
         widget=forms.TextInput(attrs={"autocomplete": "username", "autocapitalize": "none", "spellcheck": "false"}))
     agree = forms.BooleanField(label=_("Согласен с правилами ленты"))
-    company = forms.CharField(required=False, widget=forms.TextInput(attrs={"autocomplete": "off", "tabindex": "-1"}))
+    leave_blank = honeypot.field()
 
     class Meta(ProfileForm.Meta):
         fields = ["name", "city"]
@@ -234,4 +235,4 @@ class EmailAddForm(forms.Form):
 class RecoverForm(forms.Form):
     login = forms.CharField(label=_("Логин или e-mail"), max_length=254, widget=forms.TextInput(attrs={
         "autocomplete": "username", "autocapitalize": "none", "spellcheck": "false"}))
-    company = forms.CharField(required=False, widget=forms.TextInput(attrs={"autocomplete": "off", "tabindex": "-1"}))
+    leave_blank = honeypot.field()
