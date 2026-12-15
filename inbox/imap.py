@@ -1,24 +1,35 @@
 """Чтение ящика по IMAP: папки, список писем, письмо целиком, флаги, перенос, удаление.
 
-Письма не копируются в базу сайта: каждый запрос открывает короткое соединение с почтовым сервером,
-так в админке всегда то же, что в самом ящике (и в почтовой программе на телефоне).
+Письма не копируются в базу сайта: в админке всегда то же, что в самом ящике (и в почтовой программе
+на телефоне). Чтобы страницы открывались быстро, вход на сервер переиспользуется (одно соединение
+на процесс, пока им пользуются), а список папок и только что открытое письмо коротко живут в кэше.
 """
 
 from __future__ import annotations
 
 import base64
+import contextlib
 import email
+import hashlib
 import imaplib
 import re
 import socket
+import threading
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from email import policy
 from email.utils import getaddresses, parsedate_to_datetime
 
+from django.core.cache import cache
 from django.utils import timezone
 
 TIMEOUT = 25
+POOL_IDLE = 240  # секунд: дольше простаивавшее соединение закрываем — сервер всё равно может его оборвать
+POOL_CHECK_AFTER = 20  # секунд простоя, после которых перед повторным использованием шлём NOOP
+FOLDERS_TTL = 60
+RAW_TTL = 15 * 60
+RAW_MAX = 4 * 1024 * 1024  # письма крупнее в кэш не кладём
 HEADER_FIELDS = "FROM TO CC SUBJECT DATE MESSAGE-ID CONTENT-TYPE"
 
 
@@ -138,6 +149,7 @@ class Message:
     seen: bool = True
     flagged: bool = False
     answered: bool = False
+    was_unseen: bool = False  # до открытия было непрочитанным
     raw: bytes = b""
 
     @property
@@ -286,6 +298,119 @@ def _check(result, what: str):
     return data
 
 
+# --- одно соединение на процесс --------------------------------------------------------------------
+# Вход по TLS на Zoho — самая долгая часть запроса (секунда и больше). Соединение после запроса не
+# закрываем, а оставляем следующему: страница письма, его HTML в рамке, вложения идут без нового входа.
+
+_pool: dict[tuple, tuple[imaplib.IMAP4, float]] = {}
+_pool_lock = threading.Lock()
+
+
+def _account_key(ms) -> tuple:
+    secret = hashlib.sha256(f"{ms.address}\0{ms.password}".encode()).hexdigest()
+    return ms.imap_host, int(ms.imap_port), ms.address.lower(), secret
+
+
+def _logout(conn) -> None:
+    try:
+        conn.logout()
+    except (imaplib.IMAP4.error, OSError, AttributeError):
+        pass
+
+
+def _take(key):
+    with _pool_lock:
+        item = _pool.pop(key, None)
+    if item is None:
+        return None
+    conn, last = item
+    idle = time.monotonic() - last
+    if idle > POOL_IDLE:
+        _logout(conn)
+        return None
+    if idle > POOL_CHECK_AFTER:
+        try:
+            typ, _ = conn.noop()
+        except (imaplib.IMAP4.error, OSError, AttributeError):
+            typ = "BAD"
+        if typ != "OK":
+            _logout(conn)
+            return None
+    return conn
+
+
+def _give(key, conn) -> None:
+    with _pool_lock:
+        stale = [k for k in _pool if k != key] + ([key] if key in _pool else [])
+        old = [_pool.pop(k)[0] for k in stale]
+        _pool[key] = (conn, time.monotonic())
+    for c in old:
+        _logout(c)
+
+
+def drop_pool() -> None:
+    """Закрыть сохранённое соединение (смена настроек, тесты)."""
+    with _pool_lock:
+        old = [c for c, _ in _pool.values()]
+        _pool.clear()
+    for c in old:
+        _logout(c)
+
+
+# --- короткий кэш: папки и сырое письмо -------------------------------------------------------------
+
+
+def _cache_id(ms) -> str:
+    return hashlib.sha256(f"{ms.imap_host}|{ms.address.lower()}".encode()).hexdigest()[:16]
+
+
+def _folders_key(ms) -> str:
+    return f"inbox:folders:{_cache_id(ms)}"
+
+
+def _raw_key(ms, folder: str, uid: int) -> str:
+    digest = hashlib.sha256(f"{folder}\0{uid}".encode()).hexdigest()[:24]
+    return f"inbox:raw:{_cache_id(ms)}:{digest}"
+
+
+def cached_folders(ms) -> list[Folder] | None:
+    try:
+        return cache.get(_folders_key(ms))
+    except Exception:  # noqa: BLE001 — кэш не должен ломать почту
+        return None
+
+
+def forget_folders(ms) -> None:
+    with contextlib.suppress(Exception):  # кэш не должен ломать почту
+        cache.delete(_folders_key(ms))
+
+
+def note_read(ms, folder: str) -> None:
+    """Письмо из папки только что прочитано: −1 к счётчику в кэше, без нового опроса сервера."""
+    found = cached_folders(ms)
+    if not found:
+        return
+    for f in found:
+        if f.name == folder and f.unseen > 0:
+            f.unseen -= 1
+    with contextlib.suppress(Exception):  # кэш не должен ломать почту
+        cache.set(_folders_key(ms), found, FOLDERS_TTL)
+
+
+def cached_raw(ms, folder: str, uid: int) -> bytes | None:
+    try:
+        return cache.get(_raw_key(ms, folder, uid))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def remember_raw(ms, folder: str, uid: int, raw: bytes) -> None:
+    if not raw or len(raw) > RAW_MAX:
+        return
+    with contextlib.suppress(Exception):  # кэш не должен ломать почту
+        cache.set(_raw_key(ms, folder, uid), raw, RAW_TTL)
+
+
 class Mailbox:
     """with Mailbox(ms) as box: box.folders() …"""
 
@@ -294,10 +419,16 @@ class Mailbox:
         self.conn: imaplib.IMAP4_SSL | None = None
         self.selected: str | None = None
         self._folders: list[Folder] | None = None
+        self._key: tuple | None = None
+        self._broken = False
 
     def __enter__(self) -> Mailbox:
         if not self.ms.can_read:
             raise MailError("Почта не настроена: укажите адрес, пароль и IMAP-сервер в настройках почты.")
+        self._key = _account_key(self.ms)
+        self.conn = _take(self._key)
+        if self.conn is not None:
+            return self
         try:
             self.conn = imaplib.IMAP4_SSL(self.ms.imap_host, self.ms.imap_port, timeout=TIMEOUT)
         except (OSError, socket.timeout, imaplib.IMAP4.error) as exc:
@@ -310,7 +441,13 @@ class Mailbox:
                             "и включённый доступ по IMAP.") from exc
         return self
 
-    def __exit__(self, *exc):
+    def __exit__(self, exc_type, exc, tb):
+        # MailError — сервер вежливо ответил NO, соединение исправно; прочие ошибки (обрыв, таймаут) — нет
+        healthy = exc_type is None or issubclass(exc_type, MailError)
+        if self.conn is not None and healthy and not self._broken:
+            conn, self.conn = self.conn, None
+            _give(self._key, conn)
+            return
         self._close()
 
     def _close(self):
@@ -329,10 +466,18 @@ class Mailbox:
 
     # --- папки ---
 
-    def folders(self, counts: bool = True) -> list[Folder]:
-        if self._folders is not None:
+    def folders(self, counts: bool = True, fresh: bool = False) -> list[Folder]:
+        """Папки со счётчиками. Без fresh берём из кэша (минута): опрос каждой папки — по запросу на папку."""
+        if self._folders is not None and not fresh:
             return self._folders
-        data = _check(self.conn.list(), "Список папок")
+        if not fresh and (hit := cached_folders(self.ms)) is not None:
+            self._folders = hit
+            return hit
+        try:
+            data = _check(self.conn.list(), "Список папок")
+        except (imaplib.IMAP4.abort, OSError) as exc:
+            self._broken = True
+            raise MailError(f"Связь с почтовым сервером оборвалась ({exc}). Обновите страницу.") from exc
         found = []
         for line in data:
             if not line:
@@ -375,13 +520,20 @@ class Mailbox:
                     if m := re.search(r"UNSEEN (\d+)", text):
                         f.unseen = int(m.group(1))
         self._folders = sorted(found, key=lambda f: f.sort_key)
+        if counts:
+            with contextlib.suppress(Exception):  # кэш не должен ломать почту
+                cache.set(_folders_key(self.ms), self._folders, FOLDERS_TTL)
         return self._folders
 
     def folder_by_role(self, role: str) -> Folder | None:
         return next((f for f in self.folders(counts=False) if f.role == role), None)
 
     def select(self, folder: str, readonly: bool = True) -> int:
-        typ, data = self.conn.select(quote(folder), readonly=readonly)
+        try:
+            typ, data = self.conn.select(quote(folder), readonly=readonly)
+        except (imaplib.IMAP4.abort, OSError) as exc:
+            self._broken = True
+            raise MailError(f"Связь с почтовым сервером оборвалась ({exc}). Обновите страницу.") from exc
         if typ != "OK":
             raise MailError(f"Папка «{folder}» не открывается.")
         self.selected = folder
@@ -454,7 +606,8 @@ class Mailbox:
         flags = _flags(meta)
         msg = parse(raw, uid=uid, folder=folder)
         msg.seen, msg.flagged, msg.answered = True, "\\Flagged" in flags, "\\Answered" in flags
-        if mark_seen and "\\Seen" not in flags:
+        msg.was_unseen = "\\Seen" not in flags
+        if mark_seen and msg.was_unseen:
             self.conn.uid("STORE", str(uid), "+FLAGS", "(\\Seen)")
         elif not mark_seen:
             msg.seen = "\\Seen" in flags

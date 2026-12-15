@@ -20,8 +20,10 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture(autouse=True)
 def fresh_conf():
     conf.forget()
+    imap.drop_pool()
     yield
     conf.forget()
+    imap.drop_pool()
 
 
 # --- поддельный IMAP-сервер ------------------------------------------------------------------------------
@@ -91,6 +93,9 @@ class FakeIMAP:
 
     def logout(self):
         return "BYE", []
+
+    def noop(self):
+        return "OK", [b"NOOP completed"]
 
     def expunge(self):
         box = self.server.folders[self.current]
@@ -351,6 +356,45 @@ def test_open_letter_marks_it_read_and_html_is_sandboxed(client, boss, configure
     assert "attachment" in response["Content-Disposition"] and response["Content-Type"] == "application/octet-stream"
     eml = client.get(f"/admin/pochta/pismo/{uid}/eml/")
     assert b"".join(eml.streaming_content) == raw
+
+
+def test_mail_reuses_one_login_and_does_not_refetch_the_open_letter(client, boss, configured, server):
+    uid = server.add("INBOX", letter(html="<p>Цены</p>"))
+    server.add("INBOX", letter(subject="Второе письмо"))
+    fetches = []
+    real_uid = FakeIMAP.uid
+
+    def counting(self, command, *args):
+        if command == "FETCH" and "BODY.PEEK[]" in args[1]:
+            fetches.append(args[0])
+        return real_uid(self, command, *args)
+
+    statuses = []
+    real_status = FakeIMAP.status
+
+    def counting_status(self, quoted, items):
+        statuses.append(quoted)
+        return real_status(self, quoted, items)
+
+    with mock.patch.object(FakeIMAP, "uid", counting), mock.patch.object(FakeIMAP, "status", counting_status):
+        assert '<span class="n">2</span>' in client.get("/admin/pochta/").content.decode()
+        polled = len(statuses)
+        assert polled == len(server.folders)
+        client.get(f"/admin/pochta/pismo/{uid}/")
+        client.get(f"/admin/pochta/pismo/{uid}/html/")
+        client.get("/admin/pochta/napisat/", {"mode": "reply", "uid": uid, "f": "INBOX"})
+        page = client.get("/admin/pochta/").content.decode()
+    assert len(server.logins) == 1  # вход один раз, дальше то же соединение
+    assert fetches == [str(uid)]  # рамка с HTML и ответ взяли письмо из кэша
+    assert len(statuses) == polled  # счётчики папок не опрашивались заново
+    assert '<span class="n">1</span>' in page  # но прочитанное письмо из счётчика ушло
+
+
+def test_actions_refresh_folder_counts(client, boss, configured, server):
+    uid = server.add("INBOX", letter())
+    assert '<span class="n">1</span>' in client.get("/admin/pochta/").content.decode()
+    client.post("/admin/pochta/dejstvie/", {"f": "INBOX", "uid": uid, "action": "read"})
+    assert '<span class="n">' not in client.get("/admin/pochta/").content.decode()
 
 
 def test_reply_threads_and_marks_answered(client, boss, configured, server):
