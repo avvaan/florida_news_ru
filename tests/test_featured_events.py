@@ -56,7 +56,7 @@ def test_past_festival_hidden():
 def test_festivals_stay_on_top_of_imported_events(client):
     listing = get(client, "/afisha/")
     with mock.patch("events.models.timezone.localdate", return_value=TODAY):
-        assert Event.objects.upcoming().count() == 32  # 2 фестиваля + 20 из таблицы + «Ёлка» (0006) + 9 из календаря (0007)
+        assert Event.objects.upcoming().count() == 33  # 2 фестиваля + 20 из таблицы + «Ёлка» (0006) + 9 из календаря (0007) + ёлка-пикник (0011)
     top, grid = listing.split("Все события", 1)
     assert "Фестиваль славянской еды" in top and "Фестиваль грузинской культуры" in top
     assert "Мумий Тролль" not in top and "Мумий Тролль" in grid and "Валерий Меладзе" in grid
