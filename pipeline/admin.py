@@ -11,6 +11,13 @@ from .models import AICall, PipelineRun
 from .runner import AlreadyRunning, active_run, spawn_pipeline
 
 
+def purpose_label(value: str) -> str:
+    """Подпись задачи. Неизвестное значение (новая задача, которую забыли добавить в AICall.Purpose)
+    показываем как есть — сводка не должна падать с 500."""
+    labels = dict(AICall.Purpose.choices)
+    return labels.get(value, value)
+
+
 @admin.register(AICall)
 class AICallAdmin(admin.ModelAdmin):
     list_display = ("created_at", "purpose", "model", "input_tokens", "output_tokens", "cache_read_tokens",
@@ -29,7 +36,7 @@ class AICallAdmin(admin.ModelAdmin):
                                out=Sum("output_tokens"), cached=Sum("cache_read_tokens"))
             by_purpose = qs.values("purpose").annotate(cost=Sum("cost_usd"), calls=Count("id")).order_by("purpose")
             return {**agg, "by_purpose": [
-                {**row, "label": AICall.Purpose(row["purpose"]).label} for row in by_purpose
+                {**row, "label": purpose_label(row["purpose"])} for row in by_purpose
             ]}
 
         conf = SiteSettings.load()
