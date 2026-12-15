@@ -84,6 +84,8 @@
       {% if can_configure %}<a href="{% url 'admin:inbox-settings' %}">Настройки почты</a>{% endif %}
     </div>
   </aside>
-  <section>{% block mail %}{% endblock %}</section>
+  <section>{% block mail %}{% endblock %}
+    {% if timing %}<p class="mx-timing" style="margin-top:24px;font-size:11px;color:var(--body-quiet-color)">Почтовый сервер: {{ timing }}</p>{% endif %}
+  </section>
 </div>
 {% endblock %}

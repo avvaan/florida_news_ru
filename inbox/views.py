@@ -6,6 +6,7 @@ import base64
 import html as htmllib
 import math
 import re
+import time
 from functools import wraps
 from urllib.parse import urlencode
 
@@ -42,6 +43,13 @@ def needs(perm: str):
             return view(request, *args, **kwargs)
         return wrapped
     return deco
+
+
+def timing_line(started: float) -> str:
+    """«Почтовый сервер: вход 1,2 с · заголовки писем 0,4 с · всего 1,9 с» — видно, где тормозит."""
+    parts = [f"{label} {sec:.1f} с".replace(".", ",") for label, sec in imap.timings() if sec >= 0.05]
+    total = f"всего {time.monotonic() - started:.1f} с".replace(".", ",")
+    return " · ".join([*parts, total])
 
 
 def ctx(request, admin_site, **extra) -> dict:
@@ -93,6 +101,8 @@ def remember_unseen(box: Mailbox) -> None:
 
 
 def mail_list(request, admin_site):
+    started = time.monotonic()
+    imap.start_timing()
     ms = MailSettings.load()
     if not ms.can_read:
         return not_ready(request)
@@ -119,7 +129,7 @@ def mail_list(request, admin_site):
         folders=folders, items=items, total=total, page=page, pages=pages, query=query, only=only, error=error,
         prev_url=list_url(folder, q=query, only=only, page=page - 1) if page > 1 else "",
         next_url=list_url(folder, q=query, only=only, page=page + 1) if page < pages else "",
-        move_targets=[f for f in folders if f.selectable and f.name != folder],
+        move_targets=[f for f in folders if f.selectable and f.name != folder], timing=timing_line(started),
     ))
 
 
@@ -127,6 +137,8 @@ def mail_list(request, admin_site):
 
 
 def mail_message(request, admin_site, uid: int):
+    started = time.monotonic()
+    imap.start_timing()
     ms = MailSettings.load()
     if not ms.can_read:
         return not_ready(request)
@@ -153,7 +165,7 @@ def mail_message(request, admin_site, uid: int):
         html_url=(reverse("admin:inbox-html", args=[uid]) + "?" + urlencode({"f": folder, "images": int(images)}))
         if msg.html else "",
         files=[a for a in msg.attachments if not (a.inline and msg.html)],
-        move_targets=[f for f in folders if f.selectable and f.name != folder],
+        move_targets=[f for f in folders if f.selectable and f.name != folder], timing=timing_line(started),
     ))
 
 
@@ -173,6 +185,8 @@ def _inline_cids(msg, raw: bytes) -> dict[str, str]:
 @xframe_options_sameorigin
 def mail_html(request, admin_site, uid: int):
     """HTML письма для iframe в песочнице: без скриптов, форм и (по умолчанию) без внешних картинок."""
+    started = time.monotonic()
+    imap.start_timing()
     ms = MailSettings.load()
     if not ms.can_read:
         raise Http404
@@ -201,6 +215,7 @@ def mail_html(request, admin_site, uid: int):
     )
     response["Referrer-Policy"] = "no-referrer"
     response["Cache-Control"] = "private, no-store"
+    response["Server-Timing"] = f'mail;dur={(time.monotonic() - started) * 1000:.0f};desc="{"из кэша" if not imap.timings() else "с сервера"}"'
     return response
 
 
