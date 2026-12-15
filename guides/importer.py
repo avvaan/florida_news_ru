@@ -14,6 +14,15 @@
     ---
     Текст…
 
+Памятка компании-партнёра (короче обычного гайда, подпись компании вместо редакции):
+
+    author: MD Dental | https://md.dental/
+    author_about: стоматологическая клиника в Форт-Лодердейле
+    author_contact: https://md.dental/contact/
+    author_details: Форт-Лодердейл · (954) 998-3527
+    home: yes                                  — карточка на главной
+    also_in: kak-najti-vracha | Педиатр, стоматолог и окулист   — ссылка из раздела другого гайда
+
 Импорт (import_guides) создаёт или обновляет гайд, только если файл изменился с прошлого импорта
 (хеш в content_hash), поэтому правки в админке не затираются при каждом деплое.
 """
@@ -35,6 +44,7 @@ SECTIONS = dict(Guide.Section.choices)
 TOPICS = {"weather", "safety", "laws", "housing", "roads", "money", "education", "health", "events", "incidents"}
 MIN_CHARS, MAX_CHARS = 20_000, 30_000
 INLINE_IMAGES = (2, 3)
+PARTNER_MIN_CHARS, PARTNER_MIN_SECTIONS = 1_500, 2
 
 
 @dataclass
@@ -48,8 +58,19 @@ class GuideFile:
     topics: list[str] = field(default_factory=list)
     sources: list[tuple[str, str, str]] = field(default_factory=list)
     status: str = "published"
+    author_name: str = ""
+    author_url: str = ""
+    author_about: str = ""
+    author_contact_url: str = ""
+    author_details: str = ""
+    on_home: bool = False
+    also_in: str = ""
     body: str = ""
     raw: str = ""
+
+    @property
+    def is_partner(self) -> bool:
+        return bool(self.author_name)
 
     @property
     def content_hash(self) -> str:
@@ -57,7 +78,10 @@ class GuideFile:
 
     @property
     def cover(self) -> str:
-        return f"guides/{self.slug}-1"
+        cover = f"guides/{self.slug}-1"
+        if self.is_partner and not (Path(settings.BASE_DIR) / "static" / f"{cover}.webp").exists():
+            return ""  # памятке партнёра обложка не обязательна
+        return cover
 
 
 def parse_file(path: Path) -> GuideFile:
@@ -79,7 +103,18 @@ def parse_file(path: Path) -> GuideFile:
             guide.topics = [t.strip() for t in value.split(",") if t.strip()]
         elif key == "order":
             guide.order = int(value or 0)
-        elif key in {"slug", "title", "teaser", "section", "status"}:
+        elif key == "author":
+            name, _, url = value.partition("|")
+            guide.author_name, guide.author_url = name.strip(), url.strip()
+        elif key == "author_about":
+            guide.author_about = value
+        elif key == "author_contact":
+            guide.author_contact_url = value
+        elif key == "author_details":
+            guide.author_details = value
+        elif key == "home":
+            guide.on_home = value.lower() in {"yes", "true", "1", "да"}
+        elif key in {"slug", "title", "teaser", "section", "status", "also_in"}:
             setattr(guide, key, value)
         else:
             raise ValueError(f"{path.name}: неизвестное поле шапки «{key}»")
@@ -103,24 +138,48 @@ def validate(guide: GuideFile, check_images: bool = True) -> list[str]:
         errors.append(f"topics: неизвестные {', '.join(sorted(unknown))}")
     if not guide.topics:
         errors.append("topics: хотя бы одна тема")
-    if len(guide.sources) < 3:
-        errors.append("source: нужно минимум 3 официальных источника")
+    partner = guide.is_partner
+    if len(guide.sources) < (1 if partner else 3):
+        errors.append("source: нужно минимум 3 официальных источника" if not partner else "source: хотя бы один")
     for name, url, _title in guide.sources:
         if not name or not url.startswith("https://"):
             errors.append(f"source «{name}»: нужно «Название | https://… | заголовок страницы»")
     if guide.status not in {"published", "draft"}:
         errors.append("status: published или draft")
+    for label, url in (("author", guide.author_url), ("author_contact", guide.author_contact_url)):
+        if url and not url.startswith("https://"):
+            errors.append(f"{label}: ссылка должна начинаться с https://")
+    if partner and not guide.author_url:
+        errors.append("author: нужно «Название | https://сайт»")
+    if (guide.author_contact_url or guide.author_details or guide.author_about or guide.on_home) and not partner:
+        errors.append("author_about, author_contact, author_details и home — только для памятки партнёра (нужен author)")
+    if guide.also_in:
+        target, _, heading = guide.also_in.partition("|")
+        if not target.strip() or not heading.strip():
+            errors.append("also_in: нужно «slug гайда | заголовок раздела»")
+        elif not (CONTENT_DIR / f"{target.strip()}.md").exists():
+            errors.append(f"also_in: нет гайда {target.strip()}.md")
+        elif f"\n## {heading.strip()}\n" not in (CONTENT_DIR / f"{target.strip()}.md").read_text(encoding="utf-8"):
+            errors.append(f"also_in: в {target.strip()}.md нет раздела «## {heading.strip()}»")
 
     length = markup.plain_length(guide.body)
-    if not MIN_CHARS <= length <= MAX_CHARS:
-        errors.append(f"объём {length} знаков, нужно {MIN_CHARS}–{MAX_CHARS}")
+    min_chars = PARTNER_MIN_CHARS if partner else MIN_CHARS
+    if not min_chars <= length <= MAX_CHARS:
+        errors.append(f"объём {length} знаков, нужно {min_chars}–{MAX_CHARS}")
     blocks = markup.parse(guide.body)
-    if sum(b.kind == "h2" for b in blocks) < 6:
-        errors.append("нужно минимум 6 разделов «## »")
+    min_sections = PARTNER_MIN_SECTIONS if partner else 6
+    if sum(b.kind == "h2" for b in blocks) < min_sections:
+        errors.append(f"нужно минимум {min_sections} разделов «## »")
     if re.search(r"^# ", guide.body, re.M):
         errors.append("заголовок «# » не нужен — заголовок гайда берётся из title")
     images = [b.number for b in blocks if b.kind == "img"]
-    if sorted(images) != list(INLINE_IMAGES):
+    if partner and not guide.cover:
+        check_images = False
+        if images:
+            errors.append("иллюстрации в тексте памятки — только вместе с обложкой static/guides/<slug>-1")
+    elif partner and sorted(images) not in ([], list(INLINE_IMAGES)):
+        errors.append(f"иллюстрации: либо без них, либо [[img:2|…]] и [[img:3|…]], сейчас {images}")
+    elif not partner and sorted(images) != list(INLINE_IMAGES):
         errors.append(f"иллюстрации: нужно ровно по одной [[img:2|…]] и [[img:3|…]], сейчас {images}")
     if any(b.kind == "img" and not b.caption for b in blocks):
         errors.append("у иллюстрации нужна подпись: [[img:2|Подпись]]")
@@ -128,7 +187,7 @@ def validate(guide: GuideFile, check_images: bool = True) -> list[str]:
         errors.append("HTML-теги в тексте не допускаются")
     if check_images:
         static = Path(settings.BASE_DIR) / "static"
-        for n in (1, *INLINE_IMAGES):
+        for n in (1, *sorted(images)) if partner else (1, *INLINE_IMAGES):
             base = static / "guides" / f"{guide.slug}-{n}"
             for suffix in (".webp", "-640.webp", ".jpg"):
                 if not Path(f"{base}{suffix}").exists():

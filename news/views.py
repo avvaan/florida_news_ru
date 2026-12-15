@@ -12,6 +12,7 @@ from django.utils.translation import gettext_lazy
 
 from ads.models import AdBanner
 from classifieds.models import Ad
+from core.i18n import is_uk
 from core.models import SiteSettings
 from guides.models import Guide
 from sources.models import WeatherAlert
@@ -221,6 +222,8 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
         # На главной ниже есть полный блок гайдов — справа хватит пяти, иначе на телефоне страница в 14 экранов.
         "guides": Guide.objects.featured(limit=5 if region is None and topic is None else 8, guides=all_guides),
         "guide_sections": Guide.objects.by_section(all_guides) if region is None and topic is None and first_page else [],
+        "home_memo": max((g for g in all_guides if g.on_home), key=lambda g: g.published_at, default=None)
+        if region is None and topic is None and first_page and not is_uk() else None,
         **(extra or {}),
     }
     return render(request, template, context)

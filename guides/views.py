@@ -1,12 +1,37 @@
+from html import unescape
+
 from django.http import Http404
 from django.shortcuts import get_object_or_404, render
+from django.utils.html import strip_tags
 from django.utils.translation import gettext as _
 
 from core.i18n import is_uk, only_language
 from core.models import SiteSettings
 
+from . import markup
 from . import visit_cost as vc
+from .markup import Block
 from .models import Guide
+
+
+def blocks_with_partner_links(guide: Guide) -> list[Block]:
+    """Блоки гайда плюс ссылки на памятки партнёров в конце разделов, указанных у памяток в also_in.
+
+    Раздел ищем по русскому заголовку, а вставляем в тот же по счёту раздел текста на языке страницы.
+    """
+    blocks = list(guide.blocks)
+    headings = [unescape(strip_tags(b.text)) for b in markup.parse(guide.body) if b.kind == "h2"]
+    h2 = [i for i, b in enumerate(blocks) if b.kind == "h2"]
+    inserts = []
+    for memo in Guide.objects.published().filter(also_in__startswith=guide.slug).order_by("published_at"):
+        slug, heading = memo.also_in_target
+        if slug != guide.slug or heading not in headings or len(h2) != len(headings):
+            continue
+        number = headings.index(heading)
+        inserts.append((h2[number + 1] if number + 1 < len(h2) else len(blocks), memo))
+    for position, memo in sorted(inserts, key=lambda x: x[0], reverse=True):  # с конца — индексы не съезжают
+        blocks.insert(position, Block("partner", text=memo.title, items=[memo]))
+    return blocks
 
 
 def guide_list(request):
@@ -27,6 +52,7 @@ def guide_detail(request, slug):
     if len(others) < 4:
         others += list(published.exclude(pk__in=[g.pk for g in others]).order_by("order", "title")[: 6 - len(others)])
     return render(request, "guides/detail.html", {"guide": guide, "others": others,
+                                                  "blocks": blocks_with_partner_links(guide),
                                                   "guide_editor": site_editor(),
                                                   "is_preview": not guide.is_published})
 

@@ -68,6 +68,9 @@ class Command(BaseCommand):
         guide.title, guide.teaser, guide.body = data.title, data.teaser, data.body
         guide.section, guide.order, guide.cover = data.section, data.order, data.cover
         guide.content_hash = data.content_hash
+        guide.author_name, guide.author_url, guide.author_about = data.author_name, data.author_url, data.author_about
+        guide.author_contact_url, guide.author_details = data.author_contact_url, data.author_details
+        guide.on_home, guide.also_in = data.on_home, data.also_in
         guide.official_domains = guide.official_domains or ", ".join(
             sorted({url.split("/")[2].removeprefix("www.") for _, url, _ in data.sources})
         )[:500]
