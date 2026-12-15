@@ -36,6 +36,7 @@ class FakeServer:
         self.next_uid = 1
         self.searches = []
         self.logins = []
+        self.seq_fetches = []
 
     def add(self, folder, raw: bytes, flags=()):
         uid = self.next_uid
@@ -96,6 +97,13 @@ class FakeIMAP:
 
     def noop(self):
         return "OK", [b"NOOP completed"]
+
+    def fetch(self, seq_range, spec):
+        box = self.server.folders[self.current]
+        lo, hi = (int(x) for x in seq_range.split(":"))
+        uids = sorted(box)[lo - 1:hi]
+        self.server.seq_fetches.append(seq_range)
+        return self.uid("FETCH", ",".join(map(str, uids)), spec) if uids else ("OK", [None])
 
     def expunge(self):
         box = self.server.folders[self.current]
@@ -388,6 +396,22 @@ def test_mail_reuses_one_login_and_does_not_refetch_the_open_letter(client, boss
     assert fetches == [str(uid)]  # рамка с HTML и ответ взяли письмо из кэша
     assert len(statuses) == polled  # счётчики папок не опрашивались заново
     assert '<span class="n">1</span>' in page  # но прочитанное письмо из счётчика ушло
+
+
+def test_plain_list_pages_without_searching_the_whole_folder(client, boss, configured, server):
+    from inbox import views
+
+    for i in range(1, views.PER_PAGE + 4):
+        server.add("INBOX", letter(subject=f"Письмо номер {i:03d}"), flags=["\\Seen"])
+    page = client.get("/admin/pochta/").content.decode()
+    assert server.searches == [] and server.seq_fetches == ["4:53"]
+    assert "Письмо номер 053" in page and "Письмо номер 004" in page and "Письмо номер 003" not in page
+    assert page.index("номер 053") < page.index("номер 004")  # новые сверху
+    assert "Почтовый сервер:" in page and "всего" in page
+    second = client.get("/admin/pochta/", {"page": 2}).content.decode()
+    assert server.seq_fetches[-1] == "1:3" and "Письмо номер 001" in second and "номер 004" not in second
+    empty = client.get("/admin/pochta/", {"f": "Отчёты"}).content.decode()
+    assert "Письмо номер" not in empty
 
 
 def test_actions_refresh_folder_counts(client, boss, configured, server):

@@ -16,6 +16,7 @@ import re
 import socket
 import threading
 import time
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime
 from email import policy
@@ -25,8 +26,9 @@ from django.core.cache import cache
 from django.utils import timezone
 
 TIMEOUT = 25
-POOL_IDLE = 240  # секунд: дольше простаивавшее соединение закрываем — сервер всё равно может его оборвать
+POOL_IDLE = 15 * 60  # секунд: дольше простаивавшее соединение закрываем (Zoho держит до 30 минут)
 POOL_CHECK_AFTER = 20  # секунд простоя, после которых перед повторным использованием шлём NOOP
+NOOP_TIMEOUT = 4  # молча оборванное соединение не должно держать страницу 25 секунд
 FOLDERS_TTL = 60
 RAW_TTL = 15 * 60
 RAW_MAX = 4 * 1024 * 1024  # письма крупнее в кэш не кладём
@@ -35,6 +37,34 @@ HEADER_FIELDS = "FROM TO CC SUBJECT DATE MESSAGE-ID CONTENT-TYPE"
 
 class MailError(Exception):
     """Понятная редактору ошибка почтового сервера."""
+
+
+# --- замер: сколько занял каждый шаг (видно внизу страницы почты) ---------------------------------------
+
+_steps: ContextVar[list | None] = ContextVar("inbox_steps", default=None)
+
+
+def start_timing() -> None:
+    _steps.set([])
+
+
+def timings() -> list[tuple[str, float]]:
+    """[(шаг, секунды)], одинаковые шаги сложены."""
+    out: dict[str, float] = {}
+    for label, sec in _steps.get() or []:
+        out[label] = out.get(label, 0.0) + sec
+    return list(out.items())
+
+
+@contextlib.contextmanager
+def step(label: str):
+    started = time.monotonic()
+    try:
+        yield
+    finally:
+        rec = _steps.get()
+        if rec is not None:
+            rec.append((label, time.monotonic() - started))
 
 
 # --- имена папок: «модифицированный UTF-7» из RFC 3501 -------------------------------------------------
@@ -329,8 +359,14 @@ def _take(key):
         _logout(conn)
         return None
     if idle > POOL_CHECK_AFTER:
+        sock = getattr(conn, "sock", None)
         try:
-            typ, _ = conn.noop()
+            with step("проверка связи"):
+                if sock is not None:
+                    sock.settimeout(NOOP_TIMEOUT)
+                typ, _ = conn.noop()
+                if sock is not None:
+                    sock.settimeout(TIMEOUT)
         except (imaplib.IMAP4.error, OSError, AttributeError):
             typ = "BAD"
         if typ != "OK":
@@ -430,11 +466,13 @@ class Mailbox:
         if self.conn is not None:
             return self
         try:
-            self.conn = imaplib.IMAP4_SSL(self.ms.imap_host, self.ms.imap_port, timeout=TIMEOUT)
+            with step("подключение"):
+                self.conn = imaplib.IMAP4_SSL(self.ms.imap_host, self.ms.imap_port, timeout=TIMEOUT)
         except (OSError, socket.timeout, imaplib.IMAP4.error) as exc:
             raise MailError(f"Не удалось подключиться к {self.ms.imap_host}:{self.ms.imap_port} — {exc}") from exc
         try:
-            self.conn.login(self.ms.address, self.ms.password)
+            with step("вход"):
+                self.conn.login(self.ms.address, self.ms.password)
         except imaplib.IMAP4.error as exc:
             self._close()
             raise MailError(f"Сервер не принял логин или пароль ({exc}). Для Zoho нужен пароль приложения "
@@ -474,7 +512,8 @@ class Mailbox:
             self._folders = hit
             return hit
         try:
-            data = _check(self.conn.list(), "Список папок")
+            with step("папки"):
+                data = _check(self.conn.list(), "Список папок")
         except (imaplib.IMAP4.abort, OSError) as exc:
             self._broken = True
             raise MailError(f"Связь с почтовым сервером оборвалась ({exc}). Обновите страницу.") from exc
@@ -510,7 +549,8 @@ class Mailbox:
                 if not f.selectable:
                     continue
                 try:
-                    typ, data = self.conn.status(quote(f.name), "(MESSAGES UNSEEN)")
+                    with step("счётчики папок"):
+                        typ, data = self.conn.status(quote(f.name), "(MESSAGES UNSEEN)")
                 except (imaplib.IMAP4.error, OSError):
                     continue
                 if typ == "OK" and data and data[0]:
@@ -530,7 +570,8 @@ class Mailbox:
 
     def select(self, folder: str, readonly: bool = True) -> int:
         try:
-            typ, data = self.conn.select(quote(folder), readonly=readonly)
+            with step("открыть папку"):
+                typ, data = self.conn.select(quote(folder), readonly=readonly)
         except (imaplib.IMAP4.abort, OSError) as exc:
             self._broken = True
             raise MailError(f"Связь с почтовым сервером оборвалась ({exc}). Обновите страницу.") from exc
@@ -550,20 +591,34 @@ class Mailbox:
             criteria.append("UNSEEN")
         if flagged:
             criteria.append("FLAGGED")
-        if query:
-            criteria.append("TEXT")
-            self.conn.literal = query.encode("utf-8")
-            data = _check(self.conn.uid("SEARCH", "CHARSET", "UTF-8", *criteria), "Поиск")
-        else:
-            data = _check(self.conn.uid("SEARCH", *(criteria or ["ALL"])), "Поиск")
+        with step("поиск"):
+            if query:
+                criteria.append("TEXT")
+                self.conn.literal = query.encode("utf-8")
+                data = _check(self.conn.uid("SEARCH", "CHARSET", "UTF-8", *criteria), "Поиск")
+            else:
+                data = _check(self.conn.uid("SEARCH", *(criteria or ["ALL"])), "Поиск")
         uids = [int(x) for x in b" ".join(d for d in data if d).split() if x.isdigit()]
         return sorted(uids, reverse=True)
+
+    SUMMARY_SPEC = f"(UID FLAGS RFC822.SIZE BODY.PEEK[HEADER.FIELDS ({HEADER_FIELDS})])"
 
     def summaries(self, uids: list[int]) -> list[Summary]:
         if not uids:
             return []
-        spec = f"(UID FLAGS RFC822.SIZE BODY.PEEK[HEADER.FIELDS ({HEADER_FIELDS})])"
-        data = _check(self.conn.uid("FETCH", ",".join(map(str, uids)), spec), "Список писем")
+        with step("заголовки писем"):
+            data = _check(self.conn.uid("FETCH", ",".join(map(str, uids)), self.SUMMARY_SPEC), "Список писем")
+        found = self._parse_summaries(data)
+        return [found[u] for u in uids if u in found]
+
+    def summaries_range(self, lo: int, hi: int) -> list[Summary]:
+        """Письма с порядковыми номерами lo..hi (новые — в конце папки), новые сверху. Без поиска по всей папке."""
+        with step("заголовки писем"):
+            data = _check(self.conn.fetch(f"{lo}:{hi}", self.SUMMARY_SPEC), "Список писем")
+        found = self._parse_summaries(data)
+        return [found[u] for u in sorted(found, reverse=True)]
+
+    def _parse_summaries(self, data) -> dict[int, Summary]:
         found = {}
         for meta, headers in _records(data):
             m = re.search(rb"UID (\d+)", meta)
@@ -582,11 +637,17 @@ class Mailbox:
                 size=int(size.group(1)) if size else 0, seen="\\Seen" in flags, flagged="\\Flagged" in flags,
                 answered="\\Answered" in flags, has_attachments=ctype.startswith("multipart/mixed"),
             )
-        return [found[u] for u in uids if u in found]
+        return found
 
     def page(self, folder: str, page: int = 1, per_page: int = 50, query: str = "", unread: bool = False,
              flagged: bool = False) -> tuple[list[Summary], int]:
-        self.select(folder)
+        exists = self.select(folder)
+        if not (query or unread or flagged):
+            # обычный просмотр: число писем уже пришло в ответ на SELECT — поиск по всей папке не нужен
+            hi = exists - (page - 1) * per_page
+            if hi < 1:
+                return [], exists
+            return self.summaries_range(max(hi - per_page + 1, 1), hi), exists
         uids = self.search(query, unread=unread, flagged=flagged)
         start = (page - 1) * per_page
         return self.summaries(uids[start:start + per_page]), len(uids)
@@ -595,7 +656,8 @@ class Mailbox:
 
     def fetch(self, folder: str, uid: int, mark_seen: bool = True) -> Message:
         self.select(folder, readonly=not mark_seen)
-        data = _check(self.conn.uid("FETCH", str(uid), "(UID FLAGS BODY.PEEK[])"), "Письмо")
+        with step("письмо"):
+            data = _check(self.conn.uid("FETCH", str(uid), "(UID FLAGS BODY.PEEK[])"), "Письмо")
         raw, meta = None, b""
         for meta, literal in _records(data):
             if re.search(rb"UID %d\b" % uid, meta) or len(data) <= 2:
@@ -608,7 +670,8 @@ class Mailbox:
         msg.seen, msg.flagged, msg.answered = True, "\\Flagged" in flags, "\\Answered" in flags
         msg.was_unseen = "\\Seen" not in flags
         if mark_seen and msg.was_unseen:
-            self.conn.uid("STORE", str(uid), "+FLAGS", "(\\Seen)")
+            with step("отметка «прочитано»"):
+                self.conn.uid("STORE", str(uid), "+FLAGS", "(\\Seen)")
         elif not mark_seen:
             msg.seen = "\\Seen" in flags
         return msg
