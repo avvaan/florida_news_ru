@@ -809,6 +809,13 @@ article.split { margin-top: 0; }
   position: absolute; left: 12px; bottom: 12px; z-index: 1; padding: 4px 10px; border-radius: 999px;
   background: rgba(255, 255, 255, .92); color: var(--gulf-deep); font-size: .875rem; font-weight: 700;
 }
+.fest__badge {
+  position: absolute; top: 12px; right: 12px; z-index: 1; padding: 5px 12px; border-radius: 999px;
+  background: var(--storm); color: #fff; font-size: .8rem; font-weight: 800; letter-spacing: .04em;
+  text-transform: uppercase; box-shadow: 0 6px 16px -8px rgba(15, 36, 51, .6);
+}
+.fest--recommended { border-color: var(--storm); box-shadow: 0 0 0 1px var(--storm), 0 10px 24px -18px rgba(15, 36, 51, .45); }
+.fest--recommended .fest__body { border-top-color: var(--storm); }
 .fest__body { display: grid; gap: 10px; padding: 16px 16px 18px; border-top: 4px solid var(--storm); }
 .fest + .fest .fest__body, .fest:nth-child(2n) .fest__body { border-top-color: var(--gulf); }
 .fest__title { font: 800 1.3rem/1.2 var(--font); letter-spacing: -.015em; }
@@ -831,6 +838,7 @@ article.split { margin-top: 0; }
 .fest-row__img { display: block; overflow: hidden; border-radius: var(--radius); background: var(--mist); }
 .fest-row__img img { width: 100%; aspect-ratio: 1; object-fit: cover; }
 .fest-row__body { display: grid; gap: 4px; align-content: start; }
+.fest-row__badge { justify-self: start; padding: 2px 8px; border-radius: 999px; background: var(--storm); color: #fff; font-size: .72rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
 .fest-row__when { color: var(--gulf-deep); font-weight: 700; font-size: .875rem; }
 .fest-row__title { color: var(--ink); font-weight: 700; line-height: 1.3; text-decoration: none; }
 .fest-row__title:hover { text-decoration: underline; text-decoration-color: var(--shallow); text-decoration-thickness: 2px; }
@@ -838,6 +846,10 @@ article.split { margin-top: 0; }
 .fests--wide { margin-bottom: 36px; }
 @media (min-width: 720px) {
   .fests--wide .fests__list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Рекомендуемое — на всю ширину: картинка слева, текст справа */
+  .fests--wide .fest--recommended { grid-column: 1 / -1; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  .fests--wide .fest--recommended .fest__media img { height: 100%; }
+  .fests--wide .fest--recommended .fest__body { border-top: 0; border-left: 4px solid var(--storm); align-content: center; padding: 22px 24px; }
 }
 @media (min-width: 960px) {
   /* Карточки делают колонку выше экрана — без «прилипания», иначе низ не увидеть до конца ленты. */
