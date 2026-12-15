@@ -93,6 +93,13 @@
     </div>
     {% endif %}
 
+    {% if ask_lawyer %}
+    <aside class="ex-cta">
+      <p><b>{% translate "Нужен ответ человека?" %}</b> {% translate "Задайте вопрос адвокату: он ответит письменно, а мы опубликуем ответ без вашего имени." %}</p>
+      <a class="btn" href="{% url 'experts:ask' %}?tema=immigraciya">{% translate "Спросить адвоката" %}</a>
+    </aside>
+    {% endif %}
+
     <aside class="imm-limits" aria-labelledby="imm-not-h">
       <h2 id="imm-not-h">{% translate "Чего помощник не делает" %}</h2>
       <ul>

@@ -37,7 +37,7 @@ class SiteRootSitemap(Sitemap):
             return [item.language]
         if isinstance(item, Translatable) and not item.has_uk:
             return [settings.LANGUAGE_CODE]
-        if isinstance(item, Ad):
+        if isinstance(item, Ad) or getattr(item, "ru_only", False):  # текст специалистов тоже не переводим
             return [settings.LANGUAGE_CODE]
         if item in RU_ONLY_URL_NAMES:
             return [settings.LANGUAGE_CODE]
@@ -388,6 +388,30 @@ class AuthorSitemap(SiteRootSitemap):
         return Author.objects.filter(is_active=True)
 
 
+class ExpertSitemap(SiteRootSitemap):
+    """«Эксперты»: раздел, темы, страницы специалистов, их статьи и вопросы с ответами."""
+
+    changefreq = "weekly"
+    priority = 0.6
+
+    def items(self):
+        from experts.models import Article as ExpertArticle
+        from experts.models import Expert, Question
+        from experts.models import Topic as ExpertTopic
+
+        experts = list(Expert.objects.active())
+        if not experts:  # пустой раздел закрыт noindex
+            return []
+        return ["experts:index", *ExpertTopic.objects.filter(experts__is_active=True).distinct(), *experts,
+                *ExpertArticle.objects.published().select_related("expert"), *Question.objects.published()]
+
+    def location(self, item):
+        return reverse(item) if isinstance(item, str) else item.get_absolute_url()
+
+    def lastmod(self, item):
+        return getattr(item, "revised_at", None) or getattr(item, "published_at", None)
+
+
 def google_news_items():
     """Google News sitemap: только заметки за последние 48 часов."""
     since = timezone.now() - timedelta(hours=48)
@@ -400,4 +424,4 @@ SITEMAPS = {"sections": SectionSitemap, "articles": ArticleSitemap, "guides": Gu
             "authors": AuthorSitemap, "legal": LegalSitemap,
             "directory": DirectorySitemap, "directory-regions": DirectoryRegionSitemap, "events": EventSitemap,
             "classifieds": ClassifiedSitemap, "kids": KidsSitemap, "livemusic": LiveMusicSitemap,
-            "food": FoodSitemap, "cinema": CinemaSitemap}
+            "food": FoodSitemap, "cinema": CinemaSitemap, "experts": ExpertSitemap}

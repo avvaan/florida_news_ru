@@ -1,0 +1,4 @@
+{% load i18n %}<aside class="ex-cta">
+  <p><b>{% translate "Не нашли ответа?" %}</b> {% translate "Опишите ситуацию, и специалист ответит письменно. Это бесплатно, имя не публикуем." %}</p>
+  <a class="btn" href="{% url 'experts:ask' %}{{ query }}">{% translate "Задать вопрос" %}</a>
+</aside>

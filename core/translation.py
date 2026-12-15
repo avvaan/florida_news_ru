@@ -67,6 +67,7 @@ def _targets() -> list[Target]:
     from classifieds.models import Category as AdCategory
     from directory.models import Category, Listing
     from events.models import Event
+    from experts.models import Topic as ExpertTopic
     from guides.models import Guide
     from hubs.models import Program
     from kids.models import City as KidsCity, Club
@@ -82,6 +83,8 @@ def _targets() -> list[Target]:
         Target(AdCategory, lambda: AdCategory.objects.all(),
                "рубрики доски объявлений; price_label — подпись к цене («Цена», «Зарплата», «Аренда»)"),
         Target(Category, lambda: Category.objects.all(), "разделы справочника бизнесов и полезных ссылок"),
+        Target(ExpertTopic, lambda: ExpertTopic.objects.all(),
+               "темы вопросов специалистам (адвокатам, страховым агентам): name — название, description — о чём спрашивают"),
         Target(Page, lambda: Page.objects.all(), "служебные страницы сайта; body может содержать простой HTML"),
         Target(Author, lambda: Author.objects.filter(is_active=True), "автор: role — должность, bio — о себе"),
         Target(Article, lambda: Article.objects.published().order_by("-published_at"),

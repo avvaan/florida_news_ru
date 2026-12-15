@@ -1,0 +1,13 @@
+{% load i18n news_extras experts_tags %}<ul class="blogs">
+  {% for e in experts %}
+  <li class="blog-card">
+    <a class="blog-card__link" href="{{ e.get_absolute_url }}">
+      <span class="blog-card__head">{% include "experts/_photo.html" with big=True %}
+        <span><b class="blog-card__title">{{ e.name }}</b><span class="blog-card__who">{{ e.headline }}</span></span>
+      </span>
+      {% if e.about %}<span class="blog-card__about">{{ e.about|plain|truncatechars:140 }}</span>{% endif %}
+      <span class="blog-card__stats">{% for t in e.topics.all %}{{ t.tr.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if e.n_answers %} · {% translate "ответ,ответа,ответов" as w %}{{ e.n_answers }} {{ e.n_answers|plural_ru:w }}{% endif %}{% if e.n_articles %} · {% translate "статья,статьи,статей" as w %}{{ e.n_articles }} {{ e.n_articles|plural_ru:w }}{% endif %}</span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>

@@ -13,6 +13,7 @@ from django.views.decorators.http import require_POST
 
 from core import honeypot
 from core.i18n import current_language
+from experts.models import Expert
 from inbox.conf import email_ready
 
 from . import accounts, assistant
@@ -106,6 +107,7 @@ def page(request):
         "left_today": (max(conf.daily_questions - assistant.asked_today(asker), 0)
                        if allowed and asker and not user.is_staff else None),
         "lawyers_url": assistant.lawyers_page_url(), "eoir_url": assistant.EOIR_HELP_URL,
+        "ask_lawyer": Expert.objects.answering().filter(topics__slug="immigraciya").exists(),
     })
 
 

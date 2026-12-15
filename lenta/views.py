@@ -58,6 +58,13 @@ def profile_of(user) -> Profile | None:
     return Profile.objects.filter(user=user).first()
 
 
+def needs_setup(user) -> bool:
+    """Участнику ленты без профиля — на «как вас подписывать». Специалисту раздела «Эксперты» лента не нужна."""
+    from experts.models import Expert
+
+    return profile_of(user) is None and not Expert.objects.filter(user=user).exists()
+
+
 def safe_next(request, fallback: str) -> str:
     target = request.POST.get("next") or request.GET.get("next") or ""
     if target and url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()},
@@ -306,6 +313,8 @@ def cabinet(request, tab="posts"):
         return redirect(f"{reverse('lenta:login')}?next={request.path}")
     profile = profile_of(request.user)
     if profile is None:
+        if not needs_setup(request.user):
+            return redirect("experts:cabinet")
         return redirect(f"{reverse('lenta:setup')}?next={request.path}")
     if tab not in TABS:
         raise Http404
@@ -483,7 +492,7 @@ def login_start(request):
             else:
                 auth.forget_fails(login_value)
                 login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-                if profile_of(user) is None:
+                if needs_setup(user):
                     return redirect(f"{reverse('lenta:setup')}?next={nxt}")
                 return redirect(nxt)
     elif method == "email" and not mail_ok:
@@ -595,7 +604,7 @@ def login_code(request):
             request.session.pop(SESSION_EMAIL, None)
             request.session.pop(SESSION_EMAIL_SHOWN, None)
             request.session[SESSION_CODE_LOGIN_AT] = timezone.now().timestamp()
-            if profile_of(user) is None:
+            if needs_setup(user):
                 return redirect(f"{reverse('lenta:setup')}?next={nxt}")
             return redirect(nxt)
         form.add_error("code", _("Код неверный или устарел. Запросите новый."))
