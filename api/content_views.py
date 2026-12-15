@@ -20,6 +20,7 @@ from core.models import Author
 from directory import moderation as dir_moderation
 from directory.models import Category, Listing, Submission
 from events import moderation as event_moderation
+from events import notify as event_notify
 from events.models import Event
 from gallery import services as media_services
 from gallery.models import MediaItem
@@ -124,7 +125,30 @@ class EventViewSet(viewsets.ModelViewSet):
         if event.image_status == Event.ImageStatus.PENDING and event.image_data:
             event_moderation.upload_image(event)
             event.save()
+        event_notify.notify_once(event)
         return Response(self.get_serializer(event).data)
+
+    @extend_schema(request=cs.NotifyPublishedSerializer, responses=cs.NotifyPublishedResultSerializer)
+    @action(detail=True, methods=["post"], url_path="notify-published")
+    def notify_published(self, request, pk=None):
+        """Письмо организатору с почты сайта: «событие опубликовано», со ссылкой на страницу.
+
+        Без email — на адрес из заявки. Если письмо уже уходило, повторно — только с force=true.
+        """
+        params = cs.NotifyPublishedSerializer(data=request.data)
+        params.is_valid(raise_exception=True)
+        event = self.get_object()
+        if event.organizer_notified_at and not params.validated_data.get("force"):
+            return Response({"detail": "Письмо уже отправлено; повторить — force=true",
+                             "notified_at": event.organizer_notified_at}, status=status.HTTP_409_CONFLICT)
+        try:
+            sent_to = event_notify.send_published(event, params.validated_data.get("email", ""))
+        except event_notify.NotReady as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as exc:  # noqa: BLE001 — SMTP: отказ сервера, сеть
+            return Response({"detail": f"Почтовый сервер не принял письмо: {exc}"},
+                            status=status.HTTP_502_BAD_GATEWAY)
+        return Response({"sent_to": sent_to, "notified_at": event.organizer_notified_at})
 
     @extend_schema(request=cs.RejectSerializer, responses=cs.EventSerializer)
     @action(detail=True, methods=["post"])
