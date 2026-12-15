@@ -1,3 +1,4 @@
+import re
 import pytest
 from django.contrib.auth.models import User
 from django.test import override_settings
@@ -17,6 +18,7 @@ def article():
         title="Налоговые каникулы на товары к урагану", teaser="Что входит в список",
         body="Первый абзац.\n\nВторой абзац.", region=Region.objects.get(slug="miami"),
         topic=Topic.objects.get(slug="money"), status=Article.Status.PUBLISHED, published_at=timezone.now(),
+        keep_indexed=True,
     )
     ArticleSource.objects.create(article=a, name="Florida Phoenix", url="https://floridaphoenix.com/x")
     return a
@@ -37,7 +39,22 @@ def test_telegram_button_hidden_without_channel_url(client, article):
     SiteSettings.objects.update(telegram_channel_url="https://t.me/")
     for url in ("/", article.get_absolute_url()):
         html = client.get(url).content.decode()
-        assert "t.me/" not in html and "Подписаться" not in html, url
+        html = re.sub(r'href="https://t\.me/share/[^"]*"', "", html)  # «Поделиться в Telegram» — не канал
+        assert "t.me/" not in html and "Подписаться в Telegram" not in html and "Подписаться на канал" not in html, url
+
+
+def test_digest_not_repeated_in_feed(client):
+    now = timezone.now()
+    for i in range(14):
+        Article.objects.create(title=f"Заметка номер {i}", teaser="t", body="b", topic=Topic.objects.get(slug="laws"),
+                               score=i, status=Article.Status.PUBLISHED, published_at=now - timezone.timedelta(minutes=i))
+    ctx = client.get("/").context
+    digest = {a.pk for a in ctx["most_important"]}
+    assert len(digest) == 5 and not digest & {a.pk for a in ctx["feed"]}
+    from news.views import LEAD_MORE
+
+    # главная тема, три плитки, заметки под главной и дайджест — каждая заметка один раз
+    assert len(ctx["feed"]) == 14 - 1 - 3 - LEAD_MORE - 5
 
 
 def test_region_filter_includes_statewide(client, article):
@@ -92,6 +109,21 @@ def test_ads_respect_dates_and_region(client, article):
     assert "Просроченная реклама" not in client.get("/").content.decode()
 
 
+def test_top_banner_markup_survives_ad_blockers_and_sits_after_lead(client, article):
+    """Блок слота top: без классов и адресов из списков блокировщиков; на главной выведен и сразу после
+    главной новости (для узкого экрана), и после «Главного» (для широкого), но не под шапкой."""
+    banner = AdBanner.objects.create(advertiser="Церковь", slot="top", headline="Ярмарка", url="https://example.com")
+    assert banner._meta.get_field("image").upload_to == "promo/"
+    html = client.get("/").content.decode()
+    assert html.count("Ярмарка") == 2
+    assert html.index('id="main"') < html.index('class="lead') < html.index('promo-top--lead')
+    assert html.index('promo-top--lead') < html.index('class="digest"') < html.index('promo-top--inline')
+    for blocked in ('class="ad-top', 'ad-top"', "ad__label", "/media/ads/"):
+        assert blocked not in html
+    other = client.get(article.get_absolute_url()).content.decode()  # на прочих страницах блок один, под шапкой
+    assert other.count("Ярмарка") == 1 and "promo-top--lead" not in other
+
+
 def test_admin_review_queue_publish_button(client, article):
     article.status = Article.Status.REVIEW
     article.review_reason = "Чувствительная тема"
@@ -144,6 +176,150 @@ def test_merged_topics_share_pages(client):
         assert resp.status_code == 301 and resp["Location"] == new, old
     nav = client.get("/").content.decode().split('aria-label="Темы"')[1].split("</nav>")[0]
     assert ">ЧП<" in nav and ">Деньги и бизнес<" in nav and ">Афиша<" in nav and ">Справочник<" in nav
-    for gone in (">Происшествия<", ">Деньги<", ">Бизнес<", ">Куда сходить<", ">Ссылки и бизнесы<"):
+    for gone in (">Происшествия<", ">Деньги<", ">Бизнес<", ">Ссылки и бизнесы<", 'href="/topic/events/"'):
         assert gone not in nav, gone
+    # «Куда сходить» — теперь только заголовок группы разделов (Афиша, Живая музыка, Что посетить), не рубрика
+    assert nav.count(">Куда сходить<") == 1 and 'section">Куда сходить</summary>' in nav
     assert nav.count('href="/afisha/"') == 1
+
+
+def test_featured_pick_right_of_lead_on_home_only(client):
+    from datetime import timedelta
+
+    from core.models import SiteSettings
+
+    now = timezone.now()
+    lead = Article.objects.create(title="Главная тема дня", teaser="t", body="b", score=9, status="published",
+                                  published_at=now - timedelta(hours=1))
+    pick = Article.objects.create(title="Из Майами в Орландо вдоль океана", teaser="t", body="b", score=1,
+                                  title_uk="З Маямі до Орландо вздовж океану", status="published",
+                                  published_at=now - timedelta(hours=2))
+    site = SiteSettings.load()
+    assert "Выбор редакции" not in client.get("/").content.decode()
+
+    site.featured_article = pick
+    site.save()
+    page = client.get("/").content.decode()
+    assert 'class="pick"' in page and "Выбор редакции" in page
+    assert page.count(pick.get_absolute_url()) == 2  # картинка и заголовок карточки, в ленте не повторяется
+    assert page.index('class="lead') < page.index('class="pick"') < page.index('id="digest-h"')
+    page_uk = client.get("/uk/").content.decode()
+    assert "Вибір редакції" in page_uk and "З Маямі до Орландо вздовж океану" in page_uk
+    assert 'class="pick"' not in client.get(reverse("news:topic", args=["weather"])).content.decode()
+
+    site.featured_until = now - timedelta(minutes=1)  # срок вышел
+    site.save()
+    assert 'class="pick"' not in client.get("/").content.decode()
+    site.featured_until = None
+    site.featured_article = lead  # сама главная тема — карточка не дублирует её
+    site.save()
+    assert 'class="pick"' not in client.get("/").content.decode()
+    pick.status = "rejected"
+    pick.save()
+    site.featured_article = pick
+    site.save()
+    assert 'class="pick"' not in client.get("/").content.decode()
+
+
+def test_guide_of_the_day_right_of_lead_when_no_editorial_pick(client):
+    from datetime import date, timedelta
+
+    from core.models import SiteSettings
+    from guides.models import Guide
+
+    Guide.objects.all().delete()
+    now = timezone.now()
+    Article.objects.create(title="Главная тема дня", teaser="t", body="b", score=9, status="published",
+                           published_at=now - timedelta(hours=1))
+    guides = [Guide.objects.create(title=f"Гайд {n}", slug=f"daily-{n}", cover=f"guides/daily-{n}",
+                                   status=Guide.Status.PUBLISHED, published_at=now) for n in range(5)]
+    Guide.objects.create(title="Без обложки", slug="daily-nocover", status=Guide.Status.PUBLISHED, published_at=now)
+    Guide.objects.create(title="Черновик", slug="daily-draft", cover="guides/x")
+
+    # Один и тот же гайд весь день, за круг из 5 дней — каждый ровно по разу, черновик и гайд без обложки — никогда.
+    start = date(2026, 11, 30) - timedelta(days=date(2026, 11, 30).toordinal() % 5)
+    lap = [Guide.objects.of_the_day(start + timedelta(days=i)) for i in range(5)]
+    assert sorted(g.pk for g in lap) == sorted(g.pk for g in guides)
+    assert Guide.objects.of_the_day(start) == Guide.objects.of_the_day(start)
+
+    today = Guide.objects.of_the_day()
+    page = client.get("/").content.decode()
+    assert 'class="pick pick--guide"' in page and "Гайд дня" in page and today.title in page
+    assert page.index('class="lead') < page.index("pick--guide") < page.index('id="digest-h"')
+    assert "pick--guide" not in client.get(reverse("news:topic", args=["weather"])).content.decode()
+
+    # Выбор редакции важнее гайда дня.
+    pick = Article.objects.create(title="Выбранная заметка", teaser="t", body="b", score=1, status="published",
+                                  published_at=now - timedelta(hours=2))
+    site = SiteSettings.load()
+    site.featured_article = pick
+    site.save()
+    page = client.get("/").content.decode()
+    assert 'class="pick"' in page and "pick--guide" not in page
+
+    Guide.objects.all().delete()
+    site.featured_article = None
+    site.save()
+    assert "class=\"pick" not in client.get("/").content.decode().split('class="digest"')[1].split("</aside>")[0]
+
+
+def test_guide_banner_shows_new_guide_for_a_week_then_random_guides(client):
+    from datetime import timedelta
+
+    from guides.models import BANNER_RANDOM, Guide
+
+    Guide.objects.all().delete()
+    now = timezone.now()
+    for n in range(4):
+        Article.objects.create(title=f"Заметка {n}", teaser="t", body="b", status="published",
+                               published_at=now - timedelta(hours=n + 1))
+    old = [Guide.objects.create(title=f"Старый гайд {n}", slug=f"old-{n}", cover=f"guides/old-{n}",
+                                status=Guide.Status.PUBLISHED, published_at=now - timedelta(days=30)) for n in range(5)]
+    new = Guide.objects.create(title="Домашний бюджет", slug="budget", cover="guides/budget", teaser="Как считать деньги",
+                               status=Guide.Status.PUBLISHED, published_at=now - timedelta(days=2))
+    Guide.objects.create(title="Черновик", slug="draft", cover="guides/draft", published_at=now)
+
+    banner = Guide.objects.banner()
+    assert banner == {"fresh": new, "guides": []}
+    page = client.get("/").content.decode()
+    assert 'class="guide-banner"' in page and "Новый гайд" in page and new.get_absolute_url() in page
+    assert "guide-banner" not in client.get(reverse("news:topic", args=["weather"])).content.decode()
+
+    # Через неделю после публикации — случайные опубликованные гайды, без «Гайда дня».
+    later = now + timedelta(days=6)
+    banner = Guide.objects.banner(now=later, exclude=[old[0]])
+    assert banner["fresh"] is None and len(banner["guides"]) == BANNER_RANDOM
+    assert old[0] not in banner["guides"] and all(g.is_published for g in banner["guides"])
+
+    new.published_at = now - timedelta(days=8)
+    new.save()
+    page = client.get("/").content.decode()
+    assert "guide-banner--list" in page and "Полезные гайды" in page and "Новый гайд" not in page
+
+    Guide.objects.all().delete()
+    assert Guide.objects.banner() is None
+    assert "guide-banner" not in client.get("/").content.decode()
+
+
+def test_lead_more_under_lead_not_repeated_in_feed(client):
+    from datetime import timedelta
+
+    from news.views import LEAD_MORE
+
+    now = timezone.now()
+    made = [Article.objects.create(title=f"Заметка номер {i:02d}", teaser="t", body="b", score=1, status="published",
+                                   published_at=now - timedelta(days=2, minutes=i)) for i in range(30)]
+    page = client.get("/").content.decode()
+    assert page.count('class="lead-more__item"') == LEAD_MORE
+    assert 'class="lead-more lead-more--spill" hidden' in page and "js/front." in page
+    block = page[page.index('class="lead-more"'):page.index("</ul>", page.index('class="lead-more"'))]
+    shown = [a for a in made if a.title in block]
+    assert len(shown) == LEAD_MORE
+    for a in shown:  # под главной — значит не в ленте ниже
+        assert page.count(a.get_absolute_url()) == 2  # картинка и заголовок
+    assert 'class="lead-more"' not in client.get("/?page=2").content.decode()
+
+
+def test_useful_links_to_immigration_assistant(client, article):
+    page = client.get("/").content.decode()
+    assert reverse("immigration:page") in page and "Иммиграционный помощник" in page

@@ -1,0 +1,7 @@
+{% load news_extras i18n %}<li class="lead-more__item">
+  <a class="lead-more__img" href="{{ a.get_absolute_url }}" tabindex="-1" aria-hidden="true"><img src="{% cover a '640' %}" alt="" width="640" height="360" loading="lazy" decoding="async"></a>
+  <div class="lead-more__body">
+    <h3 class="lead-more__title"><a href="{{ a.get_absolute_url }}">{% if a.urgent_now %}<span class="flag">{% translate "Срочно" %}</span> {% endif %}{{ a.tr.title }}</a></h3>
+    {% include "includes/meta.html" %}
+  </div>
+</li>

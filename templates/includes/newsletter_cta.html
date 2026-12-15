@@ -1,0 +1,7 @@
+{% load i18n %}
+{# Письмо раз в неделю — под заметкой и в колонке главной (вместо третьего призыва в Telegram). #}
+<aside class="newsletter-cta" aria-labelledby="nl-cta-h">
+  <h2 class="newsletter-cta__h" id="nl-cta-h">{% translate "Главное за неделю — на почту" %}</h2>
+  <p class="newsletter-cta__p">{% translate "Раз в неделю: важные новости, события и полезный гайд. Без рекламы." %}</p>
+  {% include "includes/newsletter_form.html" with form=None %}
+</aside>

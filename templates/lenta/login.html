@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Вход в ленту и блоги" %} — {{ site_name }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block content %}
+<div class="wrap">
+  <section class="story story--page dir-form">
+    <h1 class="story__title">{% translate "Вход" %}</h1>
+    <p class="story__lede">{% translate "Нет учётной записи?" %} <a href="{% url 'lenta:register' %}{% if next %}?next={{ next|urlencode }}{% endif %}">{% translate "Зарегистрируйтесь по логину и паролю" %}</a>{% if email_ready %} {% translate "или просто войдите по коду на e-mail — первый вход и есть регистрация." %}{% endif %}</p>
+    <div class="login-ways">
+      <form class="dir-form__form login-way" method="post" action="{% url 'lenta:login' %}" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="method" value="password">
+        <input type="hidden" name="next" value="{{ next }}">
+        <h2 class="login-way__title">{% translate "По логину и паролю" %}</h2>
+        {% if pw_form.non_field_errors %}<div class="dir-form__error" role="alert">{% for e in pw_form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+        {% include "classifieds/_field.html" with field=pw_form.login %}
+        {% include "classifieds/_field.html" with field=pw_form.password %}
+        <button class="btn" type="submit">{% translate "Войти" %}</button>
+        <p class="dir-form__help"><a href="{% url 'lenta:recover' %}">{% translate "Забыли пароль?" %}</a> · <a href="{% url 'lenta:register' %}{% if next %}?next={{ next|urlencode }}{% endif %}">{% translate "Регистрация" %}</a></p>
+      </form>
+      {% if email_ready %}
+      <form class="dir-form__form login-way" method="post" action="{% url 'lenta:login' %}" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="method" value="email">
+        <input type="hidden" name="next" value="{{ next }}">
+        <h2 class="login-way__title">{% translate "По коду на e-mail" %}</h2>
+        {% if form.non_field_errors %}<div class="dir-form__error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+        <div class="dir-form__trap" aria-hidden="true"><label for="id_company">{% translate "Компания" %}</label>{{ form.company }}</div>
+        {% include "classifieds/_field.html" with field=form.email %}
+        <button class="btn btn--ghost" type="submit">{% translate "Получить код" %}</button>
+        <p class="dir-form__help">{% translate "Пароль не нужен: пришлём одноразовый код. Тот же вход, что у иммиграционного помощника." %}</p>
+      </form>
+      {% endif %}
+    </div>
+    <p class="dir-form__help">{% translate "Логин и e-mail на сайте не показываем — другие видят только ваше имя." %} <a href="{% url 'core-page' 'privacy' %}">{% translate "Политика конфиденциальности" %}</a></p>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% load i18n news_extras %}
+{% block title %}{% translate "Блоги русскоязычной Флориды" %} — {{ site_name }}{% endblock %}
+{% block description %}{% translate "Блоги читателей TutFlorida: жизнь во Флориде глазами соседей — переезд, работа, дети, путешествия, советы." %}{% endblock %}
+{% block robots %}{% if page_obj.number > 1 or not cards %}noindex, follow{% else %}{{ block.super }}{% endif %}{% endblock %}
+{% block head %}{% url 'news:home' as home_url %}{% url 'lenta:blogs' as blogs_url %}{% translate "Главная" as home_name %}{% translate "Блоги" as blogs_name %}{% breadcrumbs_jsonld home_name home_url blogs_name blogs_url %}{% endblock %}
+{% block content %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="{% translate "Навигация" %}"><a href="{% url 'news:home' %}">{% translate "Главная" %}</a><span aria-hidden="true">/</span><span>{% translate "Блоги" %}</span></nav>
+  <header class="ev__head lenta-head">
+    <div>
+      <h1 class="story__title">{% translate "Блоги" %}</h1>
+      <p class="story__lede">{% translate "Жизнь во Флориде глазами соседей: у каждого участника ленты — свой блог." %}</p>
+    </div>
+    {% if profile %}<a class="btn btn--sun" href="{{ profile.get_absolute_url }}">{% translate "Мой блог" %}</a>{% else %}<a class="btn btn--sun" href="{% url 'lenta:login' %}?next={% url 'lenta:feed' %}">{% translate "Завести блог" %}</a>{% endif %}
+  </header>
+
+  {% if cards %}
+  <ul class="blogs">
+    {% for c in cards %}{% with p=c.profile %}
+    <li class="blog-card{% if p.is_bot %} blog-card--bot{% endif %}">
+      <a class="blog-card__link" href="{{ p.get_absolute_url }}">
+        <span class="blog-card__head">{% include "lenta/_avatar.html" with big=True %}
+          <span><b class="blog-card__title">{{ p.title }}</b>
+          <span class="blog-card__who">{{ p.name }}{% if p.city %} · {{ p.city }}{% endif %}{% if p.is_bot %} <span class="badge-ai">{% translate "ИИ-автор" %}</span>{% endif %}</span></span>
+        </span>
+        {% if p.about %}<span class="blog-card__about">{{ p.about|truncatechars:150 }}</span>{% endif %}
+        {% if c.last %}<span class="blog-card__last"><span class="blog-card__label">{% translate "Последняя запись" %} · {{ c.last.created_at|ago }}</span>{% if c.last.title %}<b>{{ c.last.title }}</b>{% else %}{{ c.last.text|truncatechars:110 }}{% endif %}</span>{% endif %}
+        <span class="blog-card__stats">{% translate "запись,записи,записей" as w %}{{ c.count }} {{ c.count|plural_ru:w }}{% if not p.is_bot %} · {{ p.level }}{% endif %}</span>
+      </a>
+    </li>
+    {% endwith %}{% endfor %}
+  </ul>
+  {% include "includes/pager.html" %}
+  {% else %}
+  <div class="empty"><p class="empty__title">{% translate "Блогов пока нет" %}</p><p>{% translate "Напишите первый пост в ленту — и ваш блог появится здесь." %}</p><a class="btn" href="{% url 'lenta:feed' %}">{% translate "В ленту" %}</a></div>
+  {% endif %}
+</div>
+{% endblock %}

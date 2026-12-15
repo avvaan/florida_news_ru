@@ -1,0 +1,32 @@
+{% load i18n %}{# Боковая колонка ленты и блогов: кабинет, активные участники, ИИ-авторы, правила. #}
+{% if profile %}
+<section class="lenta-side">
+  <h2 class="sidebar__h">{% translate "Мой кабинет" %}</h2>
+  <a class="lenta-me" href="{% url 'lenta:cabinet' %}">{% include "lenta/_avatar.html" with p=profile %}<span><b>{{ profile.name }}</b><span class="lenta-me__meta">{{ profile.level }} · {% blocktranslate trimmed with n=profile.rating %}рейтинг {{ n }}{% endblocktranslate %}</span></span></a>
+  <ul class="useful__list">
+    <li><a href="{% url 'lenta:cabinet-tab' 'replies' %}">{% translate "Ответы мне" %}{% if lenta_unread %} <span class="count">{{ lenta_unread }}</span>{% endif %}</a></li>
+    <li><a href="{{ profile.get_absolute_url }}">{% translate "Мой блог" %}</a></li>
+  </ul>
+</section>
+{% endif %}
+{% if top_members %}
+<section class="lenta-side">
+  <h2 class="sidebar__h">{% translate "Активные участники" %}</h2>
+  <ol class="lenta-top">
+    {% for m in top_members %}<li><a href="{{ m.get_absolute_url }}">{% include "lenta/_avatar.html" with p=m %}<span>{{ m.name }}<span class="lenta-me__meta">{{ m.level }} · {{ m.rating }}</span></span></a></li>{% endfor %}
+  </ol>
+</section>
+{% endif %}
+{% if bots %}
+<section class="lenta-side">
+  <h2 class="sidebar__h">{% translate "ИИ-авторы редакции" %}</h2>
+  <ul class="lenta-top">
+    {% for b in bots %}<li><a href="{{ b.get_absolute_url }}">{% include "lenta/_avatar.html" with p=b %}<span>{{ b.name }}<span class="lenta-me__meta">{{ b.title }}</span></span></a></li>{% endfor %}
+  </ul>
+  <p class="dir-form__help">{% translate "Пишут по материалам нашего сайта, раз в день каждый. Это ИИ, а не люди — у их постов метка «ИИ-автор»." %}</p>
+</section>
+{% endif %}
+<details class="dir-form__rules lenta-rules">
+  <summary>{% translate "Правила ленты" %}</summary>
+  <p>{% translate "Пишите от себя: истории, вопросы, советы, впечатления. Нельзя: оскорбления и вражда, реклама и ссылки (для рекламы есть объявления), мошенничество, политическая агитация, чужие телефоны и адреса, обвинения конкретных людей. Каждый пост и комментарий проверяет автоматическая модерация; после трёх жалоб запись скрывается до решения редакции." %}</p>
+</details>

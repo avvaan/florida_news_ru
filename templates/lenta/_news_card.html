@@ -1,0 +1,19 @@
+{% load i18n news_extras %}{# Новость в ленте. item — Article с аннотациями lenta_likes_count, comments_count, liked. #}
+<article class="post-card post-card--news" id="n-{{ item.pk }}">
+  <div class="byline">
+    <span class="ava ava--news" aria-hidden="true"><svg class="i"><use href="#i-mark"/></svg></span>
+    <p class="byline__who"><span class="byline__name">{% translate "Новости TutFlorida" %}</span>
+      <span class="byline__meta"><time datetime="{{ item.published_at|date:'c' }}">{{ item.published_at|ago }}</time>{% if item.region and not item.region.is_statewide %} · {{ item.region.tr.name }}{% endif %}{% if item.topic %} · <a href="{{ item.topic.get_absolute_url }}">{{ item.topic.tr.short_name }}</a>{% endif %}</span></p>
+  </div>
+  <a class="news-card" href="{{ item.get_absolute_url }}">
+    <img class="news-card__img" src="{% cover item '640' %}" alt="" width="640" height="360" loading="lazy" decoding="async">
+    <span class="news-card__body">
+      <b class="news-card__title">{% if item.urgent_now %}<span class="flag">{% translate "Срочно" %}</span> {% endif %}{{ item.tr.title }}</b>
+      <span class="news-card__teaser">{{ item.tr.teaser }}</span>
+    </span>
+  </a>
+  <div class="post-card__actions">
+    {% include "lenta/_like.html" with kind="news" pk=item.pk count=item.lenta_likes_count liked=item.liked %}
+    <a class="react__btn" href="{{ item.get_absolute_url }}#comments"><svg class="i" aria-hidden="true"><use href="#i-comment"/></svg><span>{% if item.comments_count %}{{ item.comments_count }}{% else %}{% translate "Обсудить" %}{% endif %}</span></a>
+  </div>
+</article>

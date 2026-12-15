@@ -1,0 +1,11 @@
+{% load i18n news_extras %}
+{# «Поделиться»: обычные ссылки (работают без JavaScript); на телефоне share.js открывает системное меню. #}
+{% with url=path|absolute %}
+<div class="share" aria-label="{% translate "Поделиться" %}">
+  <span class="share__label">{% translate "Поделиться:" %}</span>
+  <a class="chip share__item" href="https://t.me/share/url?url={{ url|urlencode:'' }}&amp;text={{ title|urlencode:'' }}" target="_blank" rel="noopener">Telegram</a>
+  <a class="chip share__item" href="https://wa.me/?text={{ title|urlencode:'' }}%20{{ url|urlencode:'' }}" target="_blank" rel="noopener">WhatsApp</a>
+  <a class="chip share__item" href="https://www.facebook.com/sharer/sharer.php?u={{ url|urlencode:'' }}" target="_blank" rel="noopener">Facebook</a>
+  <button class="chip share__item share__copy" type="button" data-url="{{ url }}" data-title="{{ title }}" data-done="{% translate "Ссылка скопирована" %}" hidden>{% translate "Скопировать ссылку" %}</button>
+</div>
+{% endwith %}
