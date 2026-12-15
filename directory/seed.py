@@ -42,7 +42,23 @@ BUSINESS_CATEGORIES = [
     ("zhivotnye", "Животные: груминг, ветеринары, зоотовары", "Груминг, ветеринарные клиники, зоомагазины и передержка.", "PetStore", 14),
     ("pereezd", "Переезд и доставка", "Переезды, перевозка машин, посылки.", "MovingCompany", 15),
     ("drugoe", "Другие услуги", "Всё, что не вошло в другие категории.", "LocalBusiness", 16),
+    ("psihologi", "Психологи и психотерапевты",
+     "Психологи, психотерапевты и семейные консультанты, которые ведут приём по-русски или по-украински.",
+     "MedicalBusiness", 3),
+    ("finansy", "Финансы и ипотека", "Ипотечные брокеры, кредиты, финансовые консультанты и пенсионные планы.",
+     "FinancialService", 6),
+    ("organizacii", "Общественные организации и СМИ",
+     "Землячества и культурные центры, помощь Украине, клубы, русскоязычные газеты, журналы и радио.", "NGO", 16),
 ]
+
+# Украинские названия категорий, добавленных после перевода справочника
+BUSINESS_CATEGORIES_UK = {
+    "psihologi": ("Психологи та психотерапевти",
+                  "Психологи, психотерапевти та сімейні консультанти, які приймають російською або українською."),
+    "finansy": ("Фінанси та іпотека", "Іпотечні брокери, кредити, фінансові консультанти та пенсійні плани."),
+    "organizacii": ("Громадські організації та ЗМІ",
+                    "Земляцтва й культурні центри, допомога Україні, клуби, російськомовні газети, журнали та радіо."),
+}
 
 # category slug -> [(name, url, phone, description, guide slug, order)]
 LINKS = {
@@ -217,7 +233,7 @@ def apply_business_updates(apps, schema_editor, filename):
     """Обновления справочника: {"match": "существующее название"} дополняет запись, иначе создаётся новая.
 
     В объекте — только поля, которые нужно задать: name, category, region, city, description, languages,
-    address, phone, url, hours, active, recommended, note.
+    address, phone, url, email (не показывается на сайте), hours, active, recommended, note.
     """
     import json
     from pathlib import Path
@@ -229,7 +245,7 @@ def apply_business_updates(apps, schema_editor, filename):
     fields = {"name": "name", "description": "description", "languages": "languages", "address": "address",
               "phone": "phone", "url": "url", "hours": "hours", "city": "city", "active": "is_active",
               "recommended": "is_recommended", "note": "editor_note", "guide": "guide_slug",
-              "specialty": "specialty"}
+              "specialty": "specialty", "email": "email"}
     for row in rows:
         names = [n for n in (row.get("match"), row.get("name")) if n]
         item = Listing.objects.filter(name__in=names).first()
@@ -325,3 +341,13 @@ def import_research_wave(filename):
     def forwards(apps, schema_editor):
         apply_business_updates(apps, schema_editor, filename)
     return forwards
+
+
+def import_research_dec2026(apps, schema_editor):
+    """Ресёрч 15.12.2026: новые рубрики (психологи, финансы, организации и СМИ), ~440 новых записей
+    (непроверенные скрыты, причина в заметке) и e-mail для уже опубликованных бизнесов."""
+    import_batch2_categories(apps)
+    Category = apps.get_model("directory", "Category")
+    for slug, (name_uk, description_uk) in BUSINESS_CATEGORIES_UK.items():
+        Category.objects.filter(slug=slug, name_uk="").update(name_uk=name_uk, description_uk=description_uk)
+    apply_business_updates(apps, schema_editor, "businesses_2026_12_research.json")

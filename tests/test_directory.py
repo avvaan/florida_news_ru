@@ -29,7 +29,7 @@ def all_pages(client, url: str) -> str:
 
 def test_seeded_categories_and_st_nina_church():
     assert Category.objects.filter(kind="links").count() == 9
-    assert Category.objects.filter(kind="business").count() == 21
+    assert Category.objects.filter(kind="business").count() == 24
     church = Listing.objects.get(category__slug="cerkvi", url="https://www.stninaorlando.org/")
     assert church.is_recommended
     assert church.region.slug == "orlando" and "Hanging Moss" in church.address
@@ -159,7 +159,8 @@ def test_orthodox_parishes_batch(client):
     from directory.models import Listing
 
     churches = Listing.objects.filter(category__slug="cerkvi")
-    first = churches.exclude(editor_note__contains="Ресёрч 25.11.2026")  # первые приходы (ноябрь-2026 пакеты — отдельно)
+    # первые приходы (пакеты ноября и декабря 2026 — отдельно)
+    first = churches.exclude(editor_note__contains="Ресёрч 25.11.2026").exclude(editor_note__contains="Ресёрч 15.12.2026")
     assert first.filter(is_active=True).count() == 11  # Святая Нина + 10 приходов
     assert not churches.get(name__contains="Григория Богослова").is_active  # без адреса — скрыт
     html = client.get("/links/cerkvi/").content.decode()
@@ -256,7 +257,8 @@ def test_research_waves_imported(client):
 
     data = Path(__file__).parents[1] / "directory/data"
     # записи, которые позже дополнила другая партия (по полю match), в базе уже в новой редакции
-    superseded = {row["match"] for row in json.loads((data / "businesses_2026_12_auto.json").read_text()) if "match" in row}
+    superseded = {row["match"] for name in ("businesses_2026_12_auto.json", "businesses_2026_12_research.json")
+                  for row in json.loads((data / name).read_text()) if "match" in row and set(row) != {"match", "email"}}
     for path in sorted(data.glob("businesses_2026_11_res_*.json")):
         for row in json.loads(path.read_text()):
             if row["name"] in superseded:
@@ -267,6 +269,49 @@ def test_research_waves_imported(client):
             if row["active"]:
                 assert row["phone"] or row["url"], row["name"]  # без контактов не публикуем
 
+
+def test_research_dec2026_imported(client):
+    """Ресёрч 15.12.2026: новые записи в базе со своей видимостью; e-mail в открытом репозитории не хранится."""
+    import json
+    from pathlib import Path
+
+    from directory.models import Listing
+
+    rows = json.loads((Path(__file__).parents[1] / "directory/data/businesses_2026_12_research.json").read_text())
+    new = [row for row in rows if "category" in row]
+    assert len(new) > 400 and not any("email" in row for row in rows)
+    for row in new:
+        item = Listing.objects.get(category__slug=row["category"], name=row["name"])
+        assert item.is_active == row["active"], row["name"]
+        assert item.editor_note.startswith("Ресёрч 15.12.2026"), row["name"]
+        if row["active"]:
+            assert row["phone"] or row["url"], row["name"]
+    assert Category.objects.get(slug="psihologi").name_uk == "Психологи та психотерапевти"
+    assert "Психологи и психотерапевты" in client.get("/links/").content.decode()
+
+
+def test_import_listing_emails(tmp_path):
+    """E-mail из файла редакции: по точному названию, заполненный не трогаем без --force, мусор пропускаем."""
+    import json
+
+    from django.core.management import call_command
+
+    from directory.models import Listing
+
+    first, second = Listing.objects.filter(category__kind="business")[:2]
+    Listing.objects.filter(pk=second.pk).update(email="old@example.org")
+    path = tmp_path / "emails.json"
+    path.write_text(json.dumps([
+        {"name": first.name, "email": "Info@Example.com"}, {"name": second.name, "email": "new@example.org"},
+        {"name": "Нет такой записи", "email": "x@example.org"}, {"name": first.name, "email": "не почта"},
+    ]))
+    call_command("import_listing_emails", str(path))
+    first.refresh_from_db()
+    second.refresh_from_db()
+    assert first.email == "info@example.com" and second.email == "old@example.org"
+    call_command("import_listing_emails", str(path), force=True)
+    second.refresh_from_db()
+    assert second.email == "new@example.org"
 
 def test_category_region_pages(client):
     """/links/<категория>/<регион>/ — своя индексируемая страница под запрос «русский стоматолог в Майами»."""
