@@ -21,7 +21,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_POST
 
-from . import conf
+from . import conf, imap
 from .backend import smtp_for
 from .forms import ComposeForm, SettingsForm, TestSendForm
 from .imap import Mailbox, MailError, build_reply, compose
@@ -70,6 +70,17 @@ def not_ready(request):
         messages.warning(request, "Почта ещё не настроена: укажите адрес, пароль и IMAP-сервер.")
         return redirect("admin:inbox-settings")
     raise PermissionDenied("Почта не настроена")
+
+
+def load_message(ms, folder: str, uid: int):
+    """Письмо без отметки «прочитано»: из кэша, если его только что открывали, иначе с сервера."""
+    raw = imap.cached_raw(ms, folder, uid)
+    if raw is not None:
+        return imap.parse(raw, uid=uid, folder=folder)
+    with Mailbox(ms) as box:
+        msg = box.fetch(folder, uid, mark_seen=False)
+    imap.remember_raw(ms, folder, uid, msg.raw)
+    return msg
 
 
 def remember_unseen(box: Mailbox) -> None:
@@ -123,10 +134,16 @@ def mail_message(request, admin_site, uid: int):
     try:
         with Mailbox(ms) as box:
             msg = box.fetch(folder, uid, mark_seen=True)
+            if msg.was_unseen:
+                imap.note_read(ms, folder)
             folders = box.folders(counts=False)
+            if msg.was_unseen and imap.cached_folders(ms) is not None:
+                remember_unseen(box)
     except MailError as exc:
         messages.error(request, str(exc))
         return redirect(list_url(folder))
+    # рамка с HTML, вложения, ответ и пересылка возьмут письмо отсюда, без второго похода на сервер
+    imap.remember_raw(ms, folder, uid, msg.raw)
     images = request.GET.get("images") == "1"
     remote = bool(msg.html and re.search(r"""(?i)<img[^>]+src=["']?https?:""", msg.html))
     current = next((f for f in folders if f.name == folder), None)
@@ -161,8 +178,7 @@ def mail_html(request, admin_site, uid: int):
         raise Http404
     folder = folder_param(request)
     try:
-        with Mailbox(ms) as box:
-            msg = box.fetch(folder, uid, mark_seen=False)
+        msg = load_message(ms, folder, uid)
     except MailError as exc:
         return HttpResponse(htmllib.escape(str(exc)), content_type="text/plain; charset=utf-8", status=502)
     body = msg.html or ""
@@ -196,8 +212,7 @@ def mail_attachment(request, admin_site, uid: int, index: int):
         raise Http404
     folder = folder_param(request)
     try:
-        with Mailbox(ms) as box:
-            raw = box.raw(folder, uid)
+        raw = load_message(ms, folder, uid).raw
     except MailError as exc:
         messages.error(request, str(exc))
         return redirect(message_url(folder, uid))
@@ -220,8 +235,7 @@ def mail_eml(request, admin_site, uid: int):
         raise Http404
     folder = folder_param(request)
     try:
-        with Mailbox(ms) as box:
-            raw = box.raw(folder, uid)
+        raw = load_message(ms, folder, uid).raw
     except MailError as exc:
         messages.error(request, str(exc))
         return redirect(message_url(folder, uid))
@@ -252,6 +266,7 @@ def mail_action(request, admin_site):
         messages.warning(request, "Отметьте письма и выберите действие.")
         return redirect(back)
     n = len(uids)
+    imap.forget_folders(ms)
     leaves = action in {"trash", "delete", "archive", "spam", "inbox", "move"}
     try:
         with Mailbox(ms) as box:
@@ -282,8 +297,11 @@ def mail_action(request, admin_site):
                     dest = target.name
                 box.move(folder, uids, dest)
                 text = f"Перенесено в «{dest}»"
+            imap.forget_folders(ms)
+            box.folders(fresh=True)
             remember_unseen(box)
     except MailError as exc:
+        imap.forget_folders(ms)
         messages.error(request, str(exc))
         return redirect(back)
     messages.success(request, f"{text}: {n}")
@@ -310,8 +328,7 @@ def mail_compose(request, admin_site):
     original = None
     if mode and uid and ms.can_read:
         try:
-            with Mailbox(ms) as box:
-                original = box.fetch(folder, uid, mark_seen=False)
+            original = load_message(ms, folder, uid)
         except MailError as exc:
             messages.error(request, str(exc))
             return redirect(list_url(folder))
@@ -368,6 +385,7 @@ def after_send(request, ms, msg, original, mode, folder, uid) -> None:
                 box.set_flag(folder, [uid], "\\Answered")
     except MailError as exc:
         messages.warning(request, f"Письмо ушло, но ящик не обновился: {exc}")
+    imap.forget_folders(ms)
 
 
 # --- настройки ------------------------------------------------------------------------------------------
@@ -406,6 +424,8 @@ def mail_settings(request, admin_site):
             if form.is_valid():
                 ms = form.save()
                 conf.forget()
+                imap.drop_pool()
+                imap.forget_folders(ms)
                 if ms.address and ms.has_password and not ms.password:
                     messages.error(request, "Сохранённый пароль не расшифровывается (сменился ключ сайта) — "
                                    "введите его заново.")
