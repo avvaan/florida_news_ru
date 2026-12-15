@@ -43,9 +43,9 @@ class EventSerializer(serializers.ModelSerializer):
                   "address", "city", "region", "price", "url", "organizer", "language",
                   "image", "image_url", "image_file", "image_caption", "image_credit", "image_remove",
                   "image_status", "contact_name", "contact_email", "violation", "reason", "public_reason",
-                  "created_at", "moderated_at", "page_url"]
+                  "created_at", "moderated_at", "organizer_notified_at", "page_url"]
         read_only_fields = ["slug", "image_status", "violation", "reason", "public_reason", "created_at",
-                            "moderated_at"]
+                            "moderated_at", "organizer_notified_at"]
         extra_kwargs = {
             "status": {"required": False, "help_text": "approved — сразу на сайте (по умолчанию), pending — "
                                                        "на проверку ИИ, rejected — снято"},
@@ -443,3 +443,14 @@ class HintSerializer(serializers.ModelSerializer):
         fields = ["id", "title", "summary", "region", "topic", "status", "story", "created_at", "confirmed_at",
                   "updated_at"]
         read_only_fields = ["story", "created_at", "confirmed_at", "updated_at"]
+
+
+class NotifyPublishedSerializer(serializers.Serializer):
+    email = serializers.EmailField(required=False, allow_blank=True,
+                                   help_text="Куда отправить; без него — на e-mail из заявки")
+    force = serializers.BooleanField(required=False, default=False, help_text="Отправить ещё раз, если уже уходило")
+
+
+class NotifyPublishedResultSerializer(serializers.Serializer):
+    sent_to = serializers.EmailField()
+    notified_at = serializers.DateTimeField()
