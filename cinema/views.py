@@ -5,9 +5,11 @@ from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.translation import gettext as _, ngettext
+from django.utils.translation import gettext as _
+from django.utils.translation import ngettext
 from django.views.decorators.cache import never_cache
 
+from core import honeypot
 from core.i18n import current_language
 from livemusic.models import City, Region
 from livemusic.views import ip_hash
@@ -94,7 +96,7 @@ def film_list(request):
 def submit(request):
     form = CinemaSubmitForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        if form.cleaned_data.get("company"):  # ловушка для ботов: им молча «спасибо»
+        if honeypot.tripped(form):  # ловушка для ботов: им молча «спасибо»
             return redirect("cinema:submit-done")
         key = ip_hash(request, "cinema-submit")
         recent = Cinema.objects.filter(ip_hash=key, created_at__gte=timezone.now() - timedelta(hours=24))
@@ -119,7 +121,7 @@ def _report(request, *, film=None, cinema=None):
     if request.method == "POST":
         form = ReportForm(request.POST, reasons=reasons)
         if form.is_valid():
-            if not form.cleaned_data.get("company"):
+            if not honeypot.tripped(form):
                 key = ip_hash(request, "cinema-report")
                 recent = Report.objects.filter(ip_hash=key, created_at__gte=timezone.now() - timedelta(hours=24))
                 if recent.count() < MAX_REPORTS_PER_IP_PER_DAY:

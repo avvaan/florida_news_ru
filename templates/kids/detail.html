@@ -75,7 +75,7 @@
       {% else %}
       <form class="dir-form__form" method="post" action="{{ club.get_report_url }}">
         {% csrf_token %}
-        <div class="dir-form__trap" aria-hidden="true"><label for="id_company">{% translate "Компания" %}</label>{{ report_form.company }}</div>
+        <div class="dir-form__trap" aria-hidden="true"><label for="id_leave_blank">{% translate "Оставьте это поле пустым" %}</label>{{ report_form.leave_blank }}</div>
         <fieldset class="dir-form__field kids-report__reasons"><legend>{{ report_form.reason.label }}</legend>{{ report_form.reason }}</fieldset>
         {% include "classifieds/_field.html" with field=report_form.comment %}
         {% include "classifieds/_field.html" with field=report_form.contact %}

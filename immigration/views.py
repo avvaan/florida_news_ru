@@ -11,6 +11,7 @@ from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
+from core import honeypot
 from core.i18n import current_language
 from inbox.conf import email_ready
 
@@ -68,7 +69,7 @@ def page(request):
         if not allowed:
             raise Http404
         if form.is_valid():
-            if form.cleaned_data.get("company"):  # ловушка для ботов
+            if honeypot.tripped(form):  # ловушка для ботов
                 return redirect("immigration:page")
             if need_email:
                 email = form.cleaned_data["email"]
@@ -124,7 +125,7 @@ def login_start(request):
     form = LoginForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         email = accounts.normalize(form.cleaned_data["email"])
-        if form.cleaned_data.get("company"):  # ловушка для ботов
+        if honeypot.tripped(form):  # ловушка для ботов
             return redirect("immigration:login-code")
         if accounts.is_staff_email(email):
             # Сотрудники входят через админку. Отвечаем так же, как всем, — чтобы по форме нельзя было узнать,

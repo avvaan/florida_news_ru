@@ -1,9 +1,10 @@
 import re
 
 from django import forms
-from django.utils.translation import gettext as _, gettext_lazy, gettext_noop
+from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy, gettext_noop
 
-from core import geo, images
+from core import geo, honeypot, images
 
 from .models import MAX_PHOTOS, Ad, Category, Report
 from .places import is_florida_zip
@@ -65,9 +66,7 @@ class AdForm(forms.ModelForm):
     photos = MultipleFileField(
         label=gettext_lazy("Фото"), required=False,
     )
-    company = forms.CharField(required=False, widget=forms.TextInput(attrs={
-        "autocomplete": "off", "tabindex": "-1",
-    }))  # ловушка для ботов: поле скрыто, человек его не заполняет
+    leave_blank = honeypot.field()  # ловушка для ботов: поле скрыто, человек его не заполняет
     agree = forms.BooleanField(
         label=gettext_lazy("Объявление моё, данные верны, с правилами согласен. Понимаю, что контакты увидят посетители сайта"),
     )

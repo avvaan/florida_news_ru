@@ -113,7 +113,7 @@ def test_register_taken_login_honeypot_and_daily_limit(client):
     member(login="olga.t")
     resp = client.post("/lenta/registraciya/", REG)
     assert "занят" in resp.content.decode()
-    client.post("/lenta/registraciya/", {**REG, "login": "bot1", "company": "Spam LLC"})
+    client.post("/lenta/registraciya/", {**REG, "login": "bot1", "leave_blank": "Spam LLC"})
     assert not Profile.objects.filter(login="bot1").exists()
     for i in range(5):
         client.post("/lenta/registraciya/", {**REG, "login": f"user{i}", "name": f"Участник {i}"})

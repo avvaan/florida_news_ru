@@ -198,7 +198,7 @@ def test_validation_dates_and_image(client):
     assert "Последний день раньше первого" in resp.content.decode()
     bad = SimpleUploadedFile("poster.jpg", b"not an image", content_type="image/jpeg")
     assert "Не получилось открыть картинку" in post(client, image=bad).content.decode()
-    assert post(client, company="spam").status_code == 200
+    assert post(client, leave_blank="spam").status_code == 200
     assert not Event.objects.exists()
 
 

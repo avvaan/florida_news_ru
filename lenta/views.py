@@ -17,15 +17,27 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from comments.models import Comment as NewsComment
+from core import honeypot
 from directory.views import ip_hash
 from immigration import accounts
 from inbox.conf import email_ready
 from news.models import Article, Region
 
-from . import feed as feed_mod
 from . import auth, moderation, rating
-from .forms import (CodeForm, CommentForm, EmailAddForm, LoginForm, PasswordLoginForm, PostForm, ProfileForm,
-                    RecoverForm, RegisterForm, SetLoginForm, SetupForm)
+from . import feed as feed_mod
+from .forms import (
+    CodeForm,
+    CommentForm,
+    EmailAddForm,
+    LoginForm,
+    PasswordLoginForm,
+    PostForm,
+    ProfileForm,
+    RecoverForm,
+    RegisterForm,
+    SetLoginForm,
+    SetupForm,
+)
 from .models import Like, Post, PostComment, PostImage, Profile, Status
 
 SESSION_EMAIL = "lenta_login_email"
@@ -480,7 +492,7 @@ def login_start(request):
         email = accounts.normalize(form.cleaned_data["email"])
         request.session[SESSION_NEXT] = nxt
         request.session[SESSION_EMAIL_SHOWN] = email
-        if form.cleaned_data.get("company"):  # ловушка для ботов
+        if honeypot.tripped(form):  # ловушка для ботов
             return redirect("lenta:login-code")
         if accounts.is_staff_email(email):
             # Сотрудники входят через админку; отвечаем как всем, письмо не отправляем.
@@ -508,7 +520,7 @@ def register(request):
         return redirect(nxt)
     form = RegisterForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        if form.cleaned_data.get("company"):  # ловушка для ботов: делаем вид, что всё прошло
+        if honeypot.tripped(form):  # ловушка для ботов: делаем вид, что всё прошло
             return redirect("lenta:feed")
         if not auth.signups_left(request):
             form.add_error(None, _("С этого адреса сегодня уже регистрировались несколько раз. Попробуйте завтра."))
@@ -550,7 +562,7 @@ def recover(request):
             profile = Profile.objects.filter(login=auth.normalize(value)).select_related("user").first()
             email = accounts.normalize(profile.user.email) if profile and profile.user.email else ""
         request.session[SESSION_EMAIL_SHOWN] = auth.mask_email(email) if email else _("ваш e-mail")
-        bad = (form.cleaned_data.get("company") or profile is None or not email or profile.is_bot
+        bad = (honeypot.tripped(form) or profile is None or not email or profile.is_bot
                or accounts.is_staff_email(email))
         if bad:
             # Отвечаем как всем: по ответу нельзя узнать, есть ли такой логин и привязан ли e-mail.

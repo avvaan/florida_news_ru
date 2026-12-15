@@ -367,7 +367,7 @@ def test_owner_update_goes_to_editor_and_applies(client, admin_client):
     assert not item.is_active
     # бот, заполнивший скрытое поле, получает «спасибо», но правка не сохраняется
     other = Listing.objects.active().filter(category__slug="krasota").first()
-    client.post(other.get_update_url(), {**data, "company": "spam"})
+    client.post(other.get_update_url(), {**data, "leave_blank": "spam"})
     assert not ListingUpdate.objects.filter(listing=other).exists()
 
 

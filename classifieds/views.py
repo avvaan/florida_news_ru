@@ -2,15 +2,27 @@ import math
 
 from django.core.cache import cache
 from django.core.paginator import Paginator
-from django.db.models import Case, Count, ExpressionWrapper, F, FloatField, IntegerField, Max, Prefetch, Value, When
+from django.db.models import (
+    Case,
+    Count,
+    ExpressionWrapper,
+    F,
+    FloatField,
+    IntegerField,
+    Max,
+    Prefetch,
+    Value,
+    When,
+)
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.utils.translation import gettext as _, gettext_noop
+from django.utils.translation import gettext as _
+from django.utils.translation import gettext_noop
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from core import geo
+from core import geo, honeypot
 from directory.views import ip_hash
 from news.models import Region
 
@@ -200,7 +212,7 @@ def submit(request):
         initial["category"] = Category.objects.exclude(parent=None).filter(slug=slug).first()
     form = AdForm(request.POST or None, request.FILES or None, initial=initial)
     if request.method == "POST" and form.is_valid():
-        if form.cleaned_data.get("company"):  # бот заполнил скрытое поле — делаем вид, что всё хорошо
+        if honeypot.tripped(form):  # бот заполнил скрытое поле — делаем вид, что всё хорошо
             return render(request, "classifieds/manage.html", {"ad": None})
         key = ip_hash(request)
         if Ad.objects.since(24).filter(ip_hash=key).count() >= moderation.MAX_PER_IP_PER_DAY:

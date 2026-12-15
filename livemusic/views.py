@@ -10,6 +10,7 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 
+from core import honeypot
 from core.i18n import current_language
 
 from . import filters, models, seo
@@ -105,7 +106,7 @@ def venue_list(request):
 def submit(request):
     form = VenueSubmitForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        if form.cleaned_data.get("company"):  # ловушка для ботов: им молча «спасибо»
+        if honeypot.tripped(form):  # ловушка для ботов: им молча «спасибо»
             return redirect("livemusic:submit-done")
         key = ip_hash(request, "livemusic-submit")
         recent = Venue.objects.filter(ip_hash=key, created_at__gte=timezone.now() - timedelta(hours=24))
@@ -129,7 +130,7 @@ def report(request, slug):
     if request.method == "POST":
         form = ReportForm(request.POST)
         if form.is_valid():
-            if not form.cleaned_data.get("company"):
+            if not honeypot.tripped(form):
                 key = ip_hash(request, "livemusic-report")
                 recent = VenueReport.objects.filter(ip_hash=key,
                                                     created_at__gte=timezone.now() - timedelta(hours=24))

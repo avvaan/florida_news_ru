@@ -135,7 +135,7 @@ def test_submit_form_creates_draft_and_guards(client):
     assert item.occasion_codes == ["delovaya-vstrecha", "svidanie"] and item.ip_hash
     html = client.post("/gde-poest/dobavit/", {**FORM, "website": "", "description": "коротко"}).content.decode()
     assert "Укажите хотя бы одну ссылку или телефон" in html and "чуть подробнее" in html
-    client.post("/gde-poest/dobavit/", {**FORM, "company": "spam"})
+    client.post("/gde-poest/dobavit/", {**FORM, "leave_blank": "spam"})
     assert Restaurant.objects.count() == 1
 
 

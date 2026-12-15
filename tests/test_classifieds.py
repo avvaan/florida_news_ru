@@ -419,7 +419,7 @@ def test_filters_and_zip_ordering(client):
 
 def test_honeypot_and_ip_limit(client):
     with mock.patch.object(ai, "get_client") as get_client:
-        resp = post(client, company="Spam LLC")
+        resp = post(client, leave_blank="Spam LLC")
     assert resp.status_code == 200 and not Ad.objects.exists() and not get_client.called
     for n in range(moderation.MAX_PER_IP_PER_DAY):
         submit(client, title=f"Разные вещи номер {n}", ip="192.0.2.5", telegram=f"user_{n}x", phone="")

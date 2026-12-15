@@ -2,6 +2,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 
+from core import honeypot
 from core.i18n import only_language
 from directory.views import ip_hash
 from news import featured
@@ -52,7 +53,7 @@ event_detail.page_language = _detail_language
 def submit(request):
     form = EventForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():
-        if form.cleaned_data.get("company"):  # бот заполнил скрытое поле — делаем вид, что всё хорошо
+        if honeypot.tripped(form):  # бот заполнил скрытое поле — делаем вид, что всё хорошо
             return render(request, "events/submit_done.html", {"event": None})
         key = ip_hash(request)
         if Event.objects.since(24).filter(ip_hash=key).count() >= moderation.MAX_PER_IP_PER_DAY:

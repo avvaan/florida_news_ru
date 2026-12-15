@@ -389,7 +389,7 @@ def test_submit_form_validation_other_city_bot_and_limit(client):
     assert not Venue.objects.exists()
     client.post("/zhivaya-muzyka/dobavit/", {**FORM, "city_choice": "other", "city_other": "Deltona"})
     assert Venue.objects.get().city is None and "Deltona" in Venue.objects.get().editor_note
-    client.post("/zhivaya-muzyka/dobavit/", {**FORM, "company": "spam"})  # ловушка для ботов
+    client.post("/zhivaya-muzyka/dobavit/", {**FORM, "leave_blank": "spam"})  # ловушка для ботов
     assert Venue.objects.count() == 1
     for n in range(5):
         client.post("/zhivaya-muzyka/dobavit/", {**FORM, "name": f"Бар {n}"})
@@ -408,7 +408,7 @@ def test_report_creates_record(client, catalog):
     report = VenueReport.objects.get()
     assert report.venue == venue and report.reason == "schedule" and report.ip_hash
     assert "Спасибо! Редакция проверит карточку." in page(client, resp["Location"])
-    client.post(venue.get_report_url(), {"reason": "error", "company": "bot"})
+    client.post(venue.get_report_url(), {"reason": "error", "leave_blank": "bot"})
     assert VenueReport.objects.count() == 1
     assert client.get(catalog["draft"].get_report_url()).status_code == 404
 

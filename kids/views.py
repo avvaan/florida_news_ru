@@ -14,6 +14,7 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 
+from core import honeypot
 from core.i18n import is_uk, only_language
 
 from . import filters, seo
@@ -144,7 +145,7 @@ def report(request, slug):
         return redirect(club.get_absolute_url() + "#report")
     form = ReportForm(request.POST)
     if form.is_valid():
-        if not form.cleaned_data.get("company"):  # ловушка для ботов: им молча «спасибо»
+        if not honeypot.tripped(form):  # ловушка для ботов: им молча «спасибо»
             key = ip_hash(request, "kids-report")
             recent = ClubReport.objects.filter(ip_hash=key, created_at__gte=timezone.now() - timedelta(hours=24))
             if recent.count() < MAX_REPORTS_PER_IP_PER_DAY:
@@ -159,7 +160,7 @@ def report(request, slug):
 def submit(request):
     form = ClubSubmitForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        if form.cleaned_data.get("company"):
+        if honeypot.tripped(form):
             return redirect("kids:submit-done")
         key = ip_hash(request, "kids-submit")
         recent = Club.objects.filter(ip_hash=key, created_at__gte=timezone.now() - timedelta(hours=24))

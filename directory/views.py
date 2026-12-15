@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 
-from core import geo
+from core import geo, honeypot
 from core.models import SiteSettings
 from guides.models import Guide
 
@@ -168,7 +168,7 @@ def ip_hash(request) -> str:
 def submit(request):
     form = SubmissionForm(request.POST or None, initial={"category": request.GET.get("category")})
     if request.method == "POST" and form.is_valid():
-        if form.cleaned_data.get("company"):  # бот заполнил скрытое поле — делаем вид, что всё хорошо
+        if honeypot.tripped(form):  # бот заполнил скрытое поле — делаем вид, что всё хорошо
             return render(request, "directory/submit_done.html", {"submission": None})
         key = ip_hash(request)
         if Submission.objects.since(24).filter(ip_hash=key).count() >= moderation.MAX_PER_IP_PER_DAY:
@@ -200,7 +200,7 @@ def listing_update(request, slug, pk, item_slug):
     form = ListingUpdateForm(request.POST or None, initial=initial)
     sent = False
     if request.method == "POST" and form.is_valid():
-        if not form.cleaned_data.get("company"):  # ловушка для ботов: им молча «спасибо»
+        if not honeypot.tripped(form):  # ловушка для ботов: им молча «спасибо»
             key = ip_hash(request)
             recent = ListingUpdate.objects.filter(ip_hash=key, created_at__gte=timezone.now() - timedelta(hours=24))
             if recent.count() >= MAX_UPDATES_PER_IP_PER_DAY:

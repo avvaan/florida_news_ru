@@ -108,7 +108,7 @@ def test_duplicate_by_phone_is_rejected(client):
 
 
 def test_honeypot_and_validation(client):
-    resp = post(client, company="spam inc")
+    resp = post(client, leave_blank="spam inc")
     assert resp.status_code == 200 and not Submission.objects.exists()
     resp = post(client, phone="", url="")
     assert "Укажите телефон или сайт" in resp.content.decode() and not Submission.objects.exists()
