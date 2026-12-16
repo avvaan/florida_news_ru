@@ -8,13 +8,13 @@ from unittest import mock
 import pytest
 from django.contrib.auth import get_user_model
 from django.core import mail
-from django.test import override_settings
+from django.test import Client, override_settings
 from django.utils import timezone
 
 from core.models import Page, SiteSettings
 from experts import context_processors, moderation, service, text
 from experts.cabinet import collect_stats
-from experts.models import Answer, Article, ContactClick, Expert, Question, Topic
+from experts.models import Answer, Article, ContactClick, Expert, Invitation, Question, Topic
 from pipeline import ai
 
 pytestmark = pytest.mark.django_db
@@ -118,6 +118,84 @@ def test_expert_logs_in_by_code_without_lenta_profile(client):
     assert 'href="/kabinet/ekspert/"' in client.get("/eksperty/").content.decode()
 
 
+# --- анкета по ссылке ---------------------------------------------------------------------------
+
+def sign_up(client, invitation, **kw):
+    data = {"name": "Анна  Счёт", "headline": "Бухгалтер, Тампа", "email": "Anna@example.com", "consent": "on",
+            "topics": [Topic.objects.get(slug="strahovanie").pk], **kw}
+    return client.post(f"/eksperty/registratsiya/{invitation.token}/", data)
+
+
+def test_specialist_signs_up_by_link(client):
+    SiteSettings.objects.update_or_create(pk=1, defaults={"contact_email": "editor@example.com"})
+    invitation = Invitation.objects.create(note="бухгалтер")
+    link = f"/eksperty/registratsiya/{invitation.token}/"
+    assert "Станьте специалистом" in client.get(link).content.decode()
+    resp = sign_up(client, invitation)
+    assert resp["Location"] == f"{link}kod/"
+    assert not Expert.objects.exists()  # до кода из письма ничего не создаём
+    assert mail.outbox[-1].to == ["anna@example.com"]
+    code = re.search(r"\d{6}", mail.outbox[-1].subject).group()
+
+    assert "Код неверный" in client.post(f"{link}kod/", {"code": "000000" if code != "000000" else "111111"}
+                                         ).content.decode()
+    resp = client.post(f"{link}kod/", {"code": code})
+    assert resp["Location"] == "/kabinet/ekspert/profil/"
+    expert = Expert.objects.get()
+    assert (expert.name, expert.email, expert.is_active) == ("Анна Счёт", "anna@example.com", False)
+    assert expert.user.username == "r:anna@example.com" and expert.joined_at
+    assert [t.slug for t in expert.topics.all()] == ["strahovanie"]
+    page = client.get("/kabinet/ekspert/profil/").content.decode()
+    assert "Кабинет создан" in page and "ещё не открыта для читателей" in page
+    letter = letters("editor@example.com")[-1]
+    assert "Анна Счёт" in letter.subject and f"/admin/experts/expert/{expert.pk}/change/" in letter.body
+
+    invitation.refresh_from_db()
+    assert invitation.expert == expert and not invitation.is_open
+    assert Client().get(link).status_code == 404  # ссылка одноразовая
+    assert Client().get(expert.get_absolute_url()).status_code == 404  # без проверки редакции не видно
+
+
+def test_signup_link_expires_and_unknown_is_closed(client):
+    old = Invitation.objects.create(expires_at=timezone.now() - timedelta(minutes=1))
+    assert sign_up(client, old).status_code == 404
+    assert client.get("/eksperty/registratsiya/net-takoj/").status_code == 404
+    assert mail.outbox == []
+
+
+def test_signup_refuses_staff_and_taken_addresses(client):
+    invitation = Invitation.objects.create()
+    get_user_model().objects.create_superuser("boss", "boss@example.com", "x")
+    make()
+    assert "создать кабинет не получится" in sign_up(client, invitation, email="boss@example.com").content.decode()
+    assert "кабинет уже есть" in sign_up(client, invitation, email="irina@example.com").content.decode()
+    assert sign_up(client, invitation, consent="").status_code == 400
+    assert sign_up(client, invitation, topics=[]).status_code == 400
+    assert mail.outbox == [] and invitation.is_open
+
+
+def test_two_people_cannot_use_one_link():
+    invitation, first, second = Invitation.objects.create(), Client(), Client()
+    codes = []
+    for client, email in ((first, "a@example.com"), (second, "b@example.com")):
+        sign_up(client, invitation, email=email)
+        codes.append(re.search(r"\d{6}", mail.outbox[-1].subject).group())
+    url = f"/eksperty/registratsiya/{invitation.token}/kod/"
+    assert first.post(url, {"code": codes[0]}).status_code == 302
+    assert second.post(url, {"code": codes[1]}).status_code == 404
+    assert [e.email for e in Expert.objects.all()] == ["a@example.com"]
+
+
+def test_admin_creates_link(admin_client):
+    page = admin_client.post("/admin/experts/invitation/add/", {"note": "бухгалтер"}, follow=True).content.decode()
+    invitation = Invitation.objects.get()
+    assert f"/eksperty/registratsiya/{invitation.token}/" in page and "ждёт, действует до" in page
+    assert admin_client.get("/admin/experts/invitation/").status_code == 200
+    expert = make(is_active=False)
+    Invitation.objects.filter(pk=invitation.pk).update(expert=expert, used_at=timezone.now())
+    assert "Новые специалисты ждут проверки" in admin_client.get("/admin/").content.decode()
+
+
 def test_changing_email_in_admin_closes_old_access(admin_client):
     expert = make()
     page = admin_client.get(f"/admin/experts/expert/{expert.pk}/change/")
@@ -131,8 +209,23 @@ def test_changing_email_in_admin_closes_old_access(admin_client):
 
 def test_cabinet_is_closed_for_others(client):
     assert client.get("/kabinet/ekspert/")["Location"].startswith("/lenta/vhod/")
-    client.force_login(get_user_model().objects.create(username="r:x@example.com"))
-    assert client.get("/kabinet/ekspert/").status_code == 404
+    client.force_login(get_user_model().objects.create(username="r:x@example.com", email="x@example.com"))
+    page = client.get("/kabinet/ekspert/")
+    assert page.status_code == 403
+    assert "Вы вошли под другим адресом" in page.content.decode() and "x@example.com" in page.content.decode()
+    resp = client.post("/lenta/vyhod/", {"next": "/kabinet/ekspert/"}, follow=True)
+    assert resp.redirect_chain[-1][0] == "/lenta/vhod/?next=/kabinet/ekspert/"
+
+
+def test_stale_form_explains_itself():
+    client = Client(enforce_csrf_checks=True)
+    site = {"HTTP_HOST": "testserver"}
+    resp = client.post("/lenta/vhod/", {"email": "a@b.com"}, HTTP_REFERER="http://testserver/lenta/vhod/?next=/kabinet/",
+                       **site)
+    assert resp.status_code == 403 and "Страница устарела" in resp.content.decode()
+    assert 'href="http://testserver/lenta/vhod/?next=/kabinet/"' in resp.content.decode()
+    resp = client.post("/lenta/vhod/", {"email": "a@b.com"}, HTTP_REFERER="https://evil.example/x", **site)
+    assert "evil.example" not in resp.content.decode()
 
 
 # --- вопрос --------------------------------------------------------------------------------------

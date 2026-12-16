@@ -275,6 +275,7 @@ def attention_block(conf, pipeline, budget, sources) -> list[dict]:
     from directory.models import Submission
     from events.models import Event
     from experts.models import Article as ExpertArticle
+    from experts.models import Expert
     from experts.models import Question as ExpertQuestion
     from news.models import Article
     from social.models import Hint
@@ -310,6 +311,9 @@ def attention_block(conf, pipeline, budget, sources) -> list[dict]:
 
     asked = ExpertQuestion.objects.filter
     queues = [
+        ("warning", "Новые специалисты ждут проверки",
+         Expert.objects.filter(is_active=False, invitation__used_at__gte=timezone.now() - timedelta(days=30)).count(),
+         admin_url("experts_expert_changelist", "is_active__exact=0")),
         ("warning", "Статьи специалистов ждут проверки", ExpertArticle.objects.exclude(submitted_at=None).count(),
          admin_url("experts_article_changelist", "queue=review")),
         ("warning", "Вопросы специалистам: нет ответа после напоминания",

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Страница устарела" %} — {{ site_name }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block stats %}{% endblock %}
+{% block content %}
+<div class="wrap">
+  <div class="empty empty--page">
+    <p class="empty__title">{% translate "Страница устарела" %}</p>
+    <p>{% translate "Она была открыта давно или до того, как вы вошли на сайт, поэтому форма не отправилась. Откройте страницу заново и повторите." %}</p>
+    <p>{% translate "Если вы писали длинный текст, сначала вернитесь кнопкой «Назад» в браузере и скопируйте его." %}</p>
+    <a class="btn" href="{{ back }}">{% translate "Открыть страницу заново" %}</a>
+  </div>
+</div>
+{% endblock %}
