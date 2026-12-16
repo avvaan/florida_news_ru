@@ -1,0 +1,15 @@
+{% extends "experts/cabinet/base.html" %}
+{% load i18n %}
+{% block cabinet %}
+<p class="dir-form__help">{% blocktranslate trimmed with n=stats.days %}За последние {{ n }} дней, без роботов.{% endblocktranslate %}</p>
+<dl class="ex-nums">
+  <div><dt>{% translate "Просмотры" %}</dt><dd>{{ stats.total }}</dd></div>
+  <div><dt>{% translate "Нажали на телефон" %}</dt><dd>{{ stats.phone }}</dd></div>
+  <div><dt>{% translate "Перешли на сайт" %}</dt><dd>{{ stats.site }}</dd></div>
+  <div><dt>{% translate "Ответов за всё время" %}</dt><dd>{{ stats.answers }}</dd></div>
+</dl>
+<table class="rating__table">
+  <thead><tr><th>{% translate "Страница" %}</th><th>{% translate "Просмотры" %}</th></tr></thead>
+  <tbody>{% for row in stats.pages %}<tr><td><a href="{{ row.url }}">{{ row.title }}</a> <span class="dir-form__help">{% if row.kind == "profile" %}{% translate "ваша страница" %}{% elif row.kind == "article" %}{% translate "статья" %}{% else %}{% translate "ответ" %}{% endif %}</span></td><td>{{ row.views }}</td></tr>{% endfor %}</tbody>
+</table>
+{% endblock %}

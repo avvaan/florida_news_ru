@@ -1,0 +1,19 @@
+{% extends "experts/cabinet/base.html" %}
+{% load i18n news_extras %}
+{% block cabinet %}
+<p><a class="btn" href="{% url 'experts:cabinet-article-new' %}">{% translate "Написать статью" %}</a></p>
+{% for a in articles %}
+<article class="cab-item">
+  <p class="cab-item__meta"><span class="st st--{% if a.status == 'returned' or a.status == 'hidden' %}rejected{% elif a.status == 'review' %}pending{% else %}{{ a.status }}{% endif %}">{{ a.get_status_display }}</span>{% if a.has_revision %} <span class="st st--pending">{% if a.submitted_at %}{% translate "правки на проверке" %}{% else %}{% translate "есть неотправленные правки" %}{% endif %}</span>{% endif %} <time datetime="{{ a.created_at|date:'c' }}">{{ a.created_at|ago }}</time></p>
+  <h2 class="cab-item__title">{{ a.edit_title }}</h2>
+  {% if a.editor_note %}<p class="cab-item__reason">{% translate "Редакция просит поправить:" %} {{ a.editor_note }}</p>{% endif %}
+  <div class="cab-item__actions">
+    {% if a.status != "hidden" %}<a href="{% url 'experts:cabinet-article' a.pk %}">{% if a.submitted_at %}{% translate "Посмотреть" %}{% else %}{% translate "Править" %}{% endif %}</a>{% endif %}
+    {% if a.status == "published" and expert.is_active %}<a href="{{ a.get_absolute_url }}">{% translate "Открыть на сайте" %}</a>{% endif %}
+    {% if not a.published_at and not a.submitted_at and a.status != "hidden" %}<form method="post" action="{% url 'experts:cabinet-article-delete' a.pk %}">{% csrf_token %}<button type="submit" onclick="return confirm('{% translate "Удалить черновик?" %}')">{% translate "Удалить" %}</button></form>{% endif %}
+  </div>
+</article>
+{% empty %}
+<div class="empty"><p class="empty__title">{% translate "Статей пока нет" %}</p><p>{% translate "Начните с вопроса, который клиенты задают вам чаще всего." %}</p></div>
+{% endfor %}
+{% endblock %}

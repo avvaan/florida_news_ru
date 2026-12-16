@@ -2,7 +2,9 @@ from django.contrib import admin, messages
 from django.utils import timezone
 from django.utils.html import format_html
 
-from .models import Guide, GuideSource
+from core.i18n import uk_fieldset
+
+from .models import Guide, GuidePhoto, GuideSource
 from django import forms
 
 from .services import NotReviewed, publish_guide, unpublish_guide
@@ -49,6 +51,24 @@ class GuideForm(forms.ModelForm):
         return data
 
 
+class GuidePhotoInline(admin.TabularInline):
+    model = GuidePhoto
+    extra = 0
+    fields = ("number", "photo", "thumb", "credit", "checked_at")
+    readonly_fields = ("thumb", "credit", "checked_at")
+    raw_id_fields = ("photo",)
+    verbose_name_plural = "фото со стоков вместо иллюстраций (команда guide_photos; удалите строку — вернётся рисунок)"
+
+    @admin.display(description="превью")
+    def thumb(self, obj):
+        return format_html('<img src="{}" style="height:48px;border-radius:4px">', obj.photo.sized(160)) \
+            if obj.photo_id else "— не нашлось, стоит иллюстрация"
+
+    @admin.display(description="подпись")
+    def credit(self, obj):
+        return obj.photo.credit if obj.photo_id else ""
+
+
 @admin.register(Guide)
 class GuideAdmin(admin.ModelAdmin):
     form = GuideForm
@@ -58,7 +78,7 @@ class GuideAdmin(admin.ModelAdmin):
     search_fields = ("title", "body")
     prepopulated_fields = {"slug": ("title",)}
     filter_horizontal = ("topics",)
-    inlines = [GuideSourceInline]
+    inlines = [GuideSourceInline, GuidePhotoInline]
     actions = [action_publish, action_unpublish]
     readonly_fields = ("review_notes", "reviewed_at", "created_at", "updated_at", "published_at", "telegram_posted_at",
                        "preview")
@@ -73,6 +93,7 @@ class GuideAdmin(admin.ModelAdmin):
                                                   "«проверено человеком» — только после этого можно опубликовать."}),
         ("Для черновика", {"fields": ("topics", "brief", "official_domains", "review_notes")}),
         ("Служебное", {"fields": ("created_at", "updated_at"), "classes": ("collapse",)}),
+        uk_fieldset(Guide),
     )
 
     @admin.display(description="текст", boolean=True)

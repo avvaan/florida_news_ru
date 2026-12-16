@@ -1,0 +1,27 @@
+{% extends "experts/cabinet/base.html" %}
+{% load i18n experts_tags %}
+{% block cabinet %}
+<p><a href="{% url 'experts:cabinet-articles' %}">← {% translate "Все статьи" %}</a></p>
+{% if locked %}
+<h2 class="ex-cab__h">{{ item.edit_title }}</h2>
+<p class="dir-form__help">{% translate "Статья на проверке у редакции. Чтобы что-то изменить, верните её себе." %}</p>
+<form method="post" class="ex-withdraw">{% csrf_token %}<button class="btn btn--ghost" type="submit" name="action" value="recall">{% translate "Вернуть и править" %}</button></form>
+<div class="story__body">{% expert_text item.edit_text %}</div>
+{% else %}
+<h2 class="ex-cab__h">{% if item %}{% translate "Правка статьи" %}{% else %}{% translate "Новая статья" %}{% endif %}</h2>
+{% if item.editor_note %}<p class="cab-item__reason">{% translate "Редакция просит поправить:" %} {{ item.editor_note }}</p>{% endif %}
+{% if item.status == "published" %}<p class="dir-form__help">{% if expert.is_trusted %}{% translate "Статья на сайте. Правки появятся, когда вы их опубликуете." %}{% else %}{% translate "Статья на сайте. Читатели увидят правки после проверки редакции, а пока читают прежний текст." %}{% endif %}</p>{% endif %}
+<form class="dir-form__form ex-form" method="post" novalidate>
+  {% csrf_token %}
+  {% include "classifieds/_field.html" with field=form.title %}
+  {% include "classifieds/_field.html" with field=form.text %}
+  {% include "experts/cabinet/_markup.html" %}
+  <div class="ex-actions">
+    <button class="btn" type="submit" name="action" value="submit">{% if expert.is_trusted %}{% translate "Опубликовать" %}{% else %}{% translate "Отправить редакции" %}{% endif %}</button>
+    <button class="btn btn--ghost" type="submit" name="action" value="draft">{% translate "Сохранить черновик" %}</button>
+    {% if item %}<a class="btn btn--ghost" href="{{ item.get_absolute_url }}{% if item.has_revision %}?novoe{% endif %}" target="_blank">{% translate "Предпросмотр" %}</a>{% endif %}
+  </div>
+  {% if item %}<p class="dir-form__help">{% translate "Предпросмотр показывает последний сохранённый черновик." %}</p>{% endif %}
+</form>
+{% endif %}
+{% endblock %}

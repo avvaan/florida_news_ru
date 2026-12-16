@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% load static i18n %}
+{% block title %}{% translate "Живая музыка в ресторанах и барах Флориды: Майами, Орландо, Тампа" %} — {{ site_name }}{% endblock %}
+{% block description %}{% translate "Где во Флориде живая музыка играет каждую неделю: джаз, рок, акустика, песни на русском и украинском. Майами, Орландо, Тампа, Джексонвилл и другие города: дни и время, жанр, плата за вход и дата проверки расписания." %}{% endblock %}
+{% block og %}{% translate "Живая музыка в ресторанах и барах Флориды" as og_title %}{% translate "Где играют вживую каждую неделю — с датой проверки расписания." as og_description %}{% include "includes/og.html" with title=og_title|add:" — "|add:site_name description=og_description url=request.path %}{% endblock %}
+{% block alternates %}{% include "includes/alternates.html" with obj=uk_alternate %}{% endblock %}
+{% block robots %}{% if indexable %}{{ block.super }}{% else %}noindex, follow{% endif %}{% endblock %}
+{% block head %}<script type="application/ld+json">{{ breadcrumbs_ld|safe }}</script>{% if itemlist_ld %}
+  <script type="application/ld+json">{{ itemlist_ld|safe }}</script>{% endif %}{% endblock %}
+{% block content %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="{% translate "Навигация" %}">
+    {% for name, url in crumbs %}{% if not forloop.first %}<span aria-hidden="true">/</span>{% endif %}<a href="{{ url }}">{{ name }}</a>{% endfor %}
+  </nav>
+  <section class="story lm">
+    <h1 class="story__title">{% translate "Живая музыка в ресторанах и барах" %}</h1>
+    <p class="story__lede">{% translate "Рестораны, бары и кафе по всей Флориде, где вживую играют каждую неделю. У каждого места — дата проверки расписания и ссылка, где его можно перепроверить." %}</p>
+    <p class="dir__crosslink">{% url 'events:list' as afisha_url %}{% blocktranslate trimmed %}Разовые концерты и фестивали — в <a href="{{ afisha_url }}">Афише</a>.{% endblocktranslate %}</p>
+
+    {% if total %}
+    <div class="lm__tools">
+      <button class="btn lm-near__btn" type="button" data-near hidden
+              data-units="{% translate "миля,мили,миль" %}" data-less="{% translate "меньше мили" %}"
+              data-approx="{% translate "до центра города" %}" data-busy="{% translate "Определяем, где вы…" %}"
+              data-denied="{% translate "Не удалось узнать, где вы. Список остался как был." %}"
+              data-done="{% translate "Список отсортирован по расстоянию от вас." %}">
+        <svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>{% translate "Рядом со мной" %}
+      </button>
+      {% if points %}<button class="btn btn--ghost lm-map__open" type="button" data-lm-map aria-controls="lm-map" aria-expanded="false"
+              data-css="{% static 'vendor/leaflet/leaflet.css' %}" data-js="{% static 'vendor/leaflet/leaflet.js' %}"
+              data-approx="{% translate "центр города" %}" data-today="{% translate "Играют сегодня" %}" data-from="{% translate "начало в" %}" data-you="{% translate "Вы здесь" %}"
+              data-error="{% translate "Не удалось загрузить карту. Попробуйте обновить страницу." %}">
+        <svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>{% blocktranslate trimmed count n=points|length %}Показать на карте ({{ n }}){% plural %}Показать на карте ({{ n }}){% endblocktranslate %}
+      </button>{% endif %}
+      <a class="lm__add-link" href="#add">{% translate "Добавить заведение" %} ↓</a>
+    </div>
+    <p class="lm-near__status" data-near-status role="status" aria-live="polite"></p>
+    {% if points %}
+    <div class="lm-map">
+      <div class="lm-map__box" id="lm-map" hidden></div>
+      <p class="lm-map__legend" data-lm-legend hidden>
+        <span class="lm-map__key lm-map__key--today">{% translate "играют сегодня" %}</span>
+        <span class="lm-map__key">{% translate "точный адрес" %}</span>
+        <span class="lm-map__key lm-map__key--approx">{% translate "адреса нет — в центре города" %}</span>
+      </p>
+      {{ points|json_script:"lm-points" }}
+    </div>
+    {% endif %}
+    {% endif %}
+
+    {% if total and not f.day %}
+    <section class="lm-tonight" aria-labelledby="tonight-h">
+      <h2 class="lm-tonight__h" id="tonight-h">{% translate "Сегодня вечером" %} <span class="lm-tonight__day">{{ today_label }}, {{ today|date:"j E" }}</span></h2>
+      {% if tonight %}
+      <ul class="lm-tonight__list" data-near-list>
+        {% for v in tonight %}
+        <li class="lm-tonight__item"{% with p=v.point %}{% if p %} data-lat="{{ p.0|stringformat:".5f" }}" data-lng="{{ p.1|stringformat:".5f" }}"{% if not v.point_is_exact %} data-approx="1"{% endif %}{% endif %}{% endwith %}>
+          <span class="lm-tonight__time">{% if v.time_today %}{{ v.time_today|time:"H:i" }}{% else %}<span class="lm-tonight__notime">{% translate "время" %}<br>{% translate "уточнить" %}</span>{% endif %}</span>
+          <span class="lm-tonight__what"><a href="#{{ v.anchor }}">{{ v.name }}</a>
+            <span class="lm-tonight__meta">{% if v.genre %}{{ v.genre_label }} · {% endif %}{% if v.city %}{{ v.city.tr.name }}{% endif %}{% if v.ru_uk_music %} · {% translate "песни на русском и украинском" %}{% endif %}<span class="lm-card__dist" data-near-dist hidden></span></span>
+            {% if not v.time_today and v.schedule_text %}<span class="lm-tonight__sched">{{ v.tr.schedule_text|truncatechars:110 }}</span>{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="lm-tonight__note">{% blocktranslate trimmed count n=stale_days %}Здесь только места, где расписание проверяли за последний {{ n }} день. Перед поездкой загляните в источник на карточке.{% plural %}Здесь только места, где расписание проверяли за последние {{ n }} дней. Перед поездкой загляните в источник на карточке.{% endblocktranslate %}</p>
+      {% else %}
+      <p class="lm-tonight__empty">{% blocktranslate trimmed count n=stale_days %}Сегодня по расписанию музыки нет — или расписание этих мест мы проверяли больше {{ n }} дня назад. Посмотрите другие дни ниже.{% plural %}Сегодня по расписанию музыки нет — или расписание этих мест мы проверяли больше {{ n }} дней назад. Посмотрите другие дни ниже.{% endblocktranslate %}</p>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {% if total %}
+    <div class="lm-filters">
+      {% if chips.regions|length > 1 or f.region %}
+      <nav class="lm-filters__row" aria-label="{% translate "Часть штата" %}">
+        <span class="lm-filters__label">{% translate "Регион" %}</span>
+        <a class="chip{% if not f.region %} is-current{% endif %}" href="{{ chips.all_regions }}" rel="nofollow">{% translate "вся Флорида" %}</a>
+        {% for r in chips.regions %}<a class="chip{% if r.current %} is-current{% endif %}" href="{{ r.url }}" rel="nofollow"{% if r.current %} aria-current="true"{% endif %}>{{ r.label }}</a>{% endfor %}
+      </nav>
+      {% endif %}
+      {% if chips.cities|length > 1 or f.city %}
+      <nav class="lm-filters__row" aria-label="{% translate "Город" %}">
+        <span class="lm-filters__label">{% translate "Город" %}</span>
+        <a class="chip{% if not f.city %} is-current{% endif %}" href="{{ chips.all_cities }}" rel="nofollow">{% translate "все" %}</a>
+        {% for c in chips.cities %}<a class="chip{% if c.current %} is-current{% endif %}" href="{{ c.url }}" rel="nofollow"{% if c.current %} aria-current="true"{% endif %}>{{ c.label }}</a>{% endfor %}
+      </nav>
+      {% endif %}
+      <nav class="lm-filters__row" aria-label="{% translate "День недели" %}">
+        <span class="lm-filters__label">{% translate "День" %}</span>
+        <a class="chip{% if not f.day %} is-current{% endif %}" href="{{ chips.all_days }}" rel="nofollow">{% translate "любой" %}</a>
+        {% for d in chips.days %}<a class="chip lm-chip--day{% if d.current %} is-current{% endif %}" href="{{ d.url }}" rel="nofollow" title="{{ d.title }}"{% if d.current %} aria-current="true"{% endif %}>{{ d.label }}</a>{% endfor %}
+      </nav>
+      {% if chips.genres|length > 1 or f.genre %}
+      <nav class="lm-filters__row" aria-label="{% translate "Жанр" %}">
+        <span class="lm-filters__label">{% translate "Жанр" %}</span>
+        <a class="chip{% if not f.genre %} is-current{% endif %}" href="{{ chips.all_genres }}" rel="nofollow">{% translate "любой" %}</a>
+        {% for g in chips.genres %}<a class="chip{% if g.current %} is-current{% endif %}" href="{{ g.url }}" rel="nofollow"{% if g.current %} aria-current="true"{% endif %}>{{ g.label }}</a>{% endfor %}
+      </nav>
+      {% endif %}
+      <p class="lm-filters__row">
+        <a class="chip lm-chip--ru{% if chips.ru.current %} is-current{% endif %}" href="{{ chips.ru.url }}" rel="nofollow"{% if chips.ru.current %} aria-current="true"{% endif %}>{% translate "Песни на русском и украинском" %}</a>
+        {% if not f.is_empty %}<a class="lm-filters__reset" href="{% url 'livemusic:list' %}">{% translate "Сбросить фильтры" %}</a>{% endif %}
+      </p>
+    </div>
+    {% endif %}
+
+    {% if venues %}
+    <h2 class="lm__h">{% blocktranslate trimmed count n=venues|length %}{{ n }} место{% plural %}{{ n }} мест{% endblocktranslate %}{% if f.day %} · {% for d in chips.days %}{% if d.current %}{{ d.title }}{% endif %}{% endfor %}{% endif %}</h2>
+    <ul class="lm__cards" data-near-list>
+      {% for v in venues %}{% include "livemusic/_card.html" %}{% endfor %}
+    </ul>
+    {% elif total %}
+    <div class="dir__empty lm__empty" role="status">
+      <p><b>{% translate "По этим условиям мест пока нет." %}</b> {% translate "Попробуйте убрать часть фильтров или выбрать другой день." %}</p>
+      <p><a class="btn btn--ghost" href="{% url 'livemusic:list' %}">{% translate "Сбросить фильтры" %}</a></p>
+    </div>
+    {% else %}
+    <div class="dir__empty lm__empty" role="status">
+      <p><b>{% translate "Раздел только начинает наполняться." %}</b> {% translate "Мы публикуем заведения после того, как проверим расписание. Знаете место с живой музыкой или работаете в нём — расскажите нам." %}</p>
+    </div>
+    {% endif %}
+
+    <aside class="dir__suggest lm-add" id="add" aria-labelledby="add-h">
+      <h2 id="add-h">{% translate "Добавить заведение" %}</h2>
+      <p>{% translate "Бесплатно — для владельцев и для посетителей. Расскажите, где и когда играет музыка; редакция проверит расписание и опубликует карточку." %}</p>
+      <p class="dir__suggest-actions"><a class="btn" href="{% url 'livemusic:submit' %}">{% translate "Добавить заведение" %}</a></p>
+    </aside>
+
+    <aside class="lm__note">
+      <p>{% blocktranslate trimmed with stale=stale_days %}Программа в ресторанах и барах меняется часто, поэтому у каждой карточки есть дата проверки и ссылка на источник. Если расписание не проверяли больше {{ stale }} дней, на карточке появляется предупреждение, а в блок «Сегодня вечером» место не попадает. Заметили ошибку — нажмите «Сообщить об ошибке» на карточке.{% endblocktranslate %}</p>
+    </aside>
+  </section>
+</div>
+{% if total %}<script defer src="{% static 'js/livemusic-near.js' %}"></script>{% endif %}
+{% if points %}<script defer src="{% static 'js/livemusic-map.js' %}"></script>{% endif %}
+{% endblock %}

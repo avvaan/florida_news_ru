@@ -181,3 +181,60 @@ def test_sitemap_lists_guide_images_and_404_is_noindex(content_dir, client):
     assert 'content="noindex, follow"' in client.get("/net-takoj-stranicy/").content.decode()
     assert 'content="index, follow' in client.get("/").content.decode()
     assert ld_types(client.get("/").content.decode()).get("WebSite")
+
+
+MEMO_BODY = (
+    "Вступление памятки про первый визит.\n\n"
+    ">> Can I schedule an exam?\n\n"
+    "## Первый раздел\n\n" + "Обычный абзац про снимки и выписки. " * 25 + "\n\n"
+    "## Второй раздел\n\n" + "Ещё абзац про документы клиники. " * 25
+)
+
+
+def memo_text(slug="memo-test", extra_header="", body=MEMO_BODY):
+    return (f"---\nslug: {slug}\ntitle: Памятка клиники\nteaser: Коротко\nsection: health\norder: 5\n"
+            "topics: health\nauthor: Клиника Тест | https://clinic.example/\n"
+            "author_about: стоматологическая клиника\n"
+            "author_contact: https://clinic.example/contact/?utm_source=tutflorida\n"
+            "author_details: Телефон (954) 000-0000\nhome: yes\n"
+            "source: FDA | https://www.fda.gov/x | Страница\n"
+            f"{extra_header}---\n{body}\n")
+
+
+def test_partner_memo_short_format_and_strict_rules(content_dir):
+    (content_dir / "memo-test.md").write_text(memo_text())
+    assert importer.validate(importer.parse_file(content_dir / "memo-test.md")) == []
+    # без author те же поля — ошибка, а короткий текст — не гайд
+    (content_dir / "memo-bad.md").write_text(memo_text("memo-bad").replace(
+        "author: Клиника Тест | https://clinic.example/\n", ""))
+    errors = importer.validate(importer.parse_file(content_dir / "memo-bad.md"))
+    assert any("author_about" in e for e in errors) and any("объём" in e for e in errors)
+    # also_in должен указывать на существующий раздел существующего гайда
+    (content_dir / "test-guide.md").write_text(guide_text())
+    (content_dir / "memo-x.md").write_text(memo_text("memo-x", "also_in: test-guide | Нет такого\n"))
+    assert any("нет раздела" in e for e in importer.validate(importer.parse_file(content_dir / "memo-x.md")))
+
+
+def test_partner_memo_byline_home_card_and_link_from_guide(content_dir, client):
+    (content_dir / "test-guide.md").write_text(guide_text())
+    (content_dir / "memo-test.md").write_text(memo_text(extra_header="also_in: test-guide | Раздел 2\n"))
+    run("--no-images")
+    review_and_publish("test-guide")
+    memo = Guide.objects.get(slug="memo-test")
+    assert memo.status == Guide.Status.DRAFT and memo.is_partner and memo.cover == ""
+    assert "Памятка от Клиника Тест" not in client.get("/").content.decode()  # черновик не на главной
+    memo = review_and_publish("memo-test")
+
+    page = client.get(memo.get_absolute_url()).content.decode()
+    assert 'подготовила команда <a href="https://clinic.example/"' in page
+    assert 'href="https://clinic.example/contact/?utm_source=tutflorida"' in page
+    assert '<blockquote lang="en"><p>Can I schedule an exam?</p></blockquote>' in page
+    assert "Редакция" not in page.split("story__byline", 1)[1][:200]
+    assert '"author": {"@type": "Organization", "name": "Клиника Тест"' in page
+
+    home = client.get("/").content.decode()
+    assert 'class="memo-card"' in home and memo.get_absolute_url() in home
+
+    guide_page = client.get("/guides/test-guide/").content.decode()
+    section = guide_page.split('id="razdel-2"', 1)[1].split('id="razdel-3"', 1)[0]
+    assert "guide__memo" in section and memo.get_absolute_url() in section

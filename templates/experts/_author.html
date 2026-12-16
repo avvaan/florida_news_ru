@@ -1,0 +1,4 @@
+{% load static i18n %}{# Плашка специалиста под статьёй и у ответа: e — Expert #}<div class="ex-author">
+  {% include "experts/_photo.html" with size=56 %}
+  <p><a href="{{ e.get_absolute_url }}"><b>{{ e.name }}</b></a><span>{{ e.headline }}</span></p>
+</div>

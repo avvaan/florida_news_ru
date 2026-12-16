@@ -1,0 +1,26 @@
+{% extends "experts/cabinet/base.html" %}
+{% load i18n news_extras experts_tags %}
+{% block cabinet %}
+{% for q in inbox %}
+<article class="cab-item{% if q.status == 'open' %} cab-item--new{% endif %}">
+  <p class="cab-item__meta">{% if q.status == "open" %}<span class="st st--new">{% translate "ждёт ответа" %}</span>{% else %}<span class="st">{% translate "уже ответили, можно добавить" %}</span>{% endif %} {{ q.topic.name }}{% if q.city %} · {{ q.city }}{% endif %} · <time datetime="{{ q.opened_at|date:'c' }}">{{ q.opened_at|ago }}</time>{% if q.expert_id == expert.pk %} · <b>{% translate "лично вам" %}</b>{% endif %}</p>
+  <h2 class="cab-item__title">{{ q.title }}</h2>
+  <p class="cab-item__text">{{ q.public_text|truncatechars:280 }}</p>
+  <div class="cab-item__actions"><a href="{% url 'experts:cabinet-question' q.pk %}">{% translate "Ответить" %}</a>
+    <form method="post" action="{% url 'experts:cabinet-decline' q.pk %}">{% csrf_token %}<button type="submit">{% translate "Не моя тема" %}</button></form></div>
+</article>
+{% empty %}
+<div class="empty"><p class="empty__title">{% translate "Новых вопросов нет" %}</p><p>{% translate "Когда читатель спросит о вашей теме, придёт письмо." %}</p>{% if not answers %}<a class="btn" href="{% url 'experts:cabinet-article-new' %}">{% translate "Написать статью" %}</a>{% endif %}</div>
+{% endfor %}
+{% if answers %}
+<h2 class="feed__h cab__h">{% translate "Мои ответы" %}</h2>
+{% for a in answers %}
+<article class="cab-item">
+  <p class="cab-item__meta">{% if a.is_hidden or a.question.status == "hidden" %}<span class="st st--hidden">{% translate "снят с сайта" %}</span> {% endif %}{{ a.question.topic.name }} · <time datetime="{{ a.created_at|date:'c' }}">{{ a.created_at|ago }}</time></p>
+  <h3 class="cab-item__title">{{ a.question.title }}</h3>
+  <p class="cab-item__text">{{ a.text|plain|truncatechars:200 }}</p>
+  {% if not a.is_hidden and a.question.status == "answered" %}<div class="cab-item__actions">{% if expert.is_active %}<a href="{{ a.get_absolute_url }}">{% translate "Открыть на сайте" %}</a>{% endif %} <a href="{% url 'experts:cabinet-question' a.question_id %}">{% translate "Исправить" %}</a></div>{% endif %}
+</article>
+{% endfor %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,20 @@
+{% load i18n %}{# Пост в ленте и в блоге. item — Post (liked — от аннотации). #}
+{% with p=item.author.lenta_profile %}
+<article class="post-card{% if p.is_bot %} post-card--bot{% endif %}" id="p-{{ item.pk }}">
+  {% include "lenta/_byline.html" %}
+  {% if item.title %}<h3 class="post-card__title"><a href="{{ item.get_absolute_url }}">{{ item.title }}</a></h3>{% endif %}
+  <div class="post-card__text">{% if full %}{{ item.text|linebreaks }}{% else %}{{ item.text|truncatechars:700|linebreaks }}{% endif %}</div>
+  {% with pics=item.shown_images %}{% if pics %}
+  <div class="post-pics post-pics--{% if pics|length > 4 %}4{% else %}{{ pics|length }}{% endif %}" data-lightbox data-l-close="{% translate "Закрыть" %}" data-l-prev="{% translate "Предыдущее фото" %}" data-l-next="{% translate "Следующее фото" %}">
+    {% for im in pics %}<a href="{{ im.url }}"><img src="{{ im.thumb }}" alt="{% if item.title %}{{ item.title }}{% else %}{% translate "Фото к посту" %}{% endif %}" loading="lazy" decoding="async"></a>{% endfor %}
+  </div>
+  {% endif %}{% endwith %}
+  {% if item.author_id == user.pk and item.waiting_images %}<p class="post-card__note">{% translate "Фото проверяются и появятся здесь, как только проверка закончится." %}</p>{% endif %}
+  {% if not full and item.text|length > 700 %}<a class="post-card__more" href="{{ item.get_absolute_url }}">{% translate "Читать полностью" %}</a>{% endif %}
+  {% if item.link_url %}<a class="post-card__link" href="{{ item.link_url }}"><span>{{ item.link_title }}</span><svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></a>{% endif %}
+  <div class="post-card__actions">
+    {% include "lenta/_like.html" with kind="post" pk=item.pk count=item.likes_count liked=item.liked %}
+    <a class="react__btn" href="{{ item.get_absolute_url }}#comments"><svg class="i" aria-hidden="true"><use href="#i-comment"/></svg><span>{% if item.comments_count %}{{ item.comments_count }}{% else %}{% translate "Комментировать" %}{% endif %}</span></a>
+  </div>
+</article>
+{% endwith %}

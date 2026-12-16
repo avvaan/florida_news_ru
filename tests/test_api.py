@@ -59,6 +59,35 @@ def test_create_article_with_sources_tags_and_cover(api):
     assert data["published_at"] is not None
 
 
+def test_ukrainian_text_from_api_is_kept_until_russian_changes(api, client):
+    from core import translation
+
+    resp = api.post("/api/v1/articles/", {
+        "title": "Дорога из Майами в Орландо", "teaser": "Анонс", "body": "Текст по-русски.",
+        "title_uk": "Дорога з Маямі до Орландо", "teaser_uk": "Анонс укр.", "body_uk": "Текст українською.",
+        "status": "published",
+    }, format="json")
+    assert resp.status_code == 201, resp.json()
+    assert resp.json()["title_uk"] == "Дорога з Маямі до Орландо"
+    article = Article.objects.get(pk=resp.json()["id"])
+    assert not article.uk_outdated
+    assert all(article not in objs for _, objs in translation.pending(["article"]))
+    page = client.get(f"/uk{article.get_absolute_url()}").content.decode()
+    assert "Текст українською." in page and "Дорога з Маямі до Орландо" in page
+
+    # Поправили русский без украинского — перевод устарел и снова за ИИ.
+    api.patch(f"/api/v1/articles/{article.pk}/", {"body": "Новый текст."}, format="json")
+    article.refresh_from_db()
+    assert article.uk_outdated
+    # Прислали оба — снова актуален; прислали пустой украинский — снова за ИИ.
+    api.patch(f"/api/v1/articles/{article.pk}/", {"body": "Ещё текст.", "body_uk": "Ще текст."}, format="json")
+    article.refresh_from_db()
+    assert not article.uk_outdated and article.body_uk == "Ще текст."
+    api.patch(f"/api/v1/articles/{article.pk}/", {"title_uk": "", "teaser_uk": "", "body_uk": ""}, format="json")
+    article.refresh_from_db()
+    assert article.uk_outdated
+
+
 def test_bad_cover_is_rejected(api, article):
     resp = api.patch(f"/api/v1/articles/{article.pk}/", {"cover_image": "covers/nope"}, format="json")
     assert resp.status_code == 400 and "cover_image" in resp.json()
@@ -67,6 +96,8 @@ def test_bad_cover_is_rejected(api, article):
 def test_publish_reject_and_delete(api, article):
     assert api.post(f"/api/v1/articles/{article.pk}/publish/").json()["status"] == "published"
     assert api.post(f"/api/v1/articles/{article.pk}/telegram/").json()["result"] == "dry-run"
+    assert api.post(f"/api/v1/articles/{article.pk}/facebook/").json()["result"] == "dry-run"
+    assert api.get(f"/api/v1/articles/{article.pk}/").json()["facebook_posted_at"] is None
     assert api.post(f"/api/v1/articles/{article.pk}/reject/").json()["status"] == "rejected"
     assert api.delete(f"/api/v1/articles/{article.pk}/").status_code == 204
     assert not Article.objects.exists()
@@ -213,3 +244,27 @@ def test_about_page_schedule_migration():
     seed.update_about_schedule(apps, None)
     page.refresh_from_db()
     assert "Дважды в день, утром и вечером" in page.body and "Каждые несколько часов" not in page.body
+
+
+def test_traffic_for_staff_only(api, article):
+    from stats.models import Hit
+
+    today = timezone.localdate()
+    Hit.objects.create(date=today, path="/", visitor="a", device="mobile", source="google.com")
+    Hit.objects.create(date=today, path="/guides/florida-id/", visitor="a", device="mobile")
+    Hit.objects.create(date=today, path="/", visitor="b", device="desktop", is_bot=True, bot_reason="curl")
+
+    assert APIClient().get("/api/v1/traffic/").status_code in (401, 403)
+    resp = api.get("/api/v1/traffic/?days=7")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["days"] == 7 and len(data["daily"]) == 7
+    assert data["today"] == {"views": 2, "visitors": 1}
+    assert data["daily"][-1]["bots"] == 1
+    assert {p["path"] for p in data["top_pages"]} == {"/", "/guides/florida-id/"}
+    assert "guides" in data["content"]
+
+
+def test_traffic_for_admin_and_bad_days(api):
+    assert api.get("/api/v1/traffic/?days=abc").json()["days"] == 28
+    assert api.get("/api/v1/traffic/?days=5000").json()["days"] == 365

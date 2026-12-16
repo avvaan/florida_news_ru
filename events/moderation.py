@@ -21,6 +21,7 @@ from core import images
 from directory.moderation import DEFAULT_REJECT, VIOLATION_MESSAGES, RegionChoice, stop_text_violation
 from news.models import Region
 
+from . import notify
 from .models import Event
 
 log = logging.getLogger(__name__)
@@ -67,7 +68,7 @@ class EventVerdict(BaseModel):
 
 
 SYSTEM = """\
-Ты — модератор афиши на сайте «Florida RU» для русско- и украиноязычных жителей Флориды. \
+Ты — модератор афиши на сайте «TutFlorida» для русско- и украиноязычных жителей Флориды. \
 Организаторы сами присылают события, и одобренное тобой публикуется сразу, без проверки человеком. \
 Сайт читают семьи с детьми, поэтому ты строгий: любое сомнение — отказ.
 
@@ -223,6 +224,7 @@ def moderate(event: Event) -> Event:
     if event.image_status == Event.ImageStatus.PENDING:
         upload_image(event)
     event.save()
+    notify.notify_once(event)
     return event
 
 

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Кабинет специалиста" %} — {{ site_name }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block content %}
+<div class="wrap">
+  <header class="blog-head">
+    {% include "experts/_photo.html" with e=expert size=88 big=True %}
+    <div class="blog-head__text">
+      <h1 class="story__title">{{ expert.name }}</h1>
+      <p class="blog-head__who">{{ expert.headline }}</p>
+      <div class="cab-links"><a href="{{ expert.get_absolute_url }}">{% translate "Моя страница на сайте" %}</a>{% if lenta_member %} · <a href="{% url 'lenta:cabinet' %}">{% translate "Лента и блог" %}</a>{% endif %} ·
+        <form class="cab-logout" method="post" action="{% url 'lenta:logout' %}">{% csrf_token %}<button type="submit">{% translate "Выйти" %}</button></form></div>
+    </div>
+  </header>
+  {% include "lenta/_messages.html" %}
+  {% if not expert.is_active %}<p class="preview-note">{% translate "Страница ещё не открыта для читателей. Заполните профиль и подготовьте статьи: редакция включит её, когда всё будет готово." %}</p>{% endif %}
+  <nav class="cab-tabs" aria-label="{% translate "Разделы кабинета" %}">
+    <a class="chip{% if tab == 'questions' %} is-current{% endif %}" href="{% url 'experts:cabinet' %}">{% translate "Вопросы" %}{% if new_count %} <span class="count">{{ new_count }}</span>{% endif %}</a>
+    <a class="chip{% if tab == 'articles' %} is-current{% endif %}" href="{% url 'experts:cabinet-articles' %}">{% translate "Статьи" %}</a>
+    <a class="chip{% if tab == 'profile' %} is-current{% endif %}" href="{% url 'experts:cabinet-profile' %}">{% translate "Профиль" %}</a>
+    <a class="chip{% if tab == 'stats' %} is-current{% endif %}" href="{% url 'experts:cabinet-stats' %}">{% translate "Статистика" %}</a>
+  </nav>
+  <section class="cab">{% block cabinet %}{% endblock %}</section>
+</div>
+{% endblock %}

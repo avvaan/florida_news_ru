@@ -2,24 +2,41 @@ import math
 
 from django.core.cache import cache
 from django.core.paginator import Paginator
-from django.db.models import Case, Count, ExpressionWrapper, F, FloatField, IntegerField, Max, Prefetch, Value, When
+from django.db.models import (
+    Case,
+    Count,
+    ExpressionWrapper,
+    F,
+    FloatField,
+    IntegerField,
+    Max,
+    Prefetch,
+    Value,
+    When,
+)
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.translation import gettext as _
+from django.utils.translation import gettext_noop
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from core import geo
+from core import geo, honeypot
 from directory.views import ip_hash
 from news.models import Region
 
 from . import moderation
 from .forms import AdForm, FilterForm, ReportForm
-from .models import MAX_PHOTOS, Ad, Category, Photo
+from .models import MAX_PHOTOS, MIN_INDEXABLE_ADS, Ad, Category, Photo
 
 PER_PAGE = 24
 CONTACTS_PER_HOUR = 40  # с одного адреса — дальше похоже на сбор телефонов
 EDITS_PER_DAY = 10  # каждая правка — новая проверка ИИ
+
+# Подписи к отклонённым фото (Photo.REJECT_TEXT и запасная в Photo.public_note) — для перевода на странице автора.
+PHOTO_NOTES = (gettext_noop("не похоже на то, что в объявлении"), gettext_noop("похоже на скриншот, мем или документ"),
+               gettext_noop("не подходит для семейного сайта"))
 
 
 def _photos():
@@ -104,7 +121,7 @@ def index(request):
     ads, form, filtered = _filtered(request, Ad.objects.active())
     page = _page(request, ads)
     return render(request, "classifieds/list.html", {
-        "sections": sections, "page_obj": page, "form": form, "filtered": filtered,
+        "sections": sections, "page_obj": page, "form": form, "filtered": filtered, "min_indexable": MIN_INDEXABLE_ADS,
         "total": sum(s.count for s in sections), "regions": _regions(),
         "near_links": geo.near_links(request, "sort", "near-"),
     })
@@ -123,7 +140,7 @@ def category(request, slug):
     page = _page(request, ads)
     return render(request, "classifieds/list.html", {
         "category": cat, "section": section, "children": children, "page_obj": page, "form": form,
-        "filtered": filtered, "total": sum(counts.values()) if cat.is_section else counts.get(cat.pk, 0),
+        "filtered": filtered, "min_indexable": MIN_INDEXABLE_ADS, "total": sum(counts.values()) if cat.is_section else counts.get(cat.pk, 0),
         "regions": _regions(), "near_links": geo.near_links(request, "sort", "near-"),
     })
 
@@ -195,11 +212,11 @@ def submit(request):
         initial["category"] = Category.objects.exclude(parent=None).filter(slug=slug).first()
     form = AdForm(request.POST or None, request.FILES or None, initial=initial)
     if request.method == "POST" and form.is_valid():
-        if form.cleaned_data.get("company"):  # бот заполнил скрытое поле — делаем вид, что всё хорошо
+        if honeypot.tripped(form):  # бот заполнил скрытое поле — делаем вид, что всё хорошо
             return render(request, "classifieds/manage.html", {"ad": None})
         key = ip_hash(request)
         if Ad.objects.since(24).filter(ip_hash=key).count() >= moderation.MAX_PER_IP_PER_DAY:
-            form.add_error(None, "С этого адреса уже подано несколько объявлений за сутки. Попробуйте завтра.")
+            form.add_error(None, _("С этого адреса уже подано несколько объявлений за сутки. Попробуйте завтра."))
         else:
             ad = form.save(commit=False)
             ad.ip_hash = key
@@ -217,7 +234,10 @@ def _own_ad(token):
 @never_cache
 def manage(request, token):
     ad = _own_ad(token)
-    return render(request, "classifieds/manage.html", {"ad": ad, "photos": list(ad.photos.all())})
+    photos = list(ad.photos.all())
+    for photo in photos:
+        photo.note_text = _(photo.public_note) if photo.public_note else ""
+    return render(request, "classifieds/manage.html", {"ad": ad, "photos": photos})
 
 
 @never_cache
@@ -232,7 +252,7 @@ def edit(request, token):
                   existing_photos=len([p for p in kept if p.pk not in remove_ids]))
     edits_key = f"ad-edits:{ad.pk}"
     if request.method == "POST" and cache.get(edits_key, 0) >= EDITS_PER_DAY:
-        form.add_error(None, "Сегодня объявление уже правили много раз. Попробуйте завтра.")
+        form.add_error(None, _("Сегодня объявление уже правили много раз. Попробуйте завтра."))
     elif request.method == "POST" and form.is_valid():
         cache.set(edits_key, cache.get(edits_key, 0) + 1, 24 * 3600)
         ad = form.save(commit=False)

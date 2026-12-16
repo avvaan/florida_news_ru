@@ -19,6 +19,11 @@ class Classification(BaseModel):
     is_urgent: bool = Field(description="Ураган, эвакуация, прямая опасность для жизни или имущества")
     is_sensitive: bool = Field(description="Криминал, имена частных лиц, дети, обвинения, суды")
     reason: str = Field(description="Одна короткая фраза: почему такая оценка")
+    buzz: int = Field(
+        default=0,
+        description="Резонанс 0–10, отдельно от важности: насколько история скандальная, необычная и интересная "
+                    "для чтения — о ней спорят, её пересылают друзьям",
+    )
     business_kind: BusinessKind | None = Field(
         default=None,
         description="Только для topic=business: stocks — акции компании на бирже, deals — сделка, other — другое",
@@ -33,10 +38,11 @@ class Classification(BaseModel):
 class Draft(BaseModel):
     title: str = Field(description="Заголовок на русском, до 80 знаков")
     teaser: str = Field(description="Одна строка-анонс для Telegram, до 200 знаков")
-    body: str = Field(description="Текст заметки 80–150 слов, абзацы через пустую строку")
+    body: str = Field(description="Текст заметки 400–600 слов, абзацы через пустую строку, подзаголовки — "
+                                  "отдельные абзацы, начинающиеся с «## »")
     tags: list[str] = Field(description="2–4 коротких тега на русском")
     insufficient_facts: bool = Field(
-        description="true, если по данным источников нельзя написать заметку без домыслов"
+        description="true, если по данным источников нельзя написать 400 слов без домыслов и воды"
     )
     cover: str = Field(description="id обложки из списка «Обложки на выбор», лучше всего подходящей по смыслу")
     for_you: list[str] = Field(

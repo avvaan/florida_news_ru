@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load i18n news_extras %}
+{% block title %}{% translate "Вопросы и ответы специалистов" %} — {{ site_name }}{% endblock %}
+{% block description %}{% translate "Вопросы читателей и письменные ответы специалистов Флориды на русском." %}{% endblock %}
+{% block robots %}{% if not questions or page_obj.number > 1 %}noindex, follow{% else %}{{ block.super }}{% endif %}{% endblock %}
+{% block content %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="{% translate "Навигация" %}"><a href="{% url 'news:home' %}">{% translate "Главная" %}</a><span aria-hidden="true">/</span><a href="{% url 'experts:index' %}">{% translate "Эксперты" %}</a></nav>
+  <header class="ev__head">
+    <h1 class="story__title">{% translate "Вопросы и ответы" %}</h1>
+    {% if can_ask %}<a class="btn btn--sun" href="{% url 'experts:ask' %}">{% translate "Задать вопрос" %}</a>{% endif %}
+  </header>
+  {% if questions %}{% include "experts/_questions.html" %}{% include "includes/pager.html" with more=_("Ещё →") %}
+  {% else %}<div class="empty"><p class="empty__title">{% translate "Ответов пока нет" %}</p></div>{% endif %}
+  {% include "experts/_disclaimer.html" %}
+</div>
+{% endblock %}

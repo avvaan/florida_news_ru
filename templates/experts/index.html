@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% load i18n news_extras experts_tags %}
+{% block title %}{% translate "Вопросы специалистам во Флориде: ответы на русском" %} — {{ site_name }}{% endblock %}
+{% block description %}{% translate "Русскоязычные специалисты Флориды отвечают на вопросы читателей и пишут статьи. Спросить можно бесплатно, имя не публикуем." %}{% endblock %}
+{% block robots %}{% if not experts %}noindex, follow{% else %}{{ block.super }}{% endif %}{% endblock %}
+{% block head %}{% url 'news:home' as home_url %}{% url 'experts:index' as list_url %}{% translate "Главная" as home_label %}{% translate "Эксперты" as list_label %}{% breadcrumbs_jsonld home_label home_url list_label list_url %}{% endblock %}
+{% block content %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="{% translate "Навигация" %}"><a href="{% url 'news:home' %}">{% translate "Главная" %}</a><span aria-hidden="true">/</span><span>{% translate "Эксперты" %}</span></nav>
+  <header class="ev__head">
+    <div>
+      <h1 class="story__title">{% translate "Спросите специалиста" %}</h1>
+      <p class="story__lede">{% translate "Специалисты Флориды отвечают на вопросы читателей по-русски. Бесплатно и без вашего имени на сайте." %}</p>
+    </div>
+    {% if can_ask %}<a class="btn btn--sun" href="{% url 'experts:ask' %}">{% translate "Задать вопрос" %}</a>{% endif %}
+  </header>
+  {% if topics %}<ul class="chips">{% for t in topics %}<li><a class="chip" href="{{ t.get_absolute_url }}">{{ t.tr.name }}</a></li>{% endfor %}</ul>{% endif %}
+
+  {% if experts %}
+  <section class="ex-section" aria-labelledby="ex-who"><h2 class="feed__h" id="ex-who">{% translate "Кто отвечает" %}</h2>{% include "experts/_cards.html" %}</section>
+  {% else %}
+  <div class="empty"><p class="empty__title">{% translate "Раздел скоро откроется" %}</p><p>{% translate "Мы приглашаем специалистов. А пока загляните в справочник." %}</p><a class="btn" href="{% url 'directory:index' %}">{% translate "Справочник" %}</a></div>
+  {% endif %}
+
+  {% if questions %}
+  <section class="ex-section" aria-labelledby="ex-last"><h2 class="feed__h" id="ex-last">{% translate "Новые ответы" %}</h2>{% include "experts/_questions.html" %}
+    <p class="ex-more"><a href="{% url 'experts:questions' %}">{% translate "Все вопросы и ответы →" %}</a></p></section>
+  {% endif %}
+  {% if articles %}
+  <section class="ex-section" aria-labelledby="ex-art"><h2 class="feed__h" id="ex-art">{% translate "Статьи специалистов" %}</h2>{% include "experts/_articles.html" with show_author=True %}</section>
+  {% endif %}
+  {% if experts %}{% include "experts/_disclaimer.html" %}{% endif %}
+</div>
+{% endblock %}

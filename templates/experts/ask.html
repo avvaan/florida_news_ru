@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Задать вопрос специалисту" %} — {{ site_name }}{% endblock %}
+{% block robots %}noindex, follow{% endblock %}
+{% block content %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="{% translate "Навигация" %}"><a href="{% url 'news:home' %}">{% translate "Главная" %}</a><span aria-hidden="true">/</span><a href="{% url 'experts:index' %}">{% translate "Эксперты" %}</a></nav>
+  <section class="story story--page dir-form">
+    <h1 class="story__title">{% if only %}{% blocktranslate trimmed with whom=only.tr.ask_whom %}Вопрос {{ whom }}{% endblocktranslate %}{% else %}{% translate "Задать вопрос" %}{% endif %}</h1>
+    {% if not open_now %}
+    <div class="empty"><p class="empty__title">{% translate "Сейчас вопросы не принимаем" %}</p><p>{% translate "Загляните позже или найдите специалиста в справочнике." %}</p><a class="btn" href="{% url 'directory:index' %}">{% translate "Справочник" %}</a></div>
+    {% else %}
+    {% if expert %}<p class="story__lede">{% translate "Отвечает" %} <a href="{{ expert.get_absolute_url }}">{{ expert.name }}</a>, {{ expert.headline }}.</p>
+    {% elif only %}<p class="story__lede">{% translate "Ответ придёт на почту и появится на сайте без вашего имени." %} <a href="{% url 'experts:ask' %}">{% translate "Спросить о другом" %}</a></p>
+    {% else %}<p class="story__lede">{% translate "Вопрос получат все специалисты выбранной темы. Первый, кто сможет помочь, ответит письменно." %}</p>{% endif %}
+    <form class="dir-form__form" method="post" action="{% url 'experts:ask' %}" novalidate>
+      {% csrf_token %}
+      {% if expert %}<input type="hidden" name="ekspert" value="{{ expert.slug }}">{% endif %}
+      {% if only %}<input type="hidden" name="tema" value="{{ only.slug }}">{% endif %}
+      {% if form.non_field_errors %}<div class="dir-form__error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+      {% if form.topic.is_hidden %}{{ form.topic }}{% else %}{% include "classifieds/_field.html" with field=form.topic %}{% endif %}
+      {% include "classifieds/_field.html" with field=form.text %}
+      {% include "classifieds/_field.html" with field=form.city %}
+      {% if form.email %}{% include "classifieds/_field.html" with field=form.email %}{% else %}<p class="dir-form__help">{% blocktranslate trimmed with email=known_email %}Ответ пришлём на {{ email }}. Адрес не публикуем и специалисту не показываем.{% endblocktranslate %}</p>{% endif %}
+      <div class="dir-form__field dir-form__check{% if form.consent.errors %} has-error{% endif %}"><label for="{{ form.consent.id_for_label }}">{{ form.consent }}<span>{{ form.consent.label }}</span></label>{% for e in form.consent.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}</div>
+      <div class="dir-form__trap" aria-hidden="true">{{ form.leave_blank }}</div>
+      <button class="btn" type="submit">{% translate "Отправить вопрос" %}</button>
+      <p class="dir-form__help">{% translate "Обычно ответ приходит за несколько дней. Если есть срок, например дата суда, обратитесь к специалисту напрямую." %} {% translate "Если вам очень тяжело и поддержка нужна прямо сейчас, звоните 988: линия работает круглосуточно. При угрозе жизни — 911." %}</p>
+    </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

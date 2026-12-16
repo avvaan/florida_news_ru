@@ -1,0 +1,9 @@
+{% load i18n experts_tags %}<ul class="ex-qs">
+  {% for a in articles %}
+  <li class="ex-q">
+    <h3 class="ex-q__title"><a href="{{ a.get_absolute_url }}">{{ a.title }}</a></h3>
+    <p class="ex-q__teaser">{{ a.text|plain|truncatechars:180 }}</p>
+    <p class="ex-q__meta">{% if show_author %}{{ a.expert.name }} · {% endif %}<time datetime="{{ a.published_at|date:'c' }}">{{ a.published_at|date:"j E Y"|lower }}</time> · {% blocktranslate trimmed with n=a.reading_minutes %}{{ n }} мин чтения{% endblocktranslate %}</p>
+  </li>
+  {% endfor %}
+</ul>

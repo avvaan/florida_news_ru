@@ -1,0 +1,7 @@
+{% load i18n %}{# Кнопка лайка без JavaScript: POST и возврат к тому же месту страницы. #}
+<form class="react" method="post" action="{% url 'lenta:like' kind pk %}">{% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <button class="react__btn{% if liked %} is-on{% endif %}" type="submit" aria-pressed="{% if liked %}true{% else %}false{% endif %}" title="{% if liked %}{% translate "Убрать лайк" %}{% else %}{% translate "Нравится" %}{% endif %}">
+    <svg class="i" aria-hidden="true"><use href="#i-heart"/></svg><span>{% if count %}{{ count }}{% else %}{% translate "Нравится" %}{% endif %}</span>
+  </button>
+</form>

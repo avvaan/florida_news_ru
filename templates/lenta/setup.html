@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Как вас подписывать" %} — {{ site_name }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block content %}
+<div class="wrap">
+  <section class="story story--page dir-form">
+    <h1 class="story__title">{% translate "Как вас подписывать?" %}</h1>
+    <p class="story__lede">{% translate "Последний шаг: имя увидят другие участники, а блог появится в разделе «Блоги», как только вы напишете первый пост." %}</p>
+    <form class="dir-form__form" method="post" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ next }}">
+      {% include "classifieds/_field.html" with field=form.name %}
+      {% include "classifieds/_field.html" with field=form.city %}
+      {% include "classifieds/_field.html" with field=form.blog_title %}
+      {% include "classifieds/_field.html" with field=form.about %}
+      <div class="dir-form__field dir-form__check{% if form.agree.errors %} has-error{% endif %}">
+        <label>{{ form.agree }} <span>{% translate "Пишу от себя, без оскорблений, рекламы, ссылок и чужих личных данных. Понимаю, что посты и комментарии проверяет автоматическая модерация." %}</span></label>
+        {% for e in form.agree.errors %}<p class="dir-form__field-error">{% translate "Нужно подтвердить." %}</p>{% endfor %}
+      </div>
+      <button class="btn" type="submit">{% translate "Готово" %}</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

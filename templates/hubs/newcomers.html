@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% load news_extras i18n %}
+{% block title %}{% translate "Только переехали во Флориду: что сделать в первую неделю, месяц и полгода" %} — {{ site_name }}{% endblock %}
+{% block description %}{% translate "Пошаговый план для новых жителей Флориды: жильё, банк, SSN, права и машина, страховки, врач, школа, налоги и ураганы — по порядку и со ссылками на подробные гайды." %}{% endblock %}
+{% block og %}{% translate "Только переехали во Флориду" as og_title %}{% translate "Что сделать в первую неделю, месяц и полгода — по порядку и со ссылками на подробные гайды." as og_desc %}{% include "includes/og.html" with title=og_title|add:" — "|add:site_name description=og_desc url=request.path %}{% endblock %}
+{% block head %}{% url 'news:home' as home_url %}{% translate "Главная" as home_label %}{% translate "Только переехали" as hub_label %}{% breadcrumbs_jsonld home_label home_url hub_label request.path %}{% endblock %}
+{% block content %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="{% translate "Навигация" %}"><a href="{% url 'news:home' %}">{% translate "Главная" %}</a></nav>
+  <article class="story story--page hub newcomers">
+    <h1 class="story__title">{% translate "Только переехали во Флориду" %}</h1>
+    <p class="story__lede">{% translate "Первые месяцы после переезда — это десятки дел, и непонятно, с чего начать. Здесь они собраны по порядку: что важно сделать сразу, что — в первый месяц, а что может подождать полгода. У каждого шага — наш гайд, где по-русски расписаны документы, сроки, цены и официальные сайты." %}</p>
+    <p>{% translate "Порядок примерный: у семьи с детьми школа может оказаться первым делом, а у того, кто не водит, — Florida ID вместо прав. Сроки и суммы смотрите в гайдах: там указано, когда редакция их проверяла." %}</p>
+
+    <nav class="guides__nav" aria-label="{% translate "Этапы" %}">
+      {% for s in stages %}<a class="chip" href="#{{ s.slug }}">{{ s.title }}</a>{% endfor %}
+    </nav>
+
+    {% for s in stages %}
+    <section class="hub__block" id="{{ s.slug }}" aria-labelledby="{{ s.slug }}-h">
+      <h2 id="{{ s.slug }}-h">{{ s.title }}</h2>
+      <ol class="newcomers__steps">
+        {% for step in s.steps %}
+        <li><p>{{ step.text }}</p><a href="{{ step.guide.get_absolute_url }}">{{ step.guide.tr.title }}</a></li>
+        {% endfor %}
+      </ol>
+    </section>
+    {% endfor %}
+
+    <section class="hub__block" aria-labelledby="help-h">
+      <h2 id="help-h">{% translate "Где найти помощь по-русски" %}</h2>
+      <ul class="chips">
+        {% if doctors %}<li><a class="chip" href="{{ doctors.get_absolute_url }}">{% translate "Русскоязычные врачи" %}</a></li>{% endif %}
+        <li><a class="chip" href="{% url 'directory:index' %}">{% translate "Справочник: юристы, бухгалтеры, риелторы" %}</a></li>
+        <li><a class="chip" href="{% url 'hubs:immigration' %}">{% translate "Иммиграция: что изменилось" %}</a></li>
+        <li><a class="chip" href="{% url 'hubs:hurricanes' %}">{% translate "Центр ураганов" %}</a></li>
+        <li><a class="chip" href="{% url 'guides:list' %}">{% translate "Все гайды" %}</a></li>
+      </ul>
+    </section>
+
+    <p class="story__disclaimer">{% translate "Это справочная информация, а не юридическая или финансовая консультация. Правила меняются — перед подачей документов сверяйтесь с официальным сайтом, ссылки на него есть в каждом гайде." %}</p>
+  </article>
+</div>
+{% endblock %}

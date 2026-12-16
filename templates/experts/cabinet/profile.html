@@ -1,0 +1,18 @@
+{% extends "experts/cabinet/base.html" %}
+{% load i18n %}
+{% block cabinet %}
+<p class="dir-form__help">{% translate "Имя, должность, темы и лицензию меняет редакция: напишите нам, если там ошибка." %} <a href="mailto:{{ site_conf.contact_email }}">{{ site_conf.contact_email }}</a></p>
+<form class="dir-form__form" method="post" enctype="multipart/form-data" novalidate>
+  {% csrf_token %}
+  {% include "classifieds/_field.html" with field=form.photo %}
+  {% include "classifieds/_field.html" with field=form.about %}
+  {% include "classifieds/_field.html" with field=form.company %}
+  {% include "classifieds/_field.html" with field=form.city %}
+  {% include "classifieds/_field.html" with field=form.languages %}
+  {% include "classifieds/_field.html" with field=form.phone %}
+  {% include "classifieds/_field.html" with field=form.website %}
+  <div class="dir-form__field dir-form__check"><label for="{{ form.accepts_questions.id_for_label }}">{{ form.accepts_questions }}<span>{{ form.accepts_questions.label }}</span></label></div>
+  <button class="btn" type="submit">{% translate "Сохранить" %}</button>
+</form>
+<p class="dir-form__help ex-withdraw">{% blocktranslate trimmed with email=expert.email %}Вы входите по коду, который приходит на {{ email }}. Туда же приходят вопросы. Чтобы сменить адрес, напишите редакции.{% endblocktranslate %}</p>
+{% endblock %}

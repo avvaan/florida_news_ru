@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load i18n news_extras experts_tags %}
+{% block title %}{{ title }} — {{ site_name }}{% endblock %}
+{% block description %}{{ text|plain|truncatechars:160 }}{% endblock %}
+{% block og %}{% include "includes/og.html" with type="article" title=title description=text|plain|truncatechars:200 url=item.get_absolute_url image_url=expert.photo_url %}{% endblock %}
+{% block canonical %}{{ item.get_absolute_url|absolute }}{% endblock %}
+{% block alternates %}{% include "includes/alternates.html" with obj=item %}{% endblock %}
+{% block robots %}{% if is_preview or is_uk %}noindex, follow{% else %}{{ block.super }}{% endif %}{% endblock %}
+{% block head %}{% if not is_preview %}{% expert_article_jsonld item %}{% url 'news:home' as home_url %}{% url 'experts:index' as list_url %}{% translate "Главная" as home_label %}{% translate "Эксперты" as list_label %}{% breadcrumbs_jsonld home_label home_url list_label list_url expert.name expert.get_absolute_url item.title item.get_absolute_url %}{% endif %}{% endblock %}
+{% block content %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="{% translate "Навигация" %}"><a href="{% url 'news:home' %}">{% translate "Главная" %}</a><span aria-hidden="true">/</span><a href="{% url 'experts:index' %}">{% translate "Эксперты" %}</a><span aria-hidden="true">/</span><a href="{{ expert.get_absolute_url }}">{{ expert.name }}</a></nav>
+  {% if is_preview %}<p class="preview-note">{% translate "Предпросмотр: читатели этот текст пока не видят." %}</p>{% endif %}
+  <article class="story story--page">
+    <h1 class="story__title">{{ title }}</h1>
+    {% include "experts/_author.html" with e=expert %}
+    <p class="story__meta">{% if item.published_at %}<time datetime="{{ item.published_at|date:'c' }}">{{ item.published_at|date:"j E Y"|lower }}</time>{% endif %}{% if item.revised_at %}<span>{% translate "обновлено" %} <time datetime="{{ item.revised_at|date:'c' }}">{{ item.revised_at|date:"j E Y"|lower }}</time></span>{% endif %}<span>{% blocktranslate trimmed with n=item.reading_minutes %}{{ n }} мин чтения{% endblocktranslate %}</span></p>
+    <div class="story__body">{% expert_text text %}</div>
+    {% if expert.can_be_asked %}
+    <aside class="ex-cta"><p><b>{% translate "Остались вопросы?" %}</b> {% blocktranslate trimmed with name=expert.name %}Задайте их автору: {{ name }} отвечает читателям письменно.{% endblocktranslate %}</p><a class="btn" href="{% url 'experts:ask' %}?ekspert={{ expert.slug }}">{% translate "Задать вопрос" %}</a></aside>
+    {% endif %}
+    {% include "experts/_disclaimer.html" %}
+    {% if others %}<section class="ex-section" aria-labelledby="ex-more"><h2 class="feed__h" id="ex-more">{% translate "Другие статьи автора" %}</h2>{% include "experts/_articles.html" with articles=others %}</section>{% endif %}
+  </article>
+</div>
+{% endblock %}

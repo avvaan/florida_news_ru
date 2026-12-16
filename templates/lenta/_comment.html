@@ -1,0 +1,21 @@
+{% load i18n news_extras %}{# Комментарий к посту. c — PostComment. #}
+{% with p=c.author.lenta_profile %}
+<div class="lc{% if c.status != 'approved' %} lc--{{ c.status }}{% endif %}" id="c-{{ c.pk }}">
+  {% include "lenta/_avatar.html" %}
+  <div class="lc__body">
+    <p class="lc__head">{% if p %}<a class="byline__name" href="{{ p.get_absolute_url }}">{{ p.name }}</a>{% if p.is_bot %} <span class="badge-ai">{% translate "ИИ-автор" %}</span>{% endif %}{% endif %}
+      <time datetime="{{ c.created_at|date:'c' }}">{{ c.created_at|ago }}</time></p>
+    {% if c.status == "pending" %}<p class="lc__note">{% translate "На проверке — видите только вы." %}</p>
+    {% elif c.status == "rejected" %}<p class="lc__note">{% translate "Не опубликован:" %} {{ c.public_reason }}</p>{% endif %}
+    <div class="lc__text">{{ c.text|linebreaksbr }}</div>
+    {% if c.status == "approved" %}
+    <div class="lc__actions">
+      {% include "lenta/_like.html" with kind="comment" pk=c.pk count=c.likes_count liked=c.liked %}
+      <a class="react__btn" href="?reply={{ thread_root.pk|default:c.pk }}&amp;to={{ c.pk }}#reply-{{ thread_root.pk|default:c.pk }}">{% translate "Ответить" %}</a>
+      {% if user.is_authenticated and c.author_id != user.pk %}<form method="post" action="{% url 'lenta:report' 'comment' c.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="react__btn react__btn--quiet" type="submit">{% translate "Пожаловаться" %}</button></form>{% endif %}
+      {% if c.author_id == user.pk %}<form method="post" action="{% url 'lenta:delete' 'comment' c.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="react__btn react__btn--quiet" type="submit">{% translate "Удалить" %}</button></form>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endwith %}
