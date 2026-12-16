@@ -95,6 +95,8 @@ class Expert(models.Model):
     license_url = models.URLField("проверить лицензию", max_length=500, blank=True,
                                   help_text="Ссылка на запись в официальном реестре")
     phone = models.CharField("телефон", max_length=40, blank=True)
+    public_email = models.EmailField("e-mail на странице", blank=True, default="", db_default="",
+                                     help_text="Виден всем. Адрес для входа сам на странице не появляется")
     website = models.URLField("сайт", max_length=500, blank=True)
     photo_url = models.URLField("фото (ImageKit)", max_length=500, blank=True, editable=False)
     photo_file_id = models.CharField("ImageKit fileId", max_length=80, blank=True, editable=False)
@@ -179,6 +181,17 @@ class Expert(models.Model):
         if digits and not digits.startswith("+"):
             digits = f"+1{digits}" if len(digits) == 10 else f"+{digits}"
         return f"tel:{digits}" if digits else ""
+
+    @property
+    def has_contacts(self) -> bool:
+        return bool(self.phone or self.public_email or self.website)
+
+    @property
+    def missing(self) -> list[str]:
+        """Чего не хватает на странице, чтобы читатель мог узнать специалиста и связаться с ним."""
+        checks = [(self.photo_url, _("фото")), (self.about, _("рассказ о себе")), (self.phone, _("телефон")),
+                  (self.public_email, _("e-mail для читателей")), (self.website, _("сайт"))]
+        return [str(label) for value, label in checks if not value]
 
     @property
     def domain(self) -> str:
@@ -394,10 +407,11 @@ class Article(models.Model):
 
 
 class ContactClick(models.Model):
-    """Нажатия на телефон и сайт специалиста: суммы по дням, без данных о посетителе."""
+    """Нажатия на контакты специалиста: суммы по дням, без данных о посетителе."""
 
     class Kind(models.TextChoices):
         PHONE = "phone", _("телефон")
+        EMAIL = "email", _("e-mail")
         SITE = "site", _("сайт")
 
     expert = models.ForeignKey(Expert, on_delete=models.CASCADE, related_name="clicks")

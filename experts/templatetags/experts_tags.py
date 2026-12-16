@@ -25,6 +25,10 @@ def person(expert) -> dict:
         data["image"] = expert.photo_url
     if expert.company:
         data["worksFor"] = {"@type": "Organization", "name": expert.company}
+    if expert.phone:
+        data["telephone"] = expert.phone
+    if expert.public_email:
+        data["email"] = expert.public_email
     if expert.website:
         data["sameAs"] = [expert.website]
     return data

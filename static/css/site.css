@@ -1697,7 +1697,7 @@ html.lightbox-open { overflow: hidden; }
 .post-pics a { cursor: zoom-in; }
 
 /* ---------- Эксперты: страницы специалистов, вопросы и ответы ---------- */
-.ex-photo { flex: none; border-radius: 50%; object-fit: cover; background: var(--mist); }
+.ex-photo { flex: none; aspect-ratio: 1; border-radius: 50%; object-fit: cover; object-position: 50% 25%; background: var(--mist); }
 .ex-section { margin-top: 40px; }
 .ex-section .blogs { margin-top: 18px; }
 .ex-more { margin-top: 16px; }
@@ -1711,9 +1711,17 @@ html.lightbox-open { overflow: hidden; }
 .ex-q__meta { color: var(--muted); font-size: .88rem; }
 .ex-page { max-width: 820px; }
 .ex-head { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 24px; }
-.ex-head .ava--big { width: 128px; height: 128px; font-size: 3rem; }
+.ex-head .ava--big { width: 160px; height: 160px; font-size: 3.6rem; }
 .ex-head__text { flex: 1 1 320px; min-width: 0; }
 .ex-head__role { margin-top: 8px; font-size: 1.15rem; color: var(--ink-2); }
+.ex-contacts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 28px; margin-top: 26px; padding: 20px 22px; border-radius: 12px; background: var(--mist); }
+.ex-contacts__list { margin: 0; display: grid; gap: 10px; flex: 1 1 300px; min-width: 0; }
+.ex-contacts__list div { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.ex-contacts__list dt { color: var(--ink-2); }
+.ex-contacts__list dd { margin: 0; font-size: 1.15rem; font-weight: 700; overflow-wrap: anywhere; }
+.ex-contacts__list a { color: var(--gulf-deep); }
+.ex-contacts + .dir__facts { margin-top: 22px; }
+.ex-missing { margin-bottom: 14px; padding: 12px 16px; border-radius: var(--radius); background: var(--mist); line-height: 1.5; max-width: 820px; }
 .ex-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
 .ex-author { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
 .ex-author .ava { width: 56px; height: 56px; font-size: 1.3rem; }
@@ -1750,7 +1758,7 @@ html.lightbox-open { overflow: hidden; }
 @media (max-width: 599px) {
   .ex-head { flex-wrap: nowrap; align-items: flex-start; gap: 16px; }
   .ex-head__text { flex: 1 1 0; }
-  .ex-head .ava--big, .ex-head .ex-photo { width: 80px; height: 80px; font-size: 2rem; }
+  .ex-head .ava--big, .ex-head .ex-photo { width: 104px; height: 104px; font-size: 2.4rem; }
 }
 
 /* «Спросите специалиста» на главной, между главными новостями и лентой: крупные кнопки по темам, под ними — темы, где ответы скоро начнутся */

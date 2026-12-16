@@ -82,7 +82,7 @@ def action_revoke(modeladmin, request, queryset):
 class ExpertAdmin(admin.ModelAdmin):
     form = ExpertForm
     list_display = ("name", "headline", "is_active", "cabinet", "waiting", "answers_count", "articles_count",
-                    "accepts_questions", "is_trusted", "order")
+                    "missing_list", "accepts_questions", "is_trusted", "order")
     list_editable = ("is_active", "order")
     list_filter = ("is_active", "topics", "accepts_questions", "is_trusted")
     search_fields = ("name", "headline", "email", "company")
@@ -94,7 +94,7 @@ class ExpertAdmin(admin.ModelAdmin):
         (None, {"fields": ("name", "headline", "email", "topics", "is_active", "accepts_questions", "is_trusted")}),
         ("Кабинет", {"fields": ("cabinet", "invite_link", "page")}),
         ("Страница", {"fields": ("photo_preview", "photo", "about", "company", "city", "languages", "phone",
-                                 "website", "license_text", "license_url", "listing", "slug", "order")}),
+                                 "public_email", "website", "license_text", "license_url", "listing", "slug", "order")}),
     )
 
     @admin.display(description="кабинет")
@@ -124,6 +124,10 @@ class ExpertAdmin(admin.ModelAdmin):
     def photo_preview(self, obj):
         return format_html('<img src="{}" style="height:120px;border-radius:8px">', images.resized(obj.photo_url, 240)) \
             if obj.photo_url else "нет"
+
+    @admin.display(description="не хватает на странице")
+    def missing_list(self, obj):
+        return ", ".join(obj.missing) or "✓ всё есть"
 
     @admin.display(description="ждут ответа")
     def waiting(self, obj):
