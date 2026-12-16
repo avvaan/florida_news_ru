@@ -267,6 +267,18 @@ def test_site_backend_uses_admin_mailbox_and_its_address(configured):
     assert send.called and msg.from_email == "TutFlorida <info@tutflorida.com>"
 
 
+@override_settings(EMAIL_BACKEND="inbox.backend.EmailBackend")
+def test_send_mail_logs_in_to_admin_mailbox(configured):
+    """Так уходят коды входа и приглашения: send_mail() передаёт backend username=None и password=None."""
+    from django.core.mail.backends.smtp import EmailBackend as SMTP
+
+    with mock.patch.object(SMTP, "send_messages", autospec=True, return_value=1) as send:
+        assert mail.send_mail("Код", "123456", None, ["reader@example.com"]) == 1
+    backend, messages = send.call_args.args
+    assert (backend.username, backend.password) == ("info@tutflorida.com", "app-pass")
+    assert messages[0].from_email == "TutFlorida <info@tutflorida.com>"
+
+
 def test_site_backend_without_admin_settings_prints_to_console():
     from django.core.mail.backends.console import EmailBackend as Console
 
