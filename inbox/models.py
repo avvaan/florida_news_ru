@@ -47,7 +47,7 @@ class MailSettings(models.Model):
 
     enabled = models.BooleanField(
         "включено", default=True,
-        help_text="Выключите, чтобы сайт снова отправлял письма по настройкам сервера (EMAIL_HOST в .env.prod)",
+        help_text="Выключите, чтобы сайт не пользовался этим ящиком: ни почта в админке, ни приглашения бизнесам",
     )
     address = models.EmailField("адрес ящика", blank=True, help_text="Например, info@tutflorida.com — он же логин")
     from_name = models.CharField("имя отправителя", max_length=80, default="TutFlorida")

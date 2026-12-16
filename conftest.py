@@ -30,6 +30,12 @@ def _no_stock_photos(request, settings):
 
 
 @pytest.fixture(autouse=True)
+def _no_real_mailbox(settings):
+    """pytest-django подменяет только EMAIL_BACKEND; письма от лица редакции тоже не должны уходить наружу."""
+    settings.MAILBOX_EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+
+
+@pytest.fixture(autouse=True)
 def _russian_by_default():
     """Запрос к /uk/… оставляет украинский активным в потоке — каждый тест начинаем с русского."""
     from django.utils import translation
