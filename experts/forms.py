@@ -8,7 +8,8 @@ from .models import Answer, Article, Expert, Question, Topic
 
 
 class AskForm(forms.ModelForm):
-    """Вопрос посетителя. expert — страница, с которой пришли: тогда темы только его."""
+    """Вопрос посетителя. expert — страница, с которой пришли: тогда темы только его.
+    only — тема с кнопки на главной («Вопрос священнику»): выбирать уже нечего, поле скрыто."""
 
     consent = forms.BooleanField(label=_(
         "Понимаю: вопрос и ответ появятся на сайте без моего имени, а ответ — общая информация, не консультация"))
@@ -31,16 +32,18 @@ class AskForm(forms.ModelForm):
             "city": forms.TextInput(attrs={"maxlength": 80, "autocomplete": "address-level2"}),
         }
 
-    def __init__(self, *args, expert=None, known_email="", **kwargs):
+    def __init__(self, *args, expert=None, only=None, known_email="", **kwargs):
         super().__init__(*args, **kwargs)
         topics = Topic.objects.filter(experts__in=Expert.objects.answering()).distinct()
         if expert is not None:
             topics = topics.filter(experts=expert)
+        if only is not None:
+            topics = topics.filter(pk=only.pk)
         field = self.fields["topic"]
         field.queryset = topics
         field.empty_label = _("Выберите тему")
         field.label_from_instance = lambda t: t.tr.name
-        if expert is not None and len(topics) == 1:
+        if (expert is not None or only is not None) and len(topics) == 1:
             field.initial, field.widget = topics[0].pk, forms.HiddenInput()
         self.fields["text"].required = True  # в модели пусто: текст стирается через 30 дней после ответа
         if known_email:
@@ -50,7 +53,7 @@ class AskForm(forms.ModelForm):
 
     def clean_text(self):
         value = self.cleaned_data["text"].strip()
-        if len(value) < 40:
+        if len(value) < 20:
             raise forms.ValidationError(_("Опишите ситуацию чуть подробнее, чтобы специалист смог ответить."))
         return value
 

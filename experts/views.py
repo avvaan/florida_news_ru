@@ -141,10 +141,12 @@ def ask(request):
     person = Expert.objects.answering().filter(slug=source.get("ekspert") or "").first()
     open_now = Expert.objects.answering().exists()
     known_email = request.user.email if request.user.is_authenticated else ""
-    initial = {}
-    if chosen := Topic.objects.filter(slug=request.GET.get("tema") or "").first():
+    initial, only = {}, None
+    if chosen := Topic.objects.filter(slug=source.get("tema") or "").first():
         initial["topic"] = chosen.pk
-    form = AskForm(request.POST or None, expert=person, known_email=known_email, initial=initial)
+        if person is None and chosen.ask_whom and Expert.objects.answering().filter(topics=chosen).exists():
+            only = chosen
+    form = AskForm(request.POST or None, expert=person, only=only, known_email=known_email, initial=initial)
     if not email_ready() and not known_email:
         open_now = False
     if request.method == "POST" and open_now and form.is_valid():
@@ -173,7 +175,7 @@ def ask(request):
                 request.session[SESSION_QUESTION] = str(item.token)
                 return redirect("experts:ask-code")
     return render(request, "experts/ask.html", {
-        "form": form, "expert": person, "open_now": open_now, "known_email": known_email})
+        "form": form, "expert": person, "only": only, "open_now": open_now, "known_email": known_email})
 
 
 @never_cache

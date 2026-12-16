@@ -14,6 +14,7 @@ from ads.models import AdBanner
 from classifieds.models import Ad
 from core.i18n import is_uk
 from core.models import SiteSettings
+from experts.context_processors import ask_buttons
 from guides.models import Guide
 from sources.models import WeatherAlert
 
@@ -215,6 +216,7 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
         "urgent": urgent_strip(),
         "ads": ads_for(region),
         "is_home": region is None and topic is None and first_page,
+        "ask_buttons": ask_buttons() if region is None and topic is None and first_page else [],
         # Лента раздела для <link rel="alternate"> в шапке (у общей ленты своя строка в base.html).
         "section_feed": (reverse("news:rss-region", args=[region.slug]) if region else
                          reverse("news:rss-topic", args=[topic.slug]) if topic and topic.slug not in HIDDEN_IN_NAV

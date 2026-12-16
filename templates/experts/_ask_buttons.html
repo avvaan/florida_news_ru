@@ -1,0 +1,14 @@
+{# Кнопки «Задать вопрос» на главной. Тема попадает сюда, когда в админке заполнено «кому вопрос». #}
+{% load i18n %}
+<section class="ask" aria-labelledby="ask-h">
+  <h2 class="feed__h" id="ask-h">{% translate "Спросите специалиста" %}</h2>
+  <p class="ask__sub">{% translate "Бесплатно. Ответ придёт на почту, ваше имя на сайте не появится." %}</p>
+  <ul class="ask__list">
+    {% for t in ask_buttons %}{% if t.is_open %}
+    <li><a class="ask__btn" href="{% url 'experts:ask' %}?tema={{ t.slug }}"><span class="ask__text"><span class="ask__do">{% translate "Задать вопрос" %}</span> <b class="ask__whom">{{ t.tr.ask_whom }}</b></span><svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></a></li>
+    {% endif %}{% endfor %}
+  </ul>
+  {% for t in ask_buttons %}{% if not t.is_open %}{% ifchanged t.is_open %}<ul class="ask__list ask__list--soon">{% endifchanged %}
+    <li class="ask__btn ask__btn--soon"><span class="ask__text"><span class="ask__do">{% translate "Вопрос" %}</span> <b class="ask__whom">{{ t.tr.ask_whom }}</b></span><span class="ask__soon">{% translate "скоро" %}</span></li>
+  {% if forloop.last %}</ul>{% endif %}{% endif %}{% endfor %}
+</section>
