@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Настройки рассылки — {{ site_name }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block head %}{% include "newsletter/_page_head.html" %}{% endblock %}
+{% block stats %}{% endblock %}
+{% block content %}
+<div class="wrap">
+  <section class="story story--page dir-form">
+    <h1 class="story__title">Настройки рассылки</h1>
+    <p class="story__lede">{{ subscriber.email }} — {{ subscriber.get_status_display }}.</p>
+    {% if subscriber.status == "active" %}
+    {% if saved %}<p class="mail-note" role="status">Сохранено. Следующий выпуск придёт уже с&nbsp;новыми настройками.</p>{% endif %}
+    <form class="dir-form__form" method="post" novalidate>
+      {% csrf_token %}
+      <div class="dir-form__field{% if form.region.errors %} has-error{% endif %}">
+        <label for="{{ form.region.id_for_label }}">{{ form.region.label }}</label>
+        {{ form.region }}
+        <p class="dir-form__help">От города зависят блок «Ваш город» в&nbsp;утреннем выпуске и&nbsp;срочные письма. «Весь штат» — без городского блока.</p>
+        {% for e in form.region.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}
+      </div>
+      <div class="dir-form__field dir-form__check">
+        <label>{{ form.urgent_alerts }} {{ form.urgent_alerts.label }}</label>
+      </div>
+      <button class="btn" type="submit">Сохранить</button>
+    </form>
+    <p class="mail-leave"><a href="{{ subscriber.get_unsubscribe_url }}">Отписаться от&nbsp;рассылки</a></p>
+    {% else %}
+    <p>Писем на&nbsp;этот адрес мы сейчас не&nbsp;отправляем.{% if newsletter_on %} Чтобы получать их снова, оставьте адрес в&nbsp;форме ещё раз.{% endif %}</p>
+    {% if newsletter_on %}<p><a class="btn" href="{% url 'newsletter:subscribe' %}">Подписаться заново</a></p>{% endif %}
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

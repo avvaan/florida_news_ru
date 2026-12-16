@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.urls import reverse
@@ -61,6 +62,17 @@ class SiteSettings(models.Model):
         "ссылка на канал", blank=True, help_text="Для кнопки «Подписаться» на сайте"
     )
 
+    newsletter_enabled = models.BooleanField(
+        "рассылка по e-mail", default=False,
+        help_text="Пока выключено — формы подписки на сайте нет, а письма только пишутся в лог (dry-run). "
+        "Нужны RESEND_API_KEY и почтовый адрес ниже",
+    )
+    newsletter_postal_address = models.CharField(
+        "почтовый адрес для писем", max_length=200, blank=True,
+        help_text="Стоит в подвале каждого письма — этого требует закон CAN-SPAM. "
+        "Например: CITRUSTACK LLC, 123 Main St, Miami, FL 33101",
+    )
+
     adsense_enabled = models.BooleanField("Google AdSense", default=False)
     adsense_client = models.CharField("AdSense client id", max_length=60, blank=True)
 
@@ -89,6 +101,11 @@ class SiteSettings(models.Model):
 
     def __str__(self):
         return "Настройки сайта и конвейера"
+
+    def clean(self):
+        if self.newsletter_enabled and not self.newsletter_postal_address.strip():
+            raise ValidationError({"newsletter_postal_address":
+                                   "Без почтового адреса рассылку включать нельзя: он обязателен в каждом письме."})
 
     def save(self, *args, **kwargs):
         self.pk = 1

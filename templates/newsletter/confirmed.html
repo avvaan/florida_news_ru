@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Подписка — {{ site_name }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block head %}{% include "newsletter/_page_head.html" %}{% endblock %}
+{% block stats %}{% endblock %}
+{% block content %}
+<div class="wrap">
+  <section class="story story--page dir-form">
+    {% if subscriber.status == "active" %}
+    <h1 class="story__title">{% if just_confirmed %}Готово, вы подписаны{% else %}Подписка уже подтверждена{% endif %}</h1>
+    <p class="story__lede">Первый выпуск придёт завтра в&nbsp;7&nbsp;утра на&nbsp;{{ subscriber.email }}{% if subscriber.local_region %} — с&nbsp;новостями города «{{ subscriber.local_region.name }}»{% endif %}. Срочные предупреждения пришлём сразу.</p>
+    <p><a class="btn" href="{% url 'news:home' %}">Читать новости</a></p>
+    <p class="dir-form__help"><a href="{{ subscriber.get_manage_url }}">Сменить город и настройки</a></p>
+    {% else %}
+    <h1 class="story__title">Ссылка больше не&nbsp;действует</h1>
+    <p class="story__lede">Эта подписка остановлена. Чтобы снова получать письма, оставьте адрес в&nbsp;форме ещё раз.</p>
+    <p><a class="btn" href="{% url 'newsletter:subscribe' %}">Подписаться заново</a></p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

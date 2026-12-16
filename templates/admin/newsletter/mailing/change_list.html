@@ -1,0 +1,23 @@
+{% extends "admin/change_list.html" %}
+{% block extrastyle %}{{ block.super }}
+<style>
+  .nl-box { border: 1px solid var(--border-color); border-radius: 8px; padding: 12px 16px; margin: 4px 0 18px; }
+  .nl-box p { margin: 0 0 6px; }
+  .nl-box p:last-child { margin-bottom: 0; }
+  .nl-off { color: var(--error-fg); font-weight: 600; }
+</style>
+{% endblock %}
+{% block content_title %}{{ block.super }}
+<div class="nl-box">
+  {% if nl_reason %}<p class="nl-off">Письма сейчас не отправляются, только пишутся в лог: {{ nl_reason }}.</p>
+  {% else %}<p>Рассылка включена: дайджест уходит каждый день в 7:00 по времени Флориды, срочные письма — сразу при публикации.</p>{% endif %}
+  <p>Подписчиков: <b>{{ nl_active }}</b>{% for name, n in nl_by_region %}{% if forloop.first %} ({% endif %}{{ name }} — {{ n }}{% if forloop.last %}){% else %}, {% endif %}{% endfor %}. Ждут подтверждения: {{ nl_pending }}. Отписались или недоступны: {{ nl_stopped }}.</p>
+  <p>Как выглядит письмо:
+    <a href="{% url 'newsletter:preview' %}" target="_blank">дайджест на весь штат</a> ·
+    <a href="{% url 'newsletter:preview' %}?region=miami" target="_blank">дайджест для Майами</a> ·
+    <a href="{% url 'newsletter:preview' %}?kind=alert" target="_blank">срочное</a> ·
+    <a href="{% url 'newsletter:preview' %}?kind=welcome" target="_blank">приветствие</a> ·
+    <a href="{% url 'newsletter:preview' %}?kind=confirm" target="_blank">подтверждение</a>
+  </p>
+</div>
+{% endblock %}

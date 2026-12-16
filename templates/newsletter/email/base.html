@@ -1,0 +1,46 @@
+{% load newsletter_extras %}<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{% block title %}{{ site_name }}{% endblock %}</title>
+<style>
+  body { margin: 0; padding: 0; }
+  a { color: #07524f; }
+  img { border: 0; }
+  @media (max-width: 620px) {
+    .pad { padding-left: 20px !important; padding-right: 20px !important; }
+    .lead-title { font-size: 25px !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background:#eaf5f3;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#eaf5f3;font-size:1px;line-height:1px;">{% block preheader %}{% endblock %}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#eaf5f3;">
+<tr><td align="center">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#ffffff;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f2433;">
+
+  <tr><td class="pad" style="background:#0f2433;padding:22px 32px 20px;">
+    <a href="{{ '/'|mail_url:utm }}" style="font-size:24px;line-height:1;font-weight:800;letter-spacing:-.02em;color:#ffffff;text-decoration:none;">Florida&nbsp;RU</a>
+    <div style="margin-top:14px;">{% block kicker %}{% endblock %}</div>
+  </td></tr>
+
+  {% block content %}{% endblock %}
+
+  <tr><td class="pad" style="background:#0f2433;padding:28px 32px 32px;font-size:13px;line-height:1.55;color:#a9bccb;">
+    {% block footer %}
+    {% if telegram_url %}<p style="margin:0 0 14px;color:#ffffff;font-size:15px;">Срочное быстрее всего приходит в&nbsp;наш <a href="{{ telegram_url }}" style="color:#ffc93c;">Telegram-канал</a>.</p>{% endif %}
+    <p style="margin:0 0 14px;">{{ disclaimer }}</p>
+    <p style="margin:0 0 14px;">Вы получили это письмо, потому что подписались на&nbsp;рассылку {{ site_name }} на&nbsp;сайте <a href="{{ site_url }}" style="color:#d6e2ea;">{{ site_url|cut:"https://"|cut:"http://" }}</a>.</p>
+    <p style="margin:0 0 14px;"><a href="{{ manage_url }}" style="color:#ffffff;">Сменить город и&nbsp;настройки</a> &nbsp;·&nbsp; <a href="{{ unsubscribe_url }}" style="color:#ffffff;">Отписаться</a></p>
+    {% endblock %}
+    <p style="margin:0;">{{ site_owner }}{% if postal_address %}, {{ postal_address }}{% endif %}</p>
+  </td></tr>
+
+</table>
+</td></tr>
+</table>
+</body>
+</html>

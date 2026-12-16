@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Проверьте почту — {{ site_name }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block content %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="Навигация">
+    <a href="{% url 'news:home' %}">Главная</a><span aria-hidden="true">/</span><span>Рассылка</span>
+  </nav>
+  <section class="story story--page dir-form">
+    <h1 class="story__title">Проверьте почту</h1>
+    <p class="story__lede">Мы отправили письмо со&nbsp;ссылкой. Откройте её — и&nbsp;подписка заработает; без подтверждения писем не&nbsp;будет.</p>
+    <p class="dir-form__help">Письма нет через пару минут? Загляните в&nbsp;«Спам» и&nbsp;«Промоакции». Если не&nbsp;нашлось, <a href="{% url 'newsletter:subscribe' %}">отправьте форму ещё раз</a> через час: чаще на&nbsp;один адрес мы не&nbsp;пишем.</p>
+    <p><a href="{% url 'news:home' %}">← К новостям</a></p>
+  </section>
+</div>
+{% endblock %}

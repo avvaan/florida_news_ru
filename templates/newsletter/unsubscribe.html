@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Отписка от рассылки — {{ site_name }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block head %}{% include "newsletter/_page_head.html" %}{% endblock %}
+{% block stats %}{% endblock %}
+{% block content %}
+<div class="wrap">
+  <section class="story story--page dir-form">
+    {% if done %}
+    <h1 class="story__title">Вы отписаны</h1>
+    <p class="story__lede">Больше писем на&nbsp;{{ subscriber.email }} не&nbsp;будет. Спасибо, что читали.</p>
+    <p><a href="{% url 'news:home' %}">← К новостям</a>{% if telegram_url %} · <a href="{{ telegram_url }}" target="_blank" rel="noopener">Наш Telegram</a>{% endif %}</p>
+    {% elif subscriber.status == "active" or subscriber.status == "pending" %}
+    <h1 class="story__title">Отписаться от&nbsp;рассылки?</h1>
+    <p class="story__lede">Утренние выпуски и&nbsp;срочные письма перестанут приходить на&nbsp;{{ subscriber.email }}.</p>
+    <form class="dir-form__form" method="post">
+      <button class="btn" type="submit">Да, отписаться</button>
+    </form>
+    <p class="mail-leave">Слишком много писем? Можно <a href="{{ subscriber.get_manage_url }}">отключить только срочные или сменить город</a>.</p>
+    {% else %}
+    <h1 class="story__title">Писем уже нет</h1>
+    <p class="story__lede">На&nbsp;{{ subscriber.email }} мы ничего не&nbsp;отправляем.</p>
+    <p><a href="{% url 'news:home' %}">← К новостям</a></p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% load newsletter_extras %}{% autoescape off %}СРОЧНО{% if article.region and not article.region.is_statewide %} · {{ article.region.name }}{% endif %}
+
+{{ article.title }}
+
+{% for p in article.paragraphs %}{{ p }}
+
+{% endfor %}{% if article.for_you_points %}Что делать:
+{% for point in article.for_you_points %}— {{ point }}
+{% endfor %}
+{% endif %}{% for s in article.sources.all %}Первоисточник: {{ s.name }} — {{ s.url }}
+{% endfor %}На сайте: {{ article|mail_url:utm }}
+
+Обстановка меняется: следуйте указаниям местных властей и официальных служб (FDEM, NHC, NWS).
+
+{% include "newsletter/email/_footer.txt" %}{% endautoescape %}

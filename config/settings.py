@@ -74,6 +74,7 @@ INSTALLED_APPS = [
     "events",
     "classifieds",
     "comments",
+    "newsletter",
     "rest_framework",
     "rest_framework.authtoken",
     "drf_spectacular",
@@ -259,6 +260,14 @@ TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHANNEL_ID = os.environ.get("TELEGRAM_CHANNEL_ID", "")
 # Ссылка на канал для кнопок «Подписаться». Пусто — кнопки не показываются.
 TELEGRAM_CHANNEL_URL = os.environ.get("TELEGRAM_CHANNEL_URL", "").strip()
+
+# --- Рассылка по e-mail (Resend) ------------------------------------------------
+
+RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
+# Секрет подписи вебхука Resend (whsec_…): по нему приходят отказы доставки и жалобы на спам.
+RESEND_WEBHOOK_SECRET = os.environ.get("RESEND_WEBHOOK_SECRET", "")
+# Отправитель: домен должен быть подтверждён в Resend (записи SPF и DKIM).
+NEWSLETTER_FROM = os.environ.get("NEWSLETTER_FROM", f"{SITE_NAME} <news@florida-ru.com>")
 
 # Демо-режим: показывает плашку «демо-данные» (для локального просмотра с seed_demo).
 DEMO_MODE = env_bool("DEMO_MODE", False)

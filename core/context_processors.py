@@ -3,6 +3,8 @@ from django.utils import timezone
 
 from news.models import HIDDEN_IN_NAV, Region, Topic
 
+from newsletter import resend
+
 from .models import Page, SiteSettings
 from .seed import DISCLAIMER, SITE_OWNER
 
@@ -23,6 +25,7 @@ def site(request):
         "site_url": settings.SITE_URL,
         "site_conf": conf,
         "telegram_url": telegram_url(conf),
+        "newsletter_on": resend.ready(conf),  # форма подписки видна, только когда письма реально уходят
         "nav_regions": Region.objects.all(),
         "nav_topics": Topic.objects.exclude(slug__in=HIDDEN_IN_NAV),
         "footer_pages": Page.objects.filter(in_footer=True),

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Рассылка на e-mail — {{ site_name }}{% endblock %}
+{% block description %}Каждое утро в 7:00 — главное во Флориде за сутки по-русски: главная тема дня, новости вашего города и срочные предупреждения. Бесплатно, отписка в один клик.{% endblock %}
+{% block robots %}noindex, follow{% endblock %}
+{% block content %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="Навигация">
+    <a href="{% url 'news:home' %}">Главная</a><span aria-hidden="true">/</span><span>Рассылка</span>
+  </nav>
+  <section class="story story--page dir-form">
+    <h1 class="story__title">Флорида за сутки — в&nbsp;7&nbsp;утра на&nbsp;почту</h1>
+    <p class="story__lede">Один короткий выпуск в&nbsp;день: главная тема целиком, новости вашего города и&nbsp;заголовки по&nbsp;всему штату. Если идёт ураган или объявлена эвакуация, напишем сразу, не&nbsp;дожидаясь утра.</p>
+
+    <form class="dir-form__form" method="post" action="{% url 'newsletter:subscribe' %}" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="dir-form__error" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+      {% for e in form.stamp.errors %}<div class="dir-form__error" role="alert"><p>{{ e }}</p></div>{% endfor %}
+      {{ form.stamp }}
+      <div class="dir-form__trap" aria-hidden="true"><label for="id_website">Сайт</label>{{ form.website }}</div>
+      {% for field in form.visible_fields %}{% if field.name != "website" %}
+      <div class="dir-form__field{% if field.errors %} has-error{% endif %}">
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% for e in field.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}
+      </div>
+      {% endif %}{% endfor %}
+      <button class="btn" type="submit">Подписаться</button>
+      <p class="dir-form__help">Пришлём письмо со&nbsp;ссылкой для подтверждения. Адрес нужен только для рассылки, отписаться можно в&nbsp;один клик из&nbsp;любого письма. Подробнее — в&nbsp;<a href="{% url 'core-page' 'privacy' %}">политике конфиденциальности</a>.</p>
+    </form>
+  </section>
+</div>
+{% endblock %}

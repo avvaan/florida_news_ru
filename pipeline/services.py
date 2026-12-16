@@ -555,6 +555,14 @@ def publish_article(article: Article, *, say=log.info) -> Article:
         say(f"Telegram: {result}")
     except Exception as exc:  # noqa: BLE001 — сбой Telegram не отменяет публикацию на сайте
         say(f"Telegram: ошибка — {exc}")
+    if article.is_urgent:
+        try:
+            from newsletter.mailer import send_alert
+
+            say(f"Срочное письмо: {send_alert(article)}")
+        except Exception as exc:  # noqa: BLE001 — сбой почты тоже не отменяет публикацию
+            say(f"Срочное письмо: ошибка — {exc}")
+            log.exception("Сбой срочной рассылки")
     return article
 
 

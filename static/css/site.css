@@ -93,6 +93,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .masthead__date::first-letter { text-transform: uppercase; }
 .tg-link { display: inline-flex; align-items: center; gap: .4em; color: var(--gulf-deep); font-weight: 600; text-decoration: none; }
 .tg-link:hover { text-decoration: underline; }
+.masthead__follow { display: flex; gap: 6px 18px; flex-wrap: wrap; justify-content: flex-end; margin: 0; }
 
 .masthead__brand { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-block: 6px 18px; }
 .logo { display: inline-flex; align-items: center; gap: 14px; color: var(--ink); text-decoration: none; }
@@ -263,6 +264,22 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .tg-cta__title { font: 800 1.3rem/1.2 var(--font); letter-spacing: -.015em; }
 .tg-cta__text { color: #d4ece8; font-size: .95rem; }
 .tg-cta .btn { margin-top: 6px; position: relative; z-index: 1; }
+/* Подписка на e-mail: светлая панель рядом с тёмной карточкой Telegram, чтобы две подписки не сливались */
+.mail-cta { display: grid; gap: 10px; padding: 22px 24px 20px; border-radius: 12px; background: var(--mist); }
+.mail-cta__title { display: flex; align-items: center; gap: .5em; font: 800 1.2rem/1.2 var(--font); letter-spacing: -.015em; }
+.mail-cta__title .i { color: var(--gulf); width: 1.15em; height: 1.15em; }
+.mail-cta__text { color: var(--ink-2); font-size: .95rem; }
+.mail-cta__form { display: grid; gap: 8px; margin-top: 4px; }
+.mail-cta__form input[type=email], .mail-cta__form select {
+  width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px;
+  font: inherit; color: var(--ink); background: var(--paper);
+}
+.mail-cta__form input[type=email]:focus, .mail-cta__form select:focus { outline: 3px solid var(--sun); outline-offset: 1px; border-color: var(--gulf); }
+.mail-cta__form .btn { justify-content: center; margin-top: 2px; }
+.mail-cta__note { color: var(--muted); font-size: .85rem; }
+.story .mail-cta { margin-top: 20px; max-width: 68ch; }
+.mail-note { margin-top: 20px; padding: 10px 14px; border-radius: 8px; background: var(--mist); font-weight: 600; }
+.mail-leave { margin-top: 28px; font-size: .95rem; color: var(--muted); }
 
 .topic-index ul { display: grid; }
 .topic-index a { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); text-decoration: none; font-weight: 600; }
@@ -568,7 +585,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 @media print {
-  .masthead__top, .signs, .topics, .urgent, .sidebar, .footer, .ad, .tg-cta, .chips, .guides__nav { display: none !important; }
+  .masthead__top, .signs, .topics, .urgent, .sidebar, .footer, .ad, .tg-cta, .mail-cta, .chips, .guides__nav { display: none !important; }
   .toc { break-inside: avoid; }
   body { font-size: 12pt; }
 }

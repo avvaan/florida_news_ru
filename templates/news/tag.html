@@ -13,7 +13,7 @@
       {% for a in feed %}{% include "includes/row.html" %}{% empty %}<p class="empty">Заметок с этим тегом пока нет.</p>{% endfor %}
       {% include "includes/pager.html" %}
     </section>
-    <aside class="sidebar">{% include "includes/tg_cta.html" %}{% if ads.sidebar %}{% include "includes/ad.html" with ad=ads.sidebar %}{% endif %}</aside>
+    <aside class="sidebar">{% include "includes/tg_cta.html" %}{% include "includes/subscribe_cta.html" %}{% if ads.sidebar %}{% include "includes/ad.html" with ad=ads.sidebar %}{% endif %}</aside>
   </div>
 </div>
 {% endblock %}

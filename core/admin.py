@@ -25,6 +25,7 @@ class SiteSettingsAdmin(admin.ModelAdmin):
         ("Лимиты расходов", {"fields": ("max_articles_per_day", "ai_budget_per_day_usd")}),
         ("Сбор и склейка", {"fields": ("max_items_per_source", "cluster_window_hours", "cluster_similarity")}),
         ("Telegram", {"fields": ("telegram_enabled", "telegram_channel_url")}),
+        ("Рассылка по e-mail", {"fields": ("newsletter_enabled", "newsletter_postal_address")}),
         ("Сайт", {"fields": ("contact_email", "adsense_enabled", "adsense_client")}),
         ("Сигналы из соцсетей (только подсказки, не источник публикаций)", {"fields": (
             "signals_perplexity_enabled", "signals_grok_enabled", "signals_telegram_enabled",

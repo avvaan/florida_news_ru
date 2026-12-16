@@ -96,6 +96,7 @@
       {% endif %}
 
       {% include "includes/tg_cta.html" %}
+      {% include "includes/subscribe_cta.html" %}
       {% if ads.infeed %}{% include "includes/ad.html" with ad=ads.infeed %}{% endif %}
       {% if not is_preview %}{% comments_block article %}{% endif %}
     </article>
