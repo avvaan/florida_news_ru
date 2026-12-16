@@ -5,10 +5,10 @@ import django.utils.timezone
 from django.db import migrations, models
 
 
-def keep_weekly_for_existing(apps, schema_editor):
-    """Кто подписался на «письмо раз в неделю», остаётся на недельном выпуске и без срочных писем,
-    пока сам не сменит настройки: на ежедневные письма эти читатели согласия не давали."""
-    apps.get_model("newsletter", "Subscriber").objects.update(frequency="weekly", urgent_alerts=False)
+def notice_for_existing(apps, schema_editor):
+    """Кто подписался на «письмо раз в неделю», теперь получает его каждый день, как все (так решил владелец).
+    Отмечаем этих читателей: в первом ежедневном письме им скажут о перемене и дадут ссылку на «раз в неделю»."""
+    apps.get_model("newsletter", "Subscriber").objects.update(switch_notice=True)
 
 
 def add_privacy(apps, schema_editor):
@@ -155,6 +155,16 @@ class Migration(migrations.Migration):
                 "ordering": ["-created_at"],
             },
         ),
-        migrations.RunPython(keep_weekly_for_existing, migrations.RunPython.noop),
+        migrations.AddField(
+            model_name="subscriber",
+            name="switch_notice",
+            field=models.BooleanField(
+                db_default=False,
+                default=False,
+                help_text="Подписался, когда письмо было раз в неделю: в ближайшем выпуске будет строка о том, что письмо стало ежедневным, и ссылка, чтобы вернуть раз в неделю. Снимается само после этого выпуска",
+                verbose_name="сказать о ежедневном письме",
+            ),
+        ),
+        migrations.RunPython(notice_for_existing, migrations.RunPython.noop),
         migrations.RunPython(add_privacy, migrations.RunPython.noop),
     ]

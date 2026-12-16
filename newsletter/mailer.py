@@ -26,6 +26,9 @@ log = logging.getLogger(__name__)
 # В общем для города и языка тексте письма личные ссылки стоят метками — подставляются каждому подписчику.
 MANAGE_MARK = "https://manage.invalid/"
 UNSUBSCRIBE_MARK = "https://unsubscribe.invalid/"
+# Место для строки «письмо стало ежедневным» — её видят только те, кто подписывался на письмо раз в неделю.
+NOTICE_MARK_HTML = "<!--switch-notice-->"
+NOTICE_MARK_TEXT = "[[switch-notice]]\n"
 
 ALERT_INTERVAL = timedelta(hours=24)  # срочных писем одному подписчику — не чаще раза в сутки
 ALERT_MAX_AGE = timedelta(hours=6)    # о старой заметке срочное письмо не шлём
@@ -63,20 +66,32 @@ def lang_of(sub: Subscriber) -> str:
     return sub.lang if sub.lang in LANGS else "ru"
 
 
-def personal(text: str, sub: Subscriber) -> str:
+def render_notice(lang: str) -> tuple[str, str]:
+    """Строка «письмо стало ежедневным» (текст и HTML) на языке lang."""
+    with translation.override(lang):
+        context = {"manage_url": MANAGE_MARK}
+        return (render_to_string("newsletter/_switch_notice.txt", context),
+                render_to_string("newsletter/_switch_notice.html", context))
+
+
+def personal(text: str, sub: Subscriber, notice: tuple[str, str] = ("", "")) -> str:
+    """Подставляет в общий текст письма личное: строку о переходе на ежедневное письмо (или убирает её место)
+    и ссылки подписчика."""
+    text = text.replace(NOTICE_MARK_TEXT, notice[0]).replace(NOTICE_MARK_HTML, notice[1])
     return (text.replace(MANAGE_MARK, absolute(sub.manage_path()))
             .replace(UNSUBSCRIBE_MARK, absolute(sub.unsubscribe_path())))
 
 
-def message_for(sub: Subscriber, subject: str, text: str, html: str = "") -> EmailMultiAlternatives:
+def message_for(sub: Subscriber, subject: str, text: str, html: str = "",
+                notice: tuple[str, str] = ("", "")) -> EmailMultiAlternatives:
     """Письмо подписчику с его личными ссылками. Заголовки List-Unsubscribe — кнопка «Отписаться» в почте."""
     message = EmailMultiAlternatives(
-        subject=subject, body=personal(text, sub), from_email=settings.DEFAULT_FROM_EMAIL, to=[sub.email],
+        subject=subject, body=personal(text, sub, notice), from_email=settings.DEFAULT_FROM_EMAIL, to=[sub.email],
         headers={"List-Unsubscribe": f"<{absolute(sub.unsubscribe_path())}>",
                  "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"},
     )
     if html:
-        message.attach_alternative(personal(html, sub), "text/html")
+        message.attach_alternative(personal(html, sub, notice), "text/html")
     return message
 
 
@@ -164,6 +179,7 @@ def send_issue(kind: str = Mailing.Kind.DAILY, *, now=None, dry_run: bool = Fals
         return result
 
     rendered: dict = {}   # (язык, город) → выпуск и его письмо: собирается один раз
+    notices: dict = {}    # язык → строка о переходе на ежедневное письмо
     pairs = []
     for sub in subs:
         city = sub.region if sub.region and not sub.region.is_statewide else None
@@ -172,10 +188,15 @@ def send_issue(kind: str = Mailing.Kind.DAILY, *, now=None, dry_run: bool = Fals
             issue = digest.build(city, content, key[0])
             rendered[key] = (issue, *render_issue(issue, key[0]))
         _, subject, text, html = rendered[key]
-        pairs.append((sub, message_for(sub, f"[Проверка] {subject}" if only else subject, text, html)))
+        notice = ("", "")
+        if sub.switch_notice and kind == Mailing.Kind.DAILY:
+            notice = notices.setdefault(key[0], render_notice(key[0]))
+        pairs.append((sub, message_for(sub, f"[Проверка] {subject}" if only else subject, text, html, notice)))
 
     def mark(sub):
-        Subscriber.objects.filter(pk=sub.pk).update(last_sent_at=timezone.now(), sent_count=sub.sent_count + 1)
+        # Строку о переходе читатель увидел — в следующих письмах её нет. Недельным подписчикам она не нужна.
+        Subscriber.objects.filter(pk=sub.pk).update(last_sent_at=timezone.now(), sent_count=sub.sent_count + 1,
+                                                    switch_notice=False)
 
     deliver(pairs, result, mark)
     if not only:

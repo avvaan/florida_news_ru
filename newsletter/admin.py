@@ -17,7 +17,8 @@ class SubscriberAdmin(admin.ModelAdmin):
     origin_fields = ("source", "utm_source", "utm_medium", "utm_campaign", "entry_page", "form_page")
     readonly_fields = ("token", "created_at", "confirm_sent_at", "confirmed_at", "last_sent_at", "last_alert_at",
                        "sent_count", "ip_hash", *origin_fields)
-    fields = ("email", "lang", "region", "frequency", "urgent_alerts", "unsubscribed_at", *readonly_fields)
+    fields = ("email", "lang", "region", "frequency", "urgent_alerts", "switch_notice", "unsubscribed_at",
+              *readonly_fields)
 
 
 @admin.register(Mailing)

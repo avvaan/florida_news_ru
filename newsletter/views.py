@@ -141,7 +141,8 @@ def unsubscribe(request, token):
 
 @staff_member_required
 def preview(request):
-    """Редактору: как выглядит письмо. ?kind=daily|weekly|alert|welcome, ?region=miami, ?lang=uk, ?format=txt."""
+    """Редактору: как выглядит письмо. ?kind=daily|weekly|alert|welcome, ?region=miami, ?lang=uk, ?format=txt,
+    ?notice=1 — со строкой для тех, кто подписывался на письмо раз в неделю."""
     kind = request.GET.get("kind", Mailing.Kind.DAILY)
     lang = "uk" if request.GET.get("lang") == "uk" else "ru"
     region = cities().filter(slug=request.GET.get("region")).first()
@@ -159,6 +160,9 @@ def preview(request):
     else:
         kind = Mailing.Kind.WEEKLY if kind == Mailing.Kind.WEEKLY else Mailing.Kind.DAILY
         _subject, text, html = mailer.render_issue(digest.build(region, digest.collect(kind), lang), lang)
+        notice = mailer.render_notice(lang) if request.GET.get("notice") else ("", "")
+        sample = Subscriber(email="reader@example.com")
+        text, html = mailer.personal(text, sample, notice), mailer.personal(html, sample, notice)
     if request.GET.get("format") == "txt" or not html:
         return HttpResponse(text, content_type="text/plain; charset=utf-8")
     return HttpResponse(html)

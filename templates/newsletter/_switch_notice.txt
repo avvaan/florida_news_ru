@@ -1,0 +1,3 @@
+{% load i18n %}{% autoescape off %}
+{% translate "Письмо TutFlorida теперь приходит каждое утро, а не раз в неделю." %} {% translate "Удобнее как раньше, по понедельникам?" %} {% translate "Вернуть письмо раз в неделю" %}: {{ manage_url }}
+{% endautoescape %}

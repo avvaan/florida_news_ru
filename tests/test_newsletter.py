@@ -369,18 +369,37 @@ def test_no_alert_for_regular_old_or_expired():
 
 # --- Переход с недельного письма, редактору ----------------------------------------
 
-def test_existing_subscribers_stay_weekly_after_migration():
-    """Миграция 0003: кто подписался на «письмо раз в неделю», остаётся на недельном выпуске без срочных."""
+def test_existing_subscribers_go_daily_and_are_told_once():
+    """Миграция 0003: кто подписался на «письмо раз в неделю», получает ежедневное, как все. В первом таком
+    письме — строка о перемене и ссылка на настройки, чтобы вернуть одно письмо в неделю."""
     from importlib import import_module
 
     from django.apps import apps
 
-    sub = make_subscriber("old@example.com", None)
-    import_module("newsletter.migrations.0003_newsletter_daily").keep_weekly_for_existing(apps, None)
-    sub.refresh_from_db()
-    assert (sub.frequency, sub.urgent_alerts) == ("weekly", False)
+    old = make_subscriber("old@example.com", None)
+    old_uk = make_subscriber("old.uk@example.com", None, lang="uk")
+    import_module("newsletter.migrations.0003_newsletter_daily").notice_for_existing(apps, None)
+    new = make_subscriber("new@example.com", None)
+    old.refresh_from_db()
+    assert (old.frequency, old.urgent_alerts, old.switch_notice) == ("daily", True, True) and not new.switch_notice
+
     three_articles()
-    assert mailer.send_issue().sent == 0 and mailer.send_issue(WEEKLY).sent == 1
+    assert mailer.send_issue().sent == 3
+    letters = {m.to[0]: m for m in mail.outbox}
+    notice = "теперь приходит каждое утро, а не раз в неделю"
+    for body in (letters["old@example.com"].body, html_of(letters["old@example.com"])):
+        assert notice in body and "Вернуть письмо раз в неделю" in body and f"/rassylka/nastroyki/{old.token}/" in body
+    assert "тепер надходить щоранку" in letters["old.uk@example.com"].body
+    for body in (letters["new@example.com"].body, html_of(letters["new@example.com"])):
+        assert notice not in body and "switch-notice" not in body  # новым подписчикам строка не нужна
+
+    # Строка — один раз: в завтрашнем письме её уже нет.
+    old.refresh_from_db()
+    assert not old.switch_notice
+    mail.outbox.clear()
+    make_article("Завтрашняя новость", hours_ago=0)
+    assert mailer.send_issue(now=timezone.now() + timedelta(days=1), force=True).sent == 3
+    assert all(notice not in m.body and "switch-notice" not in html_of(m) for m in mail.outbox)
 
 
 def test_preview_is_for_staff_only(client, admin_client):
@@ -390,6 +409,9 @@ def test_preview_is_for_staff_only(client, admin_client):
     assert "Главная новость дня" in admin_client.get(url + "?region=miami").content.decode()
     assert "Головна новина дня" in admin_client.get(url + "?lang=uk").content.decode()
     assert "Главная тема недели" in admin_client.get(url + "?kind=weekly").content.decode()
+    plain = admin_client.get(url).content.decode()
+    assert "switch-notice" not in plain and "а не раз в неделю" not in plain
+    assert "а не раз в неделю" in admin_client.get(url + "?notice=1").content.decode()
     assert "Обстановка меняется" in admin_client.get(url + "?kind=alert").content.decode()
     assert admin_client.get(url + "?kind=welcome")["Content-Type"].startswith("text/plain")
     assert "утренний выпуск" in admin_client.get("/admin/newsletter/mailing/").content.decode()

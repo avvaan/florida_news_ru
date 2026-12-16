@@ -1,4 +1,5 @@
 {% load i18n news_extras newsletter_extras %}{% autoescape off %}TutFlorida · {% if d.region %}{{ d.region.tr.name }}{% else %}{% translate "Вся Флорида" %}{% endif %} · {{ d.date|date:"l, j E" }}
+[[switch-notice]]
 {% if d.urgent or d.alerts %}
 {% translate "Срочно" %}
 {% for a in d.urgent %}— {{ a.tr.title }}

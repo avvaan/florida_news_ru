@@ -4,6 +4,7 @@
 {% block kicker %}<span style="display:inline-block;padding:7px 12px;background:#0b7a75;border:1px solid #7fd1c7;border-radius:7px;font-size:14px;line-height:1.1;font-weight:700;color:#ffffff;">{% if d.region %}{{ d.region.tr.name }}{% else %}{% translate "Вся Флорида" %}{% endif %}</span><span style="font-size:14px;color:#a9bccb;">&nbsp;&nbsp;{% if d.weekly %}{% blocktranslate trimmed with date=d.date|date:"j E" %}Главное за неделю · {{ date }}{% endblocktranslate %}{% else %}{{ d.date|date:"l, j E"|capfirst }}{% endif %}</span>{% endblock %}
 
 {% block content %}
+  <!--switch-notice-->
   {% if d.urgent or d.alerts %}
   <tr><td class="pad" style="background:#c2410c;padding:18px 32px 20px;color:#ffffff;">
     <span style="display:inline-block;padding:4px 8px 3px;background:#ffffff;border-radius:3px;font-size:12px;line-height:1;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#9a3412;">{% translate "Срочно" %}</span>

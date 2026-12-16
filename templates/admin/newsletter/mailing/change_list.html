@@ -3,6 +3,7 @@
 <p style="margin:4px 0 18px">Как выглядит письмо:
   <a href="{% url 'newsletter:preview' %}" target="_blank">утренний выпуск</a> ·
   <a href="{% url 'newsletter:preview' %}?region=miami" target="_blank">утренний для Майами</a> ·
+  <a href="{% url 'newsletter:preview' %}?notice=1" target="_blank">со строкой для прежних подписчиков</a> ·
   <a href="{% url 'newsletter:preview' %}?lang=uk" target="_blank">украинский</a> ·
   <a href="{% url 'newsletter:preview' %}?kind=weekly" target="_blank">недельный</a> ·
   <a href="{% url 'newsletter:preview' %}?kind=alert" target="_blank">срочное</a> ·
