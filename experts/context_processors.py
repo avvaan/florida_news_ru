@@ -4,6 +4,7 @@ import time
 
 TTL = 60
 _cached: tuple[float, bool] | None = None
+_buttons: tuple[float, list] | None = None
 
 
 def has_experts() -> bool:
@@ -17,9 +18,30 @@ def has_experts() -> bool:
     return _cached[1]
 
 
+def ask_buttons() -> list:
+    """Кнопки «Задать вопрос» на главной: сначала темы, где есть кому ответить, за ними «скоро».
+
+    Пока не отвечает никто, блока нет: ряд из одних неактивных кнопок читателю ни к чему.
+    """
+    global _buttons
+    if not has_experts():
+        return []
+    now = time.monotonic()
+    if _buttons is None or now - _buttons[0] > TTL:
+        from django.db.models import Exists, OuterRef
+
+        from .models import Expert, Topic
+
+        answering = Expert.objects.answering().filter(topics=OuterRef("pk"))
+        topics = list(Topic.objects.exclude(ask_whom="").annotate(is_open=Exists(answering)))
+        topics.sort(key=lambda t: not t.is_open)
+        _buttons = (now, topics if any(t.is_open for t in topics) else [])
+    return _buttons[1]
+
+
 def forget() -> None:
-    global _cached
-    _cached = None
+    global _cached, _buttons
+    _cached = _buttons = None
 
 
 def experts(request):

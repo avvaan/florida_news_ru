@@ -468,3 +468,41 @@ def test_expert_is_linked_from_directory_and_assistant(client):
 
 def test_privacy_page_mentions_questions():
     assert "в разделе «Эксперты»" in Page.objects.get(slug="privacy").body
+
+
+# --- кнопки на главной ---------------------------------------------------------------------------
+
+def test_home_buttons_open_when_someone_answers(client):
+    assert 'class="ask"' not in client.get("/").content.decode()  # некому отвечать — блока нет
+
+    make(name="Отец Пётр", email="priest@example.com", topic="vera")
+    context_processors.forget()
+    html = client.get("/").content.decode()
+    assert "/eksperty/zadat-vopros/?tema=vera" in html and "священнику" in html
+    assert "?tema=strahovanie" not in html and "специалисту по страховке" in html  # «скоро», без ссылки
+    assert html.index("священнику") < html.index("иммиграционному адвокату")
+    assert 'class="ask"' not in client.get("/region/miami/").content.decode()
+
+    make()
+    context_processors.forget()
+    assert "/eksperty/zadat-vopros/?tema=strahovanie" in client.get("/").content.decode()
+    uk = client.get("/uk/").content.decode()
+    assert "фахівцю зі страхування" in uk and "/uk/eksperty/zadat-vopros/?tema=strahovanie" in uk
+
+
+def test_button_form_keeps_topic_after_error(client):
+    make(name="Отец Пётр", email="priest@example.com", topic="vera")
+    make()
+    html = client.get("/eksperty/zadat-vopros/?tema=vera").content.decode()
+    assert "Вопрос священнику" in html and '<select name="topic"' not in html
+    data = {"tema": "vera", "topic": Topic.objects.get(slug="vera").pk, "email": "reader@example.com", "consent": "on"}
+    html = client.post("/eksperty/zadat-vopros/", {**data, "text": "Можно?"}).content.decode()
+    assert "Вопрос священнику" in html and '<select name="topic"' not in html
+    assert client.post("/eksperty/zadat-vopros/", {**data, "text": "Можно ли крестить ребёнка в пост?"}).status_code == 302
+    assert Question.objects.get().topic.slug == "vera"
+
+
+def test_form_for_soon_topic_offers_open_topics(client):
+    make()
+    html = client.get("/eksperty/zadat-vopros/?tema=nalogi").content.decode()
+    assert "Вопрос бухгалтеру" not in html and '<select name="topic"' in html

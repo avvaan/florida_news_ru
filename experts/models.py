@@ -31,11 +31,15 @@ class Topic(Translatable):
     name = models.CharField("название", max_length=60)
     description = models.CharField("о чём спрашивают", max_length=300, blank=True,
                                    help_text="Подзаголовок страницы темы и описание для SEO")
+    ask_whom = models.CharField("кому вопрос (кнопка на главной)", max_length=60, blank=True, default="", db_default="",
+                                help_text="В дательном падеже: «священнику», «бухгалтеру по налогам». Пусто — кнопки "
+                                          "на главной нет. Пока по теме некому отвечать, на кнопке стоит «скоро»")
     order = models.PositiveSmallIntegerField("порядок", default=0)
 
-    TRANSLATED = ("name", "description")
+    TRANSLATED = ("name", "description", "ask_whom")
     name_uk = uk_field(name)
     description_uk = uk_field(description)
+    ask_whom_uk = uk_field(ask_whom)
 
     class Meta:
         ordering = ["order", "name"]

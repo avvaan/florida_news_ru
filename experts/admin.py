@@ -12,10 +12,10 @@ from .models import Answer, Article, ContactClick, Expert, Question, Topic
 
 @admin.register(Topic)
 class TopicAdmin(admin.ModelAdmin):
-    list_display = ("name", "slug", "order", "experts_count")
+    list_display = ("name", "ask_whom", "slug", "order", "experts_count")
     list_editable = ("order",)
     prepopulated_fields = {"slug": ("name",)}
-    fieldsets = ((None, {"fields": ("name", "slug", "description", "order")}), uk_fieldset(Topic))
+    fieldsets = ((None, {"fields": ("name", "slug", "description", "ask_whom", "order")}), uk_fieldset(Topic))
 
     @admin.display(description="специалистов на сайте")
     def experts_count(self, obj):
