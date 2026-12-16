@@ -174,8 +174,12 @@ def ask(request):
             else:
                 request.session[SESSION_QUESTION] = str(item.token)
                 return redirect("experts:ask-code")
+    if person:
+        people = [person]
+    else:
+        people = list(Expert.objects.answering().filter(topics=only)) if only else []
     return render(request, "experts/ask.html", {
-        "form": form, "expert": person, "only": only, "open_now": open_now, "known_email": known_email})
+        "people": people, "form": form, "expert": person, "only": only, "open_now": open_now, "known_email": known_email})
 
 
 @never_cache

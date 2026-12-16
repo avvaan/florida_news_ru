@@ -1,0 +1,17 @@
+{% load i18n %}{# Кто ответит: people — список Expert. Фото, имя и контакты над формой вопроса #}<section class="ex-who" aria-labelledby="ex-who-h">
+  <h2 class="ex-who__h" id="ex-who-h">{% if people|length > 1 %}{% translate "Отвечают" %}{% else %}{% translate "Отвечает" %}{% endif %}</h2>
+  <ul class="ex-who__list">{% for e in people %}
+    <li class="ex-who__item">
+      {% include "experts/_photo.html" with size=96 big=True %}
+      <div class="ex-who__text">
+        <p class="ex-who__name"><a href="{{ e.get_absolute_url }}">{{ e.name }}</a></p>
+        <p class="ex-who__role">{{ e.headline }}{% if e.company %} · {{ e.company }}{% endif %}</p>
+        {% if e.has_contacts %}<p class="ex-who__contacts">
+          {% if e.phone %}<a href="{{ e.phone_href }}" data-ex-click="phone" data-ex="{{ e.pk }}">{{ e.phone }}</a>{% endif %}
+          {% if e.public_email %}<a href="mailto:{{ e.public_email }}" data-ex-click="email" data-ex="{{ e.pk }}">{{ e.public_email }}</a>{% endif %}
+          {% if e.website %}<a href="{{ e.website }}" target="_blank" rel="noopener nofollow" data-ex-click="site" data-ex="{{ e.pk }}">{{ e.domain }}</a>{% endif %}
+        </p>{% endif %}
+      </div>
+    </li>{% endfor %}
+  </ul>
+</section>
