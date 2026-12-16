@@ -43,6 +43,11 @@ def invite_url(expert) -> str:
         return absolute(reverse("experts:invite", args=[expert.invite_token]))
 
 
+def signup_url(invitation) -> str:
+    with override("ru"):
+        return absolute(reverse("experts:signup", args=[invitation.token]))
+
+
 def invite(expert) -> bool:
     return _send(expert.email, "Ваш кабинет на TutFlorida", (
         f"Здравствуйте, {expert.name}!\n\n"
@@ -100,6 +105,15 @@ def editor_article(article) -> bool:
     what = "Правки статьи" if article.has_revision else "Новая статья"
     return _send(_editor(), f"{what} на проверку: {article.edit_title}",
                  f"{what} от специалиста {article.expert.name} ждёт одобрения:\n{url}\n")
+
+
+def editor_new_expert(expert) -> bool:
+    url = absolute(reverse("admin:experts_expert_change", args=[expert.pk]))
+    topics = ", ".join(t.name for t in expert.topics.all())
+    return _send(_editor(), f"Новый специалист: {expert.name}", (
+        f"{expert.name} создал(а) кабинет по вашей ссылке.\n\nКто это: {expert.headline}\nТемы: {topics}\n"
+        f"Лицензия: {expert.license_text or 'не указана'}\n{expert.license_url}\n\n"
+        f"Проверьте данные и включите «показывать на сайте»:\n{url}\n"))
 
 
 def editor_unanswered(question) -> bool:

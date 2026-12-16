@@ -1740,6 +1740,9 @@ html.lightbox-open { overflow: hidden; }
 .ex-link a { color: var(--gulf-deep); }
 .ex-terms { margin: 20px 0 26px; padding-left: 1.3em; list-style: disc; display: grid; gap: 8px; line-height: 1.5; }
 .ex-withdraw { margin-top: 22px; }
+.ex-gap { margin-top: 18px; display: grid; gap: 16px; justify-items: start; }
+.ex-topics { border: 0; padding: 0; margin-inline: 0; min-width: 0; display: grid; gap: 10px; }
+.ex-topics legend { padding: 0; margin-bottom: 10px; font-weight: 700; }
 .ex-cab__h { margin-top: 14px; font-size: 1.5rem; line-height: 1.25; max-width: 32ch; }
 .dir-form__form.ex-form { max-width: 820px; }
 .ex-form .dir-form__rules { margin-top: 0; }

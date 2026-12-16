@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Код из письма" %} — {{ site_name }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block stats %}{% endblock %}{# в адресе личная ссылка — счётчику её не отдаём #}
+{% block content %}
+<div class="wrap">
+  <section class="story story--page dir-form">
+    <h1 class="story__title">{% translate "Подтвердите e-mail" %}</h1>
+    <p class="story__lede">{% blocktranslate trimmed %}Мы отправили шестизначный код на {{ email }}. Введите его, и кабинет откроется. Код действует 15 минут; если письма нет — проверьте «Спам».{% endblocktranslate %}</p>
+    <form class="dir-form__form" method="post" novalidate>
+      {% csrf_token %}
+      {% include "classifieds/_field.html" with field=form.code %}
+      <button class="btn" type="submit">{% translate "Создать кабинет" %}</button>
+    </form>
+    <p class="dir-form__help ex-withdraw"><a href="{% url 'experts:signup' token %}">{% translate "Исправить анкету или получить новый код" %}</a></p>
+  </section>
+</div>
+{% endblock %}

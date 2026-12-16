@@ -1,6 +1,7 @@
 """«Эксперты»: страницы приглашённых специалистов, их статьи и публичные ответы на вопросы посетителей.
 
-Специалиста заводит редакция в админке и отправляет ему приглашение; открытой регистрации нет.
+Открытой регистрации нет. Специалиста заводит редакция и отправляет ему приглашение, либо он сам заполняет анкету
+по одноразовой ссылке редакции (Invitation); на сайте страница появляется только после её проверки.
 Вопрос появляется на сайте только вместе с ответом и без имени автора. См. docs/EXPERTS.md.
 """
 
@@ -21,7 +22,7 @@ from core.i18n import Translatable, uk_field
 from core.text import make_slug
 
 # Первая часть адреса /eksperty/<…>/ занята разделами — такой slug специалисту дать нельзя.
-RESERVED_SLUGS = {"tema", "voprosy", "vopros", "zadat-vopros", "priglashenie", "klik"}
+RESERVED_SLUGS = {"tema", "voprosy", "vopros", "zadat-vopros", "priglashenie", "registratsiya", "klik"}
 
 
 class Topic(Translatable):
@@ -182,6 +183,35 @@ class Expert(models.Model):
     @property
     def domain(self) -> str:
         return self.website.split("://", 1)[-1].split("/", 1)[0].removeprefix("www.")
+
+
+def invitation_deadline():
+    return timezone.now() + timedelta(days=Expert.INVITE_DAYS)
+
+
+class Invitation(models.Model):
+    """Одноразовая ссылка: новый специалист сам заполняет анкету и создаёт кабинет."""
+
+    note = models.CharField("для кого", max_length=120, blank=True,
+                            help_text="Заметка для себя: «бухгалтер из Тампы». Специалист её не видит")
+    token = models.CharField(max_length=64, unique=True, default=new_invite_token, editable=False)
+    created_at = models.DateTimeField("создана", default=timezone.now, editable=False)
+    expires_at = models.DateTimeField("действует до", default=invitation_deadline, editable=False)
+    expert = models.OneToOneField(Expert, verbose_name="кто зарегистрировался", null=True, blank=True, editable=False,
+                                  on_delete=models.SET_NULL, related_name="invitation")
+    used_at = models.DateTimeField("использована", null=True, blank=True, editable=False)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "ссылка для нового специалиста"
+        verbose_name_plural = "ссылки для новых специалистов"
+
+    def __str__(self):
+        return self.note or f"Ссылка от {timezone.localtime(self.created_at):%d.%m.%Y}"
+
+    @property
+    def is_open(self) -> bool:
+        return self.used_at is None and self.expires_at > timezone.now()
 
 
 class QuestionQuerySet(models.QuerySet):

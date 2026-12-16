@@ -98,6 +98,66 @@ class ArticleForm(forms.Form):
         return value
 
 
+class SignupForm(forms.ModelForm):
+    """Анкета нового специалиста по ссылке редакции. Остальное он заполнит в профиле."""
+
+    consent = forms.BooleanField(label=_(
+        "Сведения верны. Согласен(на) с правилами выше и с тем, что мои ответы публикуются под моим именем"))
+
+    class Meta:
+        model = Expert
+        fields = ["name", "headline", "topics", "license_text", "license_url", "email"]
+        labels = {"name": _("Имя и фамилия"), "headline": _("Кто вы"), "topics": _("Темы"),
+                  "license_text": _("Лицензия"), "license_url": _("Где проверить лицензию"), "email": _("Ваш e-mail")}
+        help_texts = {
+            "name": _("Так вас увидят читатели."),
+            "headline": _("Одна строка под именем. Например: «Страховой агент, Тампа»"),
+            "topics": _("По этим темам вы будете получать вопросы читателей."),
+            "license_text": _("Если она нужна в вашей профессии. Например: «Florida Bar № 123456»"),
+            "license_url": _("Необязательно. Ссылка на запись в официальном реестре."),
+            "email": _("Сюда придёт код, а потом вопросы читателей. На сайте адрес не показываем."),
+        }
+        widgets = {
+            "name": forms.TextInput(attrs={"autocomplete": "name"}),
+            "topics": forms.CheckboxSelectMultiple,
+            "license_url": forms.URLInput(attrs={"placeholder": "https://"}),
+            "email": forms.EmailInput(attrs={"autocomplete": "email", "inputmode": "email",
+                                             "placeholder": "name@example.com"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["topics"].label_from_instance = lambda t: t.tr.name
+
+    def clean_name(self):
+        return " ".join(self.cleaned_data["name"].split())
+
+    def clean_headline(self):
+        return " ".join(self.cleaned_data["headline"].split())
+
+    def clean_email(self):
+        from immigration.accounts import is_staff_email
+
+        value = self.cleaned_data["email"].strip().lower()
+        if is_staff_email(value):
+            raise forms.ValidationError(_("С этим адресом создать кабинет не получится. Укажите другой e-mail."))
+        return value
+
+    def validate_unique(self):
+        """Занятый e-mail объясняем сами, см. clean()."""
+
+    def clean(self):
+        data = super().clean()
+        if data.get("email") and Expert.objects.filter(email=data["email"]).exists():
+            self.add_error("email", _("Для этого адреса кабинет уже есть. Войдите по коду из письма "
+                                      "или напишите редакции."))
+        return data
+
+    def for_session(self) -> dict:
+        data = {name: self.cleaned_data[name] for name in self.Meta.fields if name != "topics"}
+        return {**data, "topics": [t.pk for t in self.cleaned_data["topics"]]}
+
+
 class ProfileForm(forms.ModelForm):
     """Что специалист правит сам. Имя, «кто это», лицензию и темы меняет редакция: за них отвечает сайт."""
 

@@ -29,8 +29,8 @@ def expert_required(view):
         if not request.user.is_authenticated:
             return redirect(f"{reverse('lenta:login')}?next={request.path}")
         expert = Expert.objects.filter(user=request.user).first()
-        if expert is None:
-            raise Http404
+        if expert is None:  # вошёл читателем или администратором: у специалиста свой адрес
+            return render(request, "experts/cabinet/wrong_account.html", status=403)
         return view(request, expert, *args, **kwargs)
     return wrapped
 

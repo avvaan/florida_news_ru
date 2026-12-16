@@ -2,6 +2,7 @@
 {% load i18n %}
 {% block title %}{% translate "Приглашение" %} — {{ site_name }}{% endblock %}
 {% block robots %}noindex, nofollow{% endblock %}
+{% block stats %}{% endblock %}{# в адресе личная ссылка — счётчику её не отдаём #}
 {% block content %}
 <div class="wrap">
   <section class="story story--page dir-form">
@@ -12,11 +13,7 @@
     {% else %}
     <h1 class="story__title">{% blocktranslate trimmed with name=expert.name %}Здравствуйте, {{ name }}!{% endblocktranslate %}</h1>
     <p class="story__lede">{% translate "Это ваш кабинет на TutFlorida. Здесь вы отвечаете на вопросы читателей, пишете статьи и правите свою страницу." %}</p>
-    <ul class="ex-terms">
-      <li>{% translate "Вопрос и ваш ответ публикуются вместе, под вашим именем." %}</li>
-      <li>{% translate "Вы сами решаете, на какие вопросы отвечать." %}</li>
-      <li>{% translate "За точность ответов и за правила своей профессии, в том числе правила рекламы, отвечаете вы." %}</li>
-    </ul>
+    {% include "experts/_terms.html" %}
     <form method="post">{% csrf_token %}<button class="btn" type="submit">{% translate "Принять и открыть кабинет" %}</button></form>
     {% endif %}
   </section>

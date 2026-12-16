@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import cabinet, views
+from . import cabinet, signup, views
 
 app_name = "experts"
 
@@ -23,6 +23,8 @@ urlpatterns = [
     path("eksperty/zadat-vopros/kod/", views.ask_code, name="ask-code"),
     path("eksperty/vopros/<uuid:token>/", views.status, name="status"),
     path("eksperty/priglashenie/<str:token>/", views.invite, name="invite"),
+    path("eksperty/registratsiya/<str:token>/", signup.start, name="signup"),
+    path("eksperty/registratsiya/<str:token>/kod/", signup.confirm, name="signup-code"),
     path("eksperty/klik/", views.click, name="click"),
     path("eksperty/<slug:slug>/", views.expert, name="expert"),
     path("eksperty/<slug:slug>/stati/<int:pk>-<slug:item_slug>/", views.article, name="article"),

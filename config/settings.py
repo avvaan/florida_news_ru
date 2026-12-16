@@ -39,6 +39,7 @@ ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 if render_host := os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
     ALLOWED_HOSTS.append(render_host)
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
+CSRF_FAILURE_VIEW = "core.views.csrf_failure"
 
 # Публичный адрес сайта — нужен для ссылок в Telegram, sitemap и canonical.
 # Канонический адрес сайта: canonical, og:url, JSON-LD, sitemap, RSS, robots.txt, ссылки в Telegram.
