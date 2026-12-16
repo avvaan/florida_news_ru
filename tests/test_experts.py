@@ -481,6 +481,7 @@ def test_home_buttons_open_when_someone_answers(client):
     assert "/eksperty/zadat-vopros/?tema=vera" in html and "священнику" in html
     assert "?tema=strahovanie" not in html and "специалисту по страховке" in html  # «скоро», без ссылки
     assert html.index("священнику") < html.index("иммиграционному адвокату")
+    assert html.index('class="ask"') < html.index('id="feed-h"')  # под главными новостями, над лентой
     assert 'class="ask"' not in client.get("/region/miami/").content.decode()
 
     make()

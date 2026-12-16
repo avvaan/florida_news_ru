@@ -1750,8 +1750,8 @@ html.lightbox-open { overflow: hidden; }
   .ex-head .ava--big, .ex-head .ex-photo { width: 80px; height: 80px; font-size: 2rem; }
 }
 
-/* «Спросите специалиста» на главной: крупные кнопки по темам, под ними — темы, где ответы скоро начнутся */
-.ask { margin-block: 24px 32px; }
+/* «Спросите специалиста» на главной, между главными новостями и лентой: крупные кнопки по темам, под ними — темы, где ответы скоро начнутся */
+.ask { margin-top: 40px; }
 .ask__sub { margin-top: 10px; color: var(--ink-2); line-height: 1.45; }
 .ask__list { display: grid; gap: 8px; margin-top: 14px; }
 .ask__btn { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px; border-radius: 12px; text-decoration: none; }
