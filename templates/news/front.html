@@ -33,8 +33,6 @@
     {% include "includes/weather.html" %}
   {% endif %}
 
-  {% if ask_buttons %}{% include "experts/_ask_buttons.html" %}{% endif %}
-
   {% if lead %}
   <section class="front" aria-label="{% translate "Главное" %}">
     <article class="lead{% if lead.urgent_now %} lead--urgent{% endif %}">
@@ -106,6 +104,8 @@
   </section>
   {% endif %}
   {% endif %}
+
+  {% if ask_buttons %}{% include "experts/_ask_buttons.html" %}{% endif %}
 
   {% if home_memo %}
   <section class="memo-card" aria-labelledby="memo-h">
