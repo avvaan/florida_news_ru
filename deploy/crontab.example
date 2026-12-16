@@ -16,9 +16,10 @@ PATH=/usr/local/bin:/usr/bin:/bin
 # Каждую ночь в 04:00: бэкап базы, последние 14 — в ~/backups/florida.
 0 4 * * * cd /home/deploy/florida && RCLONE_REMOTE= bash deploy/backup.sh >> "$HOME/florida-backup.log" 2>&1
 
-# Дважды в день, 11:07 и 22:07 UTC (7:07 и 18:07 во Флориде летом): конвейер
-# новостей — то, что на Render было cron-задачей florida-pipeline.
-7 11,22 * * * cd /home/deploy/florida && docker compose exec -T web python manage.py run_pipeline >> "$HOME/florida-pipeline.log" 2>&1
+# Дважды в день, 10:07 и 22:07 UTC (6:07 и 18:07 во Флориде летом, зимой на час раньше): конвейер
+# новостей — то, что на Render было cron-задачей florida-pipeline. Утренний проход идёт до утреннего письма
+# подписчикам (7:00 по Флориде, см. send_digest ниже), чтобы свежие заметки успели в него попасть и летом, и зимой.
+7 10,22 * * * cd /home/deploy/florida && docker compose exec -T web python manage.py run_pipeline >> "$HOME/florida-pipeline.log" 2>&1
 
 # Каждую ночь в 23:37 UTC: стоковые фото заметкам за 2 дня, которым при публикации фото не нашлось или
 # подбор упал (news/stock.py). Новые заметки получают фото сами в run_pipeline.
@@ -49,7 +50,7 @@ PATH=/usr/local/bin:/usr/bin:/bin
 17 14 * * * cd /home/deploy/florida && docker compose exec -T web python manage.py send_outreach >> "$HOME/florida-outreach.log" 2>&1
 # Утреннее письмо подписчикам (newsletter): каждый день в 7:00 по времени Флориды. mimi живёт по UTC, а 7 утра
 # во Флориде — это 11:00 UTC летом и 12:00 UTC зимой, поэтому запуск в оба часа: --at-hour 7 отправляет письма
-# только в тот, что пришёлся на 7 утра. По понедельникам тем же запуском уходит недельный выпуск тем, кто
+# только в тот, что пришёлся на 7 утра (утренний сбор новостей к этому времени уже прошёл). По понедельникам тем же запуском уходит недельный выпуск тем, кто
 # подписан раз в неделю. Повторный запуск в тот же день никому не шлёт второе письмо.
 0 11,12 * * * cd /home/deploy/florida && docker compose exec -T web python manage.py send_digest --at-hour 7 >> "$HOME/florida-newsletter.log" 2>&1
 

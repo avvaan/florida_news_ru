@@ -26,10 +26,14 @@ def make_article(title, status=Article.Status.PUBLISHED, **kw):
 
 def test_next_scheduled_run_follows_cron_in_utc():
     morning = datetime(2026, 12, 8, 10, 0, tzinfo=dt_timezone.utc)
-    assert next_scheduled_run(morning).astimezone(dt_timezone.utc).hour == 11
+    assert next_scheduled_run(morning).astimezone(dt_timezone.utc).hour == 10
     night = datetime(2026, 12, 8, 23, 0, tzinfo=dt_timezone.utc)
     nxt = next_scheduled_run(night).astimezone(dt_timezone.utc)
-    assert (nxt.day, nxt.hour, nxt.minute) == (9, 11, 7)
+    assert (nxt.day, nxt.hour, nxt.minute) == (9, 10, 7)
+    # Утренний проход всегда раньше утреннего письма подписчикам (7:00 по Флориде) — и зимой, и летом.
+    for month in (1, 7):
+        run = next_scheduled_run(datetime(2026, month, 15, 9, 0, tzinfo=dt_timezone.utc))
+        assert run.hour < 7
 
 
 def test_attention_lists_queues_and_problems():
