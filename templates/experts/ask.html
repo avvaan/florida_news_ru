@@ -1,7 +1,8 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load static i18n %}
 {% block title %}{% translate "Задать вопрос специалисту" %} — {{ site_name }}{% endblock %}
 {% block robots %}noindex, follow{% endblock %}
+{% block scripts %}<script defer src="{% static 'js/experts.js' %}"></script>{% endblock %}
 {% block content %}
 <div class="wrap">
   <nav class="crumbs" aria-label="{% translate "Навигация" %}"><a href="{% url 'news:home' %}">{% translate "Главная" %}</a><span aria-hidden="true">/</span><a href="{% url 'experts:index' %}">{% translate "Эксперты" %}</a></nav>
@@ -10,9 +11,9 @@
     {% if not open_now %}
     <div class="empty"><p class="empty__title">{% translate "Сейчас вопросы не принимаем" %}</p><p>{% translate "Загляните позже или найдите специалиста в справочнике." %}</p><a class="btn" href="{% url 'directory:index' %}">{% translate "Справочник" %}</a></div>
     {% else %}
-    {% if expert %}<p class="story__lede">{% translate "Отвечает" %} <a href="{{ expert.get_absolute_url }}">{{ expert.name }}</a>, {{ expert.headline }}.</p>
-    {% elif only %}<p class="story__lede">{% translate "Ответ придёт на почту и появится на сайте без вашего имени." %} <a href="{% url 'experts:ask' %}">{% translate "Спросить о другом" %}</a></p>
+    {% if expert or only %}<p class="story__lede">{% translate "Ответ придёт на почту и появится на сайте без вашего имени." %} <a href="{% url 'experts:ask' %}">{% translate "Спросить о другом" %}</a></p>
     {% else %}<p class="story__lede">{% translate "Вопрос получат все специалисты выбранной темы. Первый, кто сможет помочь, ответит письменно." %}</p>{% endif %}
+    {% if people %}{% include "experts/_who.html" %}{% endif %}
     <form class="dir-form__form" method="post" action="{% url 'experts:ask' %}" novalidate>
       {% csrf_token %}
       {% if expert %}<input type="hidden" name="ekspert" value="{{ expert.slug }}">{% endif %}

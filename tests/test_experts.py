@@ -216,6 +216,19 @@ def test_page_shows_contacts_but_never_login_email(client):
     assert 'href="mailto:office@polis.example.com"' in page and "irina@example.com" not in page
 
 
+def test_ask_form_shows_who_answers(client):
+    first = make(phone="407 555 0101")
+    url = "/eksperty/zadat-vopros/?tema=strahovanie"
+    page = client.get(url).content.decode()
+    assert "Ирина Полис" in page and "tel:+14075550101" in page and ">Отвечает<" in page
+    assert "irina@example.com" not in page
+    make(name="Олег Второй", email="oleg@example.com")
+    make(name="Скрытый", email="hidden@example.com", is_active=False)
+    page = client.get(url).content.decode()
+    assert "Олег Второй" in page and ">Отвечают<" in page and "Скрытый" not in page
+    assert "Олег Второй" not in client.get(f"/eksperty/zadat-vopros/?ekspert={first.slug}").content.decode()
+
+
 def test_cabinet_says_what_is_missing(client):
     expert = make(phone="407 555 0101")
     enter(client, expert)
