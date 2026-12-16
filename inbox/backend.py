@@ -10,6 +10,9 @@ from . import conf
 
 
 def smtp_for(ms, **kwargs) -> SMTPBackend:
+    # send_mail() всегда передаёт username и password, обычно None: входим в ящик из настроек.
+    kwargs.pop("username", None)
+    kwargs.pop("password", None)
     return SMTPBackend(
         host=ms.smtp_host, port=ms.smtp_port, username=ms.address, password=ms.password,
         use_tls=ms.smtp_security == "starttls", use_ssl=ms.smtp_security == "ssl",
