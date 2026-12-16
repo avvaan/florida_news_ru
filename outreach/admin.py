@@ -84,10 +84,10 @@ class OutreachEmailAdmin(admin.ModelAdmin):
         return back
 
     def send_now(self, request):
-        """То же, что ежедневный запуск по расписанию: досылает остаток сегодняшнего лимита."""
+        """Несколько писем из сегодняшнего лимита сразу; остальные отправит ежедневный запуск."""
         if request.method == "POST":
             try:
-                result = mailer.run(find=False)
+                result = mailer.run(find=False, limit=mailer.SEND_IN_ADMIN)
             except Exception as exc:
                 self.message_user(request, f"Ошибка отправки: {exc}", messages.ERROR)
             else:

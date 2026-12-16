@@ -46,7 +46,7 @@
 
   <div class="or-actions">
     <form method="post" action="{% url 'admin:outreach_send_test' %}">{% csrf_token %}<button class="button" type="submit">Прислать образец мне ({{ request.user.email|default:"e-mail не указан" }})</button></form>
-    <form method="post" action="{% url 'admin:outreach_send_now' %}" onsubmit="return confirm('Отправить остаток сегодняшнего лимита сейчас?')">{% csrf_token %}<button class="button" type="submit">Отправить сегодняшние сейчас</button></form>
+    <form method="post" action="{% url 'admin:outreach_send_now' %}" onsubmit="return confirm('Отправить до 5 писем сейчас? Остальные уйдут по расписанию.')">{% csrf_token %}<button class="button" type="submit">Отправить 5 писем сейчас</button></form>
     <form method="post" action="{% url 'admin:outreach_find_emails' %}">{% csrf_token %}<button class="button" type="submit"{% if lookup_running or not to_lookup %} disabled{% endif %}>{% if lookup_running %}Ищем e-mail на сайтах…{% else %}Найти e-mail на сайтах ({{ lookup_batch }} бизнесов){% endif %}</button></form>
   </div>
 
