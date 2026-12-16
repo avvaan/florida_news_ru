@@ -24,6 +24,7 @@
       {% include "classifieds/_field.html" with field=form.license_text %}
       {% include "classifieds/_field.html" with field=form.license_url %}
       {% include "classifieds/_field.html" with field=form.email %}
+      <div class="dir-form__field dir-form__check"><label for="{{ form.show_email.id_for_label }}">{{ form.show_email }}<span>{{ form.show_email.label }}</span></label></div>
       <div class="dir-form__field dir-form__check{% if form.consent.errors %} has-error{% endif %}"><label for="{{ form.consent.id_for_label }}">{{ form.consent }}<span>{{ form.consent.label }}</span></label>{% for e in form.consent.errors %}<p class="dir-form__field-error">{{ e }}</p>{% endfor %}</div>
       <button class="btn" type="submit">{% translate "Получить код на e-mail" %}</button>
       <p class="dir-form__help">{% translate "Пароль не нужен: вы будете входить по коду из письма. Фото, рассказ о себе и контакты добавите на следующем шаге." %}</p>

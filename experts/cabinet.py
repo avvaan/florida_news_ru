@@ -195,7 +195,8 @@ def collect_stats(expert: Expert, days: int = STATS_DAYS) -> dict:
     clicks = dict(expert.clicks.filter(date__gte=since).values_list("kind").annotate(n=Sum("count")))
     return {
         "total": sum(views), "phone": clicks.get(ContactClick.Kind.PHONE, 0),
-        "site": clicks.get(ContactClick.Kind.SITE, 0), "answers": expert.answers.filter(is_hidden=False).count(),
+        "email": clicks.get(ContactClick.Kind.EMAIL, 0), "site": clicks.get(ContactClick.Kind.SITE, 0),
+        "answers": expert.answers.filter(is_hidden=False).count(),
         "pages": sorted(table, key=lambda row: -row["views"]), "days": days,
     }
 

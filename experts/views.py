@@ -240,7 +240,7 @@ def invite(request, token):
 @csrf_exempt
 @require_POST
 def click(request):
-    """Сигнал из static/js/experts.js: нажали на телефон или сайт. Всегда 204."""
+    """Сигнал из static/js/experts.js: нажали на телефон, e-mail или сайт. Всегда 204."""
     from stats.tracking import bot_reason, rate_limited
     from stats.views import from_our_page
 
