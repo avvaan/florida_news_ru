@@ -1721,6 +1721,19 @@ html.lightbox-open { overflow: hidden; }
 .ex-contacts__list dd { margin: 0; font-size: 1.15rem; font-weight: 700; overflow-wrap: anywhere; }
 .ex-contacts__list a { color: var(--gulf-deep); }
 .ex-contacts + .dir__facts { margin-top: 22px; }
+.ex-who { margin-top: 22px; padding: 18px 20px; border-radius: 12px; background: var(--mist); max-width: 820px; }
+.ex-who__h { font-size: 1rem; font-weight: 600; color: var(--ink-2); }
+.ex-who__list { display: grid; gap: 18px; margin-top: 12px; }
+.ex-who__item { display: flex; align-items: center; gap: 16px; }
+.ex-who__item .ava { width: 96px; height: 96px; font-size: 2.2rem; }
+.ex-who__text { display: grid; gap: 4px; min-width: 0; line-height: 1.35; }
+.ex-who__name { font-size: 1.3rem; font-weight: 800; letter-spacing: -.015em; }
+.ex-who__name a { color: var(--ink); }
+.ex-who__role { color: var(--ink-2); }
+.ex-who__contacts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 4px; font-weight: 600; overflow-wrap: anywhere; }
+.ex-who__contacts a { color: var(--gulf-deep); }
+.ex-who + .dir-form__form { margin-top: 26px; }
+@media (max-width: 599px) { .ex-who__item { align-items: flex-start; } .ex-who__item .ava, .ex-who__item .ex-photo { width: 72px; height: 72px; font-size: 1.8rem; } }
 .ex-missing { margin-bottom: 14px; padding: 12px 16px; border-radius: var(--radius); background: var(--mist); line-height: 1.5; max-width: 820px; }
 .ex-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
 .ex-author { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
