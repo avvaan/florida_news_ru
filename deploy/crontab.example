@@ -47,8 +47,11 @@ PATH=/usr/local/bin:/usr/bin:/bin
 # почты», каждому бизнесу один раз. 14:17 UTC = 9:17 зимой / 10:17 летом по Флориде — рабочее утро.
 # Пока в админке не стоит галочка «рассылка включена», команда ничего не отправляет.
 17 14 * * * cd /home/deploy/florida && docker compose exec -T web python manage.py send_outreach >> "$HOME/florida-outreach.log" 2>&1
-# письмо раз в неделю подписчикам (newsletter): понедельник 12:30 UTC = 7:30 утра во Флориде
-30 12 * * 1 cd /home/deploy/florida && docker compose exec -T web python manage.py send_digest >> "$HOME/florida-newsletter.log" 2>&1
+# Утреннее письмо подписчикам (newsletter): каждый день в 7:00 по времени Флориды. mimi живёт по UTC, а 7 утра
+# во Флориде — это 11:00 UTC летом и 12:00 UTC зимой, поэтому запуск в оба часа: --at-hour 7 отправляет письма
+# только в тот, что пришёлся на 7 утра. По понедельникам тем же запуском уходит недельный выпуск тем, кто
+# подписан раз в неделю. Повторный запуск в тот же день никому не шлёт второе письмо.
+0 11,12 * * * cd /home/deploy/florida && docker compose exec -T web python manage.py send_digest --at-hour 7 >> "$HOME/florida-newsletter.log" 2>&1
 
 # «Эксперты»: раз в час повторить сорвавшиеся проверки и письма, напомнить специалистам о вопросах без ответа (3 дня),
 # открыть вопрос всей теме (ещё 2 дня), закрыть старые и стереть личные данные (experts/service.py: tick).

@@ -1,1 +1,1 @@
-{% load i18n %}{% blocktranslate trimmed with date=date|date:"j E" %}Главное о Флориде за неделю — {{ date }}{% endblocktranslate %}
+{% load i18n %}{% autoescape off %}{% if d.weekly %}{% blocktranslate trimmed with date=d.date|date:"j E" %}Главное о Флориде за неделю — {{ date }}{% endblocktranslate %}{% elif d.lead %}{% if d.lead.urgent_now %}🚨 {% endif %}{{ d.lead.tr.title }}{% else %}{% blocktranslate trimmed with date=d.date|date:"j E" %}Главное о Флориде за сутки — {{ date }}{% endblocktranslate %}{% endif %}{% endautoescape %}

@@ -1,19 +1,101 @@
-{% load i18n %}<!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
-<body style="margin:0;padding:0;background:#eaf5f3;font-family:Arial,Helvetica,sans-serif;color:#0f2433">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eaf5f3"><tr><td align="center" style="padding:24px 12px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:8px">
-<tr><td style="padding:24px 28px 8px"><a href="{{ site_url }}" style="font-size:22px;font-weight:800;color:#0f2433;text-decoration:none">TutFlorida</a>
-<p style="margin:6px 0 0;font-size:14px;color:#5b6b75">{% blocktranslate trimmed with date=date|date:"j E Y" %}Главное о Флориде за неделю · {{ date }}{% endblocktranslate %}</p></td></tr>
-<tr><td style="padding:12px 28px"><h2 style="font-size:18px;margin:8px 0 4px">{% translate "Главное за неделю" %}</h2>
-{% for a in articles %}<p style="margin:14px 0 0"><a href="{{ a.url }}" style="font-size:16px;font-weight:700;color:#0b5c55;text-decoration:none">{{ a.title }}</a><br><span style="font-size:14px;line-height:1.45;color:#33434c">{{ a.teaser }}</span></p>{% endfor %}
-</td></tr>
-{% if events %}<tr><td style="padding:12px 28px"><h2 style="font-size:18px;margin:8px 0 4px">{% translate "Куда сходить" %}</h2>
-{% for e in events %}<p style="margin:10px 0 0;font-size:15px"><b>{{ e.when|date:"j E" }}</b>, {{ e.city }} — <a href="{{ e.url }}" style="color:#0b5c55">{{ e.title }}</a></p>{% endfor %}
-</td></tr>{% endif %}
-{% if guide %}<tr><td style="padding:12px 28px"><h2 style="font-size:18px;margin:8px 0 4px">{% translate "Гайд недели" %}</h2>
-<p style="margin:10px 0 0"><a href="{{ guide.url }}" style="font-size:16px;font-weight:700;color:#0b5c55;text-decoration:none">{{ guide.title }}</a><br><span style="font-size:14px;line-height:1.45;color:#33434c">{{ guide.teaser }}</span></p></td></tr>{% endif %}
-<tr><td style="padding:20px 28px 24px;font-size:12px;color:#5b6b75;border-top:1px solid #d6e6e3">
-{% translate "Вы получили это письмо, потому что подписались на рассылку TutFlorida." %} <a href="{{ unsubscribe_url }}" style="color:#5b6b75">{% translate "Отписаться" %}</a></td></tr>
-</table></td></tr></table>
-</body></html>
+{% extends "newsletter/_email_base.html" %}
+{% load i18n news_extras newsletter_extras %}
+{% block preheader %}{% if d.more %}{% translate "Ещё в выпуске:" %} {% for a in d.more %}{{ a.tr.title }}{% if not forloop.last %}; {% endif %}{% endfor %}{% elif d.lead %}{{ d.lead.tr.teaser }}{% endif %}{% endblock %}
+{% block kicker %}<span style="display:inline-block;padding:7px 12px;background:#0b7a75;border:1px solid #7fd1c7;border-radius:7px;font-size:14px;line-height:1.1;font-weight:700;color:#ffffff;">{% if d.region %}{{ d.region.tr.name }}{% else %}{% translate "Вся Флорида" %}{% endif %}</span><span style="font-size:14px;color:#a9bccb;">&nbsp;&nbsp;{% if d.weekly %}{% blocktranslate trimmed with date=d.date|date:"j E" %}Главное за неделю · {{ date }}{% endblocktranslate %}{% else %}{{ d.date|date:"l, j E"|capfirst }}{% endif %}</span>{% endblock %}
+
+{% block content %}
+  {% if d.urgent or d.alerts %}
+  <tr><td class="pad" style="background:#c2410c;padding:18px 32px 20px;color:#ffffff;">
+    <span style="display:inline-block;padding:4px 8px 3px;background:#ffffff;border-radius:3px;font-size:12px;line-height:1;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#9a3412;">{% translate "Срочно" %}</span>
+    {% for a in d.urgent %}
+    <p style="margin:12px 0 0;font-size:17px;line-height:1.35;font-weight:700;"><a href="{{ a|mail_url:utm }}" style="color:#ffffff;">{{ a.tr.title }}</a></p>
+    {% endfor %}
+    {% for al in d.alerts %}
+    <p style="margin:12px 0 0;font-size:15px;line-height:1.45;"><b>{{ al|alert_event }}</b>{% if al.area %} — {{ al.area|truncatechars:110 }}{% endif %}{% if al.expires %}, {% translate "до" %}&nbsp;{{ al.expires|date:"j E, H:i" }}{% endif %}</p>
+    {% endfor %}
+    {% if d.alerts %}<p style="margin:12px 0 0;font-size:14px;line-height:1.45;">{% translate "Карта и прогноз:" %} <a href="https://www.nhc.noaa.gov/" style="color:#ffffff;">NHC</a> · {% translate "Эвакуация:" %} <a href="https://www.floridadisaster.org/" style="color:#ffffff;">FDEM</a></p>{% endif %}
+  </td></tr>
+  {% endif %}
+
+  {% if d.lead %}{% with a=d.lead %}{% cover a "jpg" as lead_image %}
+  <tr><td style="padding:0;"><a href="{{ a|mail_url:utm }}"><img src="{{ lead_image|absolute }}" width="600" alt="" style="display:block;width:100%;max-width:600px;height:auto;"></a></td></tr>
+  <tr><td class="pad" style="padding:22px 32px 0;">
+    <p style="margin:0 0 10px;font-size:13px;line-height:1.3;font-weight:700;color:#07524f;">{% if a.urgent_now %}<span style="display:inline-block;padding:3px 7px 2px;margin-right:8px;background:#c2410c;border-radius:3px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:#ffffff;">{% translate "Срочно" %}</span>{% endif %}{% if d.weekly %}{% translate "Главная тема недели" %}{% else %}{% translate "Главная тема дня" %}{% endif %}{% if a.topic %} · {{ a.topic.tr.short_name }}{% endif %}{% if a.region and not a.region.is_statewide %} · {{ a.region.tr.name }}{% endif %}</p>
+    <h1 class="lead-title" style="margin:0;font-size:29px;line-height:1.12;font-weight:800;letter-spacing:-.02em;"><a href="{{ a|mail_url:utm }}" style="color:#0f2433;text-decoration:none;">{{ a.tr.title }}</a></h1>
+    {% for p in lead_paragraphs %}<p style="margin:16px 0 0;font-size:17px;line-height:1.6;">{{ p }}</p>{% endfor %}
+    {% if a.for_you_points %}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;"><tr><td style="padding:16px 18px;background:#eaf5f3;border-radius:8px;">
+      <p style="margin:0 0 8px;font-size:15px;font-weight:800;">{% translate "Что это значит для вас" %}</p>
+      {% for point in a.for_you_points %}<p style="margin:6px 0 0;font-size:16px;line-height:1.5;">—&nbsp;{{ point }}</p>{% endfor %}
+    </td></tr></table>
+    {% endif %}
+    {% if a.sources.all %}<p style="margin:16px 0 0;font-size:14px;line-height:1.5;color:#566a78;">{% translate "Первоисточники:" %} {% for s in a.sources.all %}<a href="{{ s.url }}">{{ s.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+    <p style="margin:20px 0 0;"><a href="{{ a|mail_url:utm }}" style="display:inline-block;padding:13px 22px;background:#0b7a75;border-radius:999px;font-size:16px;line-height:1.2;font-weight:600;color:#ffffff;text-decoration:none;">{% if lead_more %}{% translate "Читать дальше на сайте" %}{% else %}{% translate "Открыть на сайте" %}{% endif %}</a></p>
+  </td></tr>
+  {% endwith %}{% endif %}
+
+  {% if d.local %}
+  {% translate "Ваш город" as local_h %}{% include "newsletter/_email_heading.html" with title=local_h|add:": "|add:d.region.tr.name %}
+  <tr><td class="pad" style="padding:0 32px;">
+    {% for a in d.local %}
+    <div style="padding:16px 0;border-bottom:1px solid #d5e0e4;">
+      <p style="margin:0;font-size:18px;line-height:1.3;font-weight:700;"><a href="{{ a|mail_url:utm }}" style="color:#0f2433;text-decoration:none;">{{ a.tr.title }}</a></p>
+      <p style="margin:6px 0 0;font-size:15px;line-height:1.5;color:#33495a;">{{ a.tr.teaser }}</p>
+    </div>
+    {% endfor %}
+  </td></tr>
+  {% endif %}
+
+  {% if d.rest %}
+  {% if d.local %}{% translate "Остальная Флорида" as rest_h %}{% elif d.weekly %}{% translate "Ещё за неделю" as rest_h %}{% else %}{% translate "Ещё за сутки" as rest_h %}{% endif %}{% include "newsletter/_email_heading.html" with title=rest_h %}
+  <tr><td class="pad" style="padding:0 32px;">
+    {% for a in d.rest %}
+    <div style="padding:14px 0;border-bottom:1px solid #d5e0e4;">
+      <p style="margin:0 0 4px;font-size:12px;line-height:1.3;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#07524f;">{% if a.topic %}{{ a.topic.tr.short_name }}{% endif %}{% if a.region and not a.region.is_statewide %}{% if a.topic %} · {% endif %}{{ a.region.tr.name }}{% endif %}</p>
+      <p style="margin:0;font-size:17px;line-height:1.35;font-weight:700;"><a href="{{ a|mail_url:utm }}" style="color:#0f2433;text-decoration:none;">{{ a.tr.title }}</a></p>
+    </div>
+    {% endfor %}
+  </td></tr>
+  {% endif %}
+
+  {% if d.events %}
+  {% translate "Куда сходить" as events_h %}{% include "newsletter/_email_heading.html" with title=events_h %}
+  <tr><td class="pad" style="padding:0 32px;">
+    {% for e in d.events %}
+    <div style="padding:14px 0;border-bottom:1px solid #d5e0e4;">
+      <p style="margin:0 0 4px;font-size:14px;line-height:1.3;font-weight:700;color:#07524f;">{{ e.starts_on|date:"j E, D"|lower }}{% if e.starts_at %} · {{ e.starts_at|time:"H:i" }}{% endif %}{% if e.is_multiday %} — {{ e.ends_on|date:"j E"|lower }}{% endif %}</p>
+      <p style="margin:0;font-size:17px;line-height:1.35;font-weight:700;"><a href="{{ e|mail_url:utm }}" style="color:#0f2433;text-decoration:none;">{{ e.tr.title }}</a></p>
+      <p style="margin:4px 0 0;font-size:15px;line-height:1.45;color:#33495a;">{{ e.venue }}, {{ e.city }}{% if e.price %} · {{ e.tr.price }}{% endif %}</p>
+    </div>
+    {% endfor %}
+  </td></tr>
+  {% endif %}
+
+  {% if d.guide %}
+  {% translate "Полезное" as guide_h %}{% include "newsletter/_email_heading.html" with title=guide_h %}
+  <tr><td class="pad" style="padding:16px 32px 0;">
+    <p style="margin:0;font-size:18px;line-height:1.3;font-weight:700;"><a href="{{ d.guide|mail_url:utm }}" style="color:#0f2433;text-decoration:none;">{{ d.guide.tr.title }}</a></p>
+    {% if d.guide.tr.teaser %}<p style="margin:6px 0 0;font-size:15px;line-height:1.5;color:#33495a;">{{ d.guide.tr.teaser }}</p>{% endif %}
+  </td></tr>
+  {% endif %}
+
+  {% if d.classifieds or d.listings %}
+  {% translate "Объявления и новые бизнесы" as local_ads_h %}{% include "newsletter/_email_heading.html" with title=local_ads_h %}
+  <tr><td class="pad" style="padding:0 32px;">
+    {% for ad in d.classifieds %}
+    <div style="padding:14px 0;border-bottom:1px solid #d5e0e4;">
+      <p style="margin:0;font-size:17px;line-height:1.35;font-weight:700;"><a href="{{ ad|mail_url:utm }}" style="color:#0f2433;text-decoration:none;">{{ ad.title }}</a></p>
+      <p style="margin:4px 0 0;font-size:15px;line-height:1.45;color:#33495a;">{{ ad.price_text }} · {{ ad.city }}</p>
+    </div>
+    {% endfor %}
+    {% for l in d.listings %}
+    <div style="padding:14px 0;border-bottom:1px solid #d5e0e4;">
+      <p style="margin:0;font-size:17px;line-height:1.35;font-weight:700;"><a href="{{ l|mail_url:utm }}" style="color:#0f2433;text-decoration:none;">{{ l.name }}</a></p>
+      <p style="margin:4px 0 0;font-size:15px;line-height:1.45;color:#33495a;">{% translate "Новый бизнес в справочнике" %} · {{ l.category.tr.name }}{% if l.city %} · {{ l.city }}{% endif %}</p>
+    </div>
+    {% endfor %}
+  </td></tr>
+  {% endif %}
+
+  <tr><td style="padding:0;height:36px;font-size:0;line-height:0;">&nbsp;</td></tr>
+{% endblock %}

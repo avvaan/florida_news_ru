@@ -8,4 +8,6 @@ urlpatterns = [
     path("", views.subscribe, name="subscribe"),
     path("podtverdit/<uuid:token>/", views.confirm, name="confirm"),
     path("otpisatsya/<uuid:token>/", views.unsubscribe, name="unsubscribe"),
+    path("nastroyki/<uuid:token>/", views.manage, name="manage"),
+    path("predprosmotr/", views.preview, name="preview"),
 ]

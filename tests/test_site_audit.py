@@ -146,14 +146,15 @@ def test_subscribe_confirm_send_and_unsubscribe(client):
     sub.refresh_from_db()
     assert sub.is_active
 
-    Article.objects.create(title="Главная новость недели", teaser="Тизер", body=LONG, status="published",
-                           published_at=timezone.now() - timedelta(days=1))
-    from newsletter.mailer import send_weekly
+    for n, title in enumerate(["Главная новость дня", "Вторая новость", "Третья новость"]):
+        Article.objects.create(title=title, teaser="Тизер", body=LONG, status="published", score=9 - n,
+                               published_at=timezone.now() - timedelta(hours=3))
+    from newsletter.mailer import send_issue
 
-    assert send_weekly().sent == 1
+    assert send_issue().sent == 1
     letter = mail.outbox[-1]
-    assert "Главная новость недели" in letter.body and letter.extra_headers["List-Unsubscribe"].startswith("<http")
-    assert send_weekly().sent == 0  # повторный запуск в ту же неделю — без дублей
+    assert "Главная новость дня" in letter.body and letter.extra_headers["List-Unsubscribe"].startswith("<http")
+    assert send_issue().sent == 0  # повторный запуск в тот же день — без дублей
 
     client.get(sub.unsubscribe_path())  # почтовый сканер открыл ссылку — это ещё не отписка
     sub.refresh_from_db()

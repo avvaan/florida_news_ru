@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Настройки рассылки" %} — {{ site_name }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{# В адресе страницы — личный ключ подписчика: не считаем её в статистике и не отдаём адрес другим сайтам. #}
+{# same-origin, а не no-referrer: иначе браузер шлёт форму с «Origin: null», и защита CSRF её отклоняет. #}
+{% block head %}<meta name="referrer" content="same-origin">{% endblock %}
+{% block stats %}{% endblock %}
+{% block content %}
+<div class="wrap">
+  <section class="story story--page dir-form newsletter-page">
+    <h1 class="story__title">{% translate "Настройки рассылки" %}</h1>
+    {% if sub.is_active %}
+    <p class="story__lede">{% blocktranslate trimmed with email=sub.email %}Письма приходят на {{ email }}.{% endblocktranslate %}</p>
+    {% if saved %}<p class="newsletter-page__saved" role="status">{% translate "Сохранено. Следующее письмо придёт уже с новыми настройками." %}</p>{% endif %}
+    <form class="dir-form__form" method="post" novalidate>{% csrf_token %}
+      <div class="dir-form__field">
+        <label for="{{ form.region.id_for_label }}">{{ form.region.label }}</label>
+        {{ form.region }}
+        <p class="dir-form__help">{% translate "От города зависят блок «Ваш город» в письме и срочные письма. «Вся Флорида» — без городского блока." %}</p>
+      </div>
+      <fieldset class="dir-form__field newsletter-page__choice">
+        <legend>{{ form.frequency.label }}</legend>
+        {% for radio in form.frequency %}<label>{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}
+      </fieldset>
+      <div class="dir-form__field dir-form__check">
+        <label>{{ form.urgent_alerts }} {{ form.urgent_alerts.label }}</label>
+      </div>
+      <button class="btn" type="submit">{% translate "Сохранить" %}</button>
+    </form>
+    <p class="newsletter-page__leave"><a href="{{ sub.unsubscribe_path }}">{% translate "Отписаться от рассылки" %}</a></p>
+    {% else %}
+    <p class="story__lede">{% blocktranslate trimmed with email=sub.email %}На {{ email }} мы сейчас ничего не отправляем. Чтобы получать письма, подпишитесь на странице рассылки.{% endblocktranslate %}</p>
+    <p><a class="btn" href="{% url 'newsletter:subscribe' %}">{% translate "Подписаться" %}</a></p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

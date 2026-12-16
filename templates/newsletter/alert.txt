@@ -1,0 +1,15 @@
+{% load i18n newsletter_extras %}{% autoescape off %}{% translate "Срочно" %}{% if article.region and not article.region.is_statewide %} · {{ article.region.tr.name }}{% endif %}
+
+{{ article.tr.title }}
+
+{% for p in lead_paragraphs %}{{ p }}
+
+{% endfor %}{% if article.for_you_points %}{% translate "Что это значит для вас" %}:
+{% for point in article.for_you_points %}— {{ point }}
+{% endfor %}
+{% endif %}{% for s in article.sources.all %}{% translate "Первоисточники:" %} {{ s.name }} — {{ s.url }}
+{% endfor %}{% if lead_more %}{% translate "Читать дальше на сайте" %}{% else %}{% translate "Открыть на сайте" %}{% endif %}: {{ article|mail_url:utm }}
+
+{% translate "Обстановка меняется: следуйте указаниям местных властей и официальных служб." %} FDEM, NHC, NWS.
+
+{% include "newsletter/_email_footer.txt" %}{% endautoescape %}

@@ -1,0 +1,11 @@
+{% load i18n %}--
+{% if telegram_url %}{% translate "Срочное быстрее всего приходит в наш Telegram-канал:" %} {{ telegram_url }}
+
+{% endif %}{% translate "Мы пересказываем новости своими словами и всегда даём ссылку на первоисточник. Это не юридическая и не финансовая консультация." %}
+
+{% translate "Вы получили это письмо, потому что подписались на рассылку TutFlorida." %}
+{% translate "Город и частота писем" %}: {{ manage_url }}
+{% translate "Отписаться:" %} {{ unsubscribe_url }}
+
+TutFlorida — {{ site_url }}
+{{ site_owner }}{% if postal_address %}, {{ postal_address }}{% endif %}

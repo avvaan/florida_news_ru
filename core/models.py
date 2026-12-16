@@ -98,6 +98,11 @@ class SiteSettings(models.Model):
     adsense_client = models.CharField("AdSense client id", max_length=60, blank=True)
 
     contact_email = models.EmailField("e-mail редакции", blank=True, default="info@tutflorida.com")
+    newsletter_postal_address = models.CharField(
+        "почтовый адрес для рассылки", max_length=200, blank=True, db_default="",
+        help_text="Стоит в подвале каждого письма подписчикам — этого требует закон CAN-SPAM. "
+        "Например: CITRUSTACK LLC, 123 Main St, Miami, FL 33101. Пусто — в письме только название компании",
+    )
 
     signals_perplexity_enabled = models.BooleanField(
         "сигналы: Perplexity", default=False, help_text="Поиск по сети. Нужен PERPLEXITY_API_KEY")
