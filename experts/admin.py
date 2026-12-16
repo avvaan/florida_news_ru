@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib import admin, messages
+from django.shortcuts import redirect
 from django.utils import timezone
 from django.utils.html import format_html
 
@@ -7,7 +8,7 @@ from core import images
 from core.i18n import uk_fieldset
 
 from . import context_processors, mail, moderation, photos, service
-from .models import Answer, Article, ContactClick, Expert, Question, Topic
+from .models import Answer, Article, ContactClick, Expert, Invitation, Question, Topic
 
 
 @admin.register(Topic)
@@ -149,6 +150,38 @@ class ExpertAdmin(admin.ModelAdmin):
                 photos.replace(obj, form.photo_bytes)
             except images.ImageError as exc:
                 self.message_user(request, f"Фото не загрузилось: {exc}", messages.ERROR)
+
+
+@admin.register(Invitation)
+class InvitationAdmin(admin.ModelAdmin):
+    """Ссылка, по которой новый специалист сам заполняет анкету. Удалили запись — ссылка не работает."""
+
+    list_display = ("__str__", "state", "expert", "created_at")
+    list_select_related = ("expert",)
+    fields = ("note", "link", "state", "expert")
+    readonly_fields = ("link", "state", "expert")
+
+    @admin.display(description="ссылка")
+    def link(self, obj):
+        if not obj.pk:
+            return "появится после сохранения"
+        if not obj.is_open:
+            return "больше не действует"
+        return format_html('<input type="text" readonly size="80" value="{}" onclick="this.select()"><br>Отправьте её '
+                           "специалисту. Срабатывает один раз.", mail.signup_url(obj))
+
+    @admin.display(description="состояние")
+    def state(self, obj):
+        if not obj.pk:
+            return "—"
+        if obj.used_at:
+            return f"✓ использована {timezone.localtime(obj.used_at):%d.%m.%Y}"
+        until = f"{timezone.localtime(obj.expires_at):%d.%m.%Y}"
+        return f"ждёт, действует до {until}" if obj.is_open else f"истекла {until}"
+
+    def response_add(self, request, obj, post_url_continue=None):
+        self.message_user(request, "Ссылка готова: скопируйте её ниже.", messages.SUCCESS)
+        return redirect("admin:experts_invitation_change", obj.pk)
 
 
 # --- вопросы -----------------------------------------------------------------------------------

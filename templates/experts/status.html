@@ -2,6 +2,7 @@
 {% load i18n %}
 {% block title %}{% translate "Ваш вопрос" %} — {{ site_name }}{% endblock %}
 {% block robots %}noindex, nofollow{% endblock %}
+{% block stats %}{% endblock %}{# в адресе личная ссылка — счётчику её не отдаём #}
 {% block content %}
 <div class="wrap">
   <section class="story story--page dir-form">

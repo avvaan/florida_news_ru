@@ -6,13 +6,15 @@
 <div class="wrap">
   <section class="story story--page dir-form">
     <h1 class="story__title">{% translate "Вы вошли под другим адресом" %}</h1>
-    <p class="story__lede">{% translate "Кабинет специалиста открывается только с тем e-mail, на который редакция отправила приглашение. Выйдите и войдите с ним." %}</p>
+    <p class="story__lede">{% translate "Кабинет специалиста открывается только с тем e-mail, на который он создан. Выйдите и войдите с ним." %}</p>
+    <div class="ex-gap">
     {% if user.email %}<p>{% blocktranslate trimmed with email=user.email %}Сейчас вы вошли как {{ email }}.{% endblocktranslate %}</p>{% endif %}
     {% if user.is_staff %}<p>{% translate "Вы вошли в админку. Чтобы не выходить из неё, откройте кабинет в окне инкогнито." %}</p>{% endif %}
     <form method="post" action="{% url 'lenta:logout' %}">{% csrf_token %}
       <input type="hidden" name="next" value="{% url 'experts:cabinet' %}">
       <button class="btn" type="submit">{% translate "Выйти и войти с другим адресом" %}</button>
     </form>
+    </div>
   </section>
 </div>
 {% endblock %}
