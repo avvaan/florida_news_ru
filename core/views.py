@@ -1,7 +1,8 @@
 from django.conf import settings
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.cache import cache_page
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.cache import cache_page, never_cache
 
 from .models import Author, Page
 
@@ -79,3 +80,13 @@ def search(request):
     query = request.GET.get("q", "")
     found = site_search.search(query, current_language())
     return render(request, "core/search.html", {"found": found, "query": found.query})
+
+
+@never_cache
+def csrf_failure(request, reason=""):
+    """Форма открыта до входа на сайт (вход меняет защитный код) или cookie выключены: просим открыть заново."""
+    back = request.META.get("HTTP_REFERER", "")
+    if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()},
+                                           require_https=request.is_secure()):
+        back = "/"
+    return render(request, "403_csrf.html", {"back": back}, status=403)

@@ -638,6 +638,7 @@ def setup(request):
 
 @require_POST
 def logout_view(request):
+    nxt = safe_next(request, reverse("lenta:feed"))
     logout(request)
-    return redirect("lenta:feed")
+    return redirect(nxt)
 

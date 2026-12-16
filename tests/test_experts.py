@@ -8,7 +8,7 @@ from unittest import mock
 import pytest
 from django.contrib.auth import get_user_model
 from django.core import mail
-from django.test import override_settings
+from django.test import Client, override_settings
 from django.utils import timezone
 
 from core.models import Page, SiteSettings
@@ -131,8 +131,23 @@ def test_changing_email_in_admin_closes_old_access(admin_client):
 
 def test_cabinet_is_closed_for_others(client):
     assert client.get("/kabinet/ekspert/")["Location"].startswith("/lenta/vhod/")
-    client.force_login(get_user_model().objects.create(username="r:x@example.com"))
-    assert client.get("/kabinet/ekspert/").status_code == 404
+    client.force_login(get_user_model().objects.create(username="r:x@example.com", email="x@example.com"))
+    page = client.get("/kabinet/ekspert/")
+    assert page.status_code == 403
+    assert "Вы вошли под другим адресом" in page.content.decode() and "x@example.com" in page.content.decode()
+    resp = client.post("/lenta/vyhod/", {"next": "/kabinet/ekspert/"}, follow=True)
+    assert resp.redirect_chain[-1][0] == "/lenta/vhod/?next=/kabinet/ekspert/"
+
+
+def test_stale_form_explains_itself():
+    client = Client(enforce_csrf_checks=True)
+    site = {"HTTP_HOST": "testserver"}
+    resp = client.post("/lenta/vhod/", {"email": "a@b.com"}, HTTP_REFERER="http://testserver/lenta/vhod/?next=/kabinet/",
+                       **site)
+    assert resp.status_code == 403 and "Страница устарела" in resp.content.decode()
+    assert 'href="http://testserver/lenta/vhod/?next=/kabinet/"' in resp.content.decode()
+    resp = client.post("/lenta/vhod/", {"email": "a@b.com"}, HTTP_REFERER="https://evil.example/x", **site)
+    assert "evil.example" not in resp.content.decode()
 
 
 # --- вопрос --------------------------------------------------------------------------------------
