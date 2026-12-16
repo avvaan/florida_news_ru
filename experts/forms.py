@@ -101,6 +101,8 @@ class ArticleForm(forms.Form):
 class SignupForm(forms.ModelForm):
     """Анкета нового специалиста по ссылке редакции. Остальное он заполнит в профиле."""
 
+    show_email = forms.BooleanField(label=_("Показать этот e-mail на моей странице, чтобы читатели могли написать"),
+                                    required=False)
     consent = forms.BooleanField(label=_(
         "Сведения верны. Согласен(на) с правилами выше и с тем, что мои ответы публикуются под моим именем"))
 
@@ -115,7 +117,7 @@ class SignupForm(forms.ModelForm):
             "topics": _("По этим темам вы будете получать вопросы читателей."),
             "license_text": _("Если она нужна в вашей профессии. Например: «Florida Bar № 123456»"),
             "license_url": _("Необязательно. Ссылка на запись в официальном реестре."),
-            "email": _("Сюда придёт код, а потом вопросы читателей. На сайте адрес не показываем."),
+            "email": _("Сюда придёт код, а потом вопросы читателей."),
         }
         widgets = {
             "name": forms.TextInput(attrs={"autocomplete": "name"}),
@@ -155,7 +157,8 @@ class SignupForm(forms.ModelForm):
 
     def for_session(self) -> dict:
         data = {name: self.cleaned_data[name] for name in self.Meta.fields if name != "topics"}
-        return {**data, "topics": [t.pk for t in self.cleaned_data["topics"]]}
+        data["public_email"] = data["email"] if self.cleaned_data["show_email"] else ""
+        return {**data, "show_email": self.cleaned_data["show_email"], "topics": [t.pk for t in self.cleaned_data["topics"]]}
 
 
 class ProfileForm(forms.ModelForm):
@@ -166,16 +169,19 @@ class ProfileForm(forms.ModelForm):
 
     class Meta:
         model = Expert
-        fields = ["about", "company", "city", "languages", "phone", "website", "accepts_questions"]
+        fields = ["about", "company", "city", "languages", "phone", "public_email", "website", "accepts_questions"]
         labels = {"about": _("О себе"), "company": _("Компания"), "city": _("Город и где работаете"),
-                  "languages": _("Языки"), "phone": _("Телефон"), "website": _("Сайт"),
+                  "languages": _("Языки"), "phone": _("Телефон"), "public_email": _("E-mail для читателей"),
+                  "website": _("Сайт"),
                   "accepts_questions": _("Принимаю вопросы читателей")}
         help_texts = {"about": _("Опыт, с чем помогаете, кому. Абзацы — через пустую строку."),
                       "city": _("Например: «Тампа, работаю по всей Флориде»"),
-                      "phone": _("Телефон и сайт видны всем на вашей странице."),
+                      "phone": _("Телефон, e-mail и сайт видны всем на вашей странице."),
+                      "public_email": _("Можно тот же, на который приходят вопросы, или рабочий."),
                       "accepts_questions": "", "languages": "", "company": "", "website": ""}
         widgets = {"about": forms.Textarea(attrs={"rows": 8, "maxlength": 3000}),
                    "phone": forms.TextInput(attrs={"inputmode": "tel", "autocomplete": "tel"}),
+                   "public_email": forms.EmailInput(attrs={"inputmode": "email", "placeholder": "name@example.com"}),
                    "website": forms.URLInput(attrs={"placeholder": "https://"})}
 
     def __init__(self, *args, **kwargs):

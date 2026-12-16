@@ -14,18 +14,21 @@
   {% if is_preview %}<p class="preview-note">{% translate "Страница ещё не открыта: её видите только вы и редакция." %}</p>{% endif %}
   <article class="story ex-page">
     <header class="ex-head">
-      {% include "experts/_photo.html" with e=item size=128 big=True %}
+      {% include "experts/_photo.html" with e=item size=160 big=True %}
       <div class="ex-head__text">
         <h1 class="story__title">{{ item.name }}</h1>
         <p class="ex-head__role">{{ item.headline }}{% if item.company %} · {{ item.company }}{% endif %}</p>
         <ul class="chips">{% for t in topics %}<li><a class="chip" href="{{ t.get_absolute_url }}">{{ t.tr.name }}</a></li>{% endfor %}</ul>
       </div>
     </header>
-    <div class="ex-actions">
+    {% if item.has_contacts or item.can_be_asked %}<section class="ex-contacts" aria-label="{% translate "Контакты" %}">
+      {% if item.has_contacts %}<dl class="ex-contacts__list">
+        {% if item.phone %}<div><dt>{% translate "Телефон" %}</dt><dd><a href="{{ item.phone_href }}" data-ex-click="phone" data-ex="{{ item.pk }}">{{ item.phone }}</a></dd></div>{% endif %}
+        {% if item.public_email %}<div><dt>{% translate "E-mail" %}</dt><dd><a href="mailto:{{ item.public_email }}" data-ex-click="email" data-ex="{{ item.pk }}">{{ item.public_email }}</a></dd></div>{% endif %}
+        {% if item.website %}<div><dt>{% translate "Сайт" %}</dt><dd><a href="{{ item.website }}" target="_blank" rel="noopener nofollow" data-ex-click="site" data-ex="{{ item.pk }}">{{ item.domain }}</a></dd></div>{% endif %}
+      </dl>{% endif %}
       {% if item.can_be_asked %}<a class="btn btn--sun" href="{% url 'experts:ask' %}?ekspert={{ item.slug }}">{% translate "Задать вопрос" %}</a>{% endif %}
-      {% if item.phone %}<a class="btn btn--ghost" href="{{ item.phone_href }}" data-ex-click="phone" data-ex="{{ item.pk }}">{{ item.phone }}</a>{% endif %}
-      {% if item.website %}<a class="btn btn--ghost" href="{{ item.website }}" target="_blank" rel="noopener nofollow" data-ex-click="site" data-ex="{{ item.pk }}">{{ item.domain }}</a>{% endif %}
-    </div>
+    </section>{% endif %}
     <dl class="dir__facts">
       {% if item.city %}<div><dt>{% translate "Где" %}</dt><dd>{{ item.city }}</dd></div>{% endif %}
       {% if item.languages %}<div><dt>{% translate "Языки" %}</dt><dd>{{ item.languages }}</dd></div>{% endif %}

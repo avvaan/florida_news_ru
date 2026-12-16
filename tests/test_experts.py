@@ -196,6 +196,37 @@ def test_admin_creates_link(admin_client):
     assert "Новые специалисты ждут проверки" in admin_client.get("/admin/").content.decode()
 
 
+def test_signup_can_publish_email(client):
+    for n, (tick, public) in enumerate((("on", "p0@example.com"), ("", ""))):
+        invitation, email = Invitation.objects.create(), f"p{n}@example.com"
+        sign_up(client, invitation, email=email, show_email=tick)
+        code = re.search(r"\d{6}", mail.outbox[-1].subject).group()
+        client.post(f"/eksperty/registratsiya/{invitation.token}/kod/", {"code": code})
+        assert Expert.objects.get(email=email).public_email == public
+
+
+def test_page_shows_contacts_but_never_login_email(client):
+    expert = make(phone="407 555 0101", website="https://polis.example.com/about")
+    page = client.get(expert.get_absolute_url()).content.decode()
+    assert 'href="tel:+14075550101"' in page and "polis.example.com" in page
+    assert "irina@example.com" not in page
+    expert.public_email = "office@polis.example.com"
+    expert.save()
+    page = client.get(expert.get_absolute_url()).content.decode()
+    assert 'href="mailto:office@polis.example.com"' in page and "irina@example.com" not in page
+
+
+def test_cabinet_says_what_is_missing(client):
+    expert = make(phone="407 555 0101")
+    enter(client, expert)
+    page = client.get("/kabinet/ekspert/profil/").content.decode()
+    assert "не хватает: фото, рассказ о себе, e-mail для читателей, сайт." in page
+    client.post("/kabinet/ekspert/profil/", {"about": "Опыт", "phone": "407 555 0101", "website": "https://a.example.com",
+                                             "public_email": "office@example.com", "accepts_questions": "on"})
+    expert.refresh_from_db()
+    assert expert.public_email == "office@example.com" and expert.missing == ["фото"]
+
+
 def test_changing_email_in_admin_closes_old_access(admin_client):
     expert = make()
     page = admin_client.get(f"/admin/experts/expert/{expert.pk}/change/")

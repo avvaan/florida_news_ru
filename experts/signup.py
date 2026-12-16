@@ -96,7 +96,7 @@ def create(token: str, data: dict) -> Expert | None:
     if user.is_staff or Expert.objects.filter(user=user).exists():
         return None
     now = timezone.now()
-    fields = {k: v for k, v in data.items() if k != "topics"}
+    fields = {k: v for k, v in data.items() if k not in ("topics", "show_email")}
     expert = Expert.objects.create(**fields, user=user, joined_at=now)
     expert.topics.set(data["topics"])
     invitation.expert, invitation.used_at = expert, now
