@@ -13,7 +13,6 @@ from urllib.parse import urlencode
 from django.contrib import messages
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
-from django.core.mail import get_connection
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -23,7 +22,7 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_POST
 
 from . import conf, imap
-from .backend import smtp_for
+from .backend import mailbox_connection, smtp_for
 from .forms import ComposeForm, SettingsForm, TestSendForm
 from .imap import Mailbox, MailError, build_reply, compose
 from .models import MailSettings
@@ -363,7 +362,7 @@ def mail_compose(request, admin_site):
                           files=files, in_reply_to=original.message_id if original and mode != "forward" else "",
                           references=original.references if original and mode != "forward" else "")
             try:
-                with get_connection(fail_silently=False) as connection:
+                with mailbox_connection(fail_silently=False) as connection:
                     connection.send_messages([msg])
             except Exception as exc:  # noqa: BLE001 — показываем редактору, что ответил сервер
                 form.add_error(None, f"Письмо не отправлено: {type(exc).__name__}: {exc}")
@@ -467,10 +466,10 @@ def mail_settings(request, admin_site):
             if test_form.is_valid():
                 to = test_form.cleaned_data["to"]
                 msg = compose(ms, [to], "Проверка почты TutFlorida",
-                              "Это тестовое письмо из админки TutFlorida. Если вы его видите — отправка работает, "
-                              "и читатели получат коды входа.\n\n" + ms.signature)
+                              "Это тестовое письмо из админки TutFlorida. Если вы его видите — отправка с ящика "
+                              "работает.\n\n" + ms.signature)
                 try:
-                    with get_connection(fail_silently=False) as connection:
+                    with mailbox_connection(fail_silently=False) as connection:
                         connection.send_messages([msg])
                 except Exception as exc:  # noqa: BLE001
                     messages.error(request, f"Не отправлено: {type(exc).__name__}: {exc}")

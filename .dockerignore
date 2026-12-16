@@ -2,7 +2,7 @@
 .venv
 venv
 .env
-deploy/.env.prod
+deploy/.env.prod*
 docker-compose.override.yml
 db.sqlite3
 media

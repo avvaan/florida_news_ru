@@ -4,6 +4,7 @@ from django.http import HttpResponseRedirect
 from django.urls import path, reverse
 
 from directory.models import Listing
+from inbox.backend import mailbox_connection
 
 from . import mailer
 from .models import OptOut, OutreachEmail, OutreachSettings
@@ -76,7 +77,8 @@ class OutreachEmailAdmin(admin.ModelAdmin):
             return back
         subject, body = mailer.render(conf, sample, OutreachEmail())
         try:
-            send_mail(f"[ТЕСТ] {subject}", body, mailer.sender(conf), [request.user.email])
+            send_mail(f"[ТЕСТ] {subject}", body, mailer.sender(conf), [request.user.email],
+                      connection=mailbox_connection())
         except Exception as exc:  # показать администратору причину, а не страницу 500
             self.message_user(request, f"Не отправилось: {exc}", messages.ERROR)
         else:

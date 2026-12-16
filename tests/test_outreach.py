@@ -11,6 +11,8 @@ from django.test import override_settings
 from django.utils import timezone
 
 from directory.models import Category, Listing
+from inbox import conf as inbox_conf
+from inbox.models import MailSettings
 from outreach import finder, mailer
 from outreach.models import OptOut, OutreachEmail, OutreachSettings
 
@@ -18,9 +20,6 @@ from .helpers import FakeResponse
 
 pytestmark = pytest.mark.django_db
 REAL_FIND_EMAIL = finder.find_email
-
-SMTP = {"EMAIL_HOST": "smtp.test", "EMAIL_HOST_USER": "info@tutflorida.com", "EMAIL_HOST_PASSWORD": "x",
-        "EMAIL_BACKEND": "django.core.mail.backends.locmem.EmailBackend"}
 
 
 @pytest.fixture(autouse=True)
@@ -35,8 +34,12 @@ def enabled():
     conf = OutreachSettings.load()
     conf.enabled, conf.per_day, conf.postal_address = True, 3, "1 Test St, Orlando, FL 32801"
     conf.save()
-    with override_settings(**SMTP):
-        yield conf
+    ms = MailSettings(address="info@tutflorida.com")
+    ms.password = "x"
+    ms.save()
+    inbox_conf.forget()
+    yield conf
+    inbox_conf.forget()
 
 
 def business(n, email="", **kw):
@@ -138,7 +141,9 @@ def test_disabled_or_no_smtp_sends_nothing(enabled):
     assert mailer.run().sent == 0
     enabled.enabled = True
     enabled.save()
-    with override_settings(EMAIL_HOST=""):
+    MailSettings.objects.all().delete()
+    inbox_conf.forget()
+    with override_settings(EMAIL_HOST="smtp.resend.com"):  # сервис писем сайта для рассылки не годится
         assert "Почта не настроена" in mailer.run().notes[0]
     assert mail.outbox == []
 

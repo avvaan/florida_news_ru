@@ -107,8 +107,8 @@ EOIR <https://www.justice.gov/eoir/find-legal-representation>. На **запре
 
 ## Как включить для читателей
 
-1. Почта: заполнить `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL`
-   в `deploy/.env.prod` (любой SMTP: почта домена, SendGrid, Mailgun, Amazon SES, Postmark) и проверить вход.
+1. Почта: подключить Resend скриптом `deploy/set-mail-key.sh` (README → «Почта редакции в админке») или
+   заполнить ящик в админке, затем проверить вход.
 2. Добавить строку cron из `deploy/crontab.example` и один раз запустить `immigration_update`.
 3. Проверить помощника под сотрудником, прогнать `immigration_eval`.
 4. Админка → Настройки помощника → «открыт для читателей».

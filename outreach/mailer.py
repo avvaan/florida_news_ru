@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass, field
 
 from django.conf import settings
-from django.core.mail import EmailMessage, get_connection
+from django.core.mail import EmailMessage
 from django.db import close_old_connections
 from django.db.models import Q
 from django.urls import reverse
@@ -16,6 +16,7 @@ from django.utils import timezone
 from core.models import SiteSettings
 from directory.models import Category, Listing
 from inbox import conf as inbox_conf
+from inbox.backend import mailbox_connection
 
 from . import finder
 from .models import OptOut, OutreachEmail, OutreachSettings
@@ -73,8 +74,8 @@ def mailbox():
 
 
 def smtp_ready() -> bool:
-    """Письма уйдут по-настоящему: ящик настроен в админке или задан EMAIL_HOST (иначе — только в консоль)."""
-    return bool(mailbox() or settings.EMAIL_HOST)
+    """Ящик настроен в админке. Сервис писем сайта (EMAIL_HOST) не годится: он запрещает такие рассылки."""
+    return mailbox() is not None
 
 
 def sender(conf: OutreachSettings) -> str:
@@ -165,7 +166,7 @@ def run(dry_run: bool = False, force: bool = False, find: bool = True, pause: in
             result.notes.append(f"отправили бы: {listing.name} <{listing.email}>")
         return result
 
-    connection = get_connection()
+    connection = mailbox_connection()
     try:
         if not pause:  # с паузами у каждого письма своё соединение: простаивающее сервер закроет сам
             connection.open()

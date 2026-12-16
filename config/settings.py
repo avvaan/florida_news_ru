@@ -355,9 +355,9 @@ FORMS_URLFIELD_ASSUME_HTTPS = True
 SERVE_MEDIA = env_bool("SERVE_MEDIA", False)
 
 # --- Почта (коды входа в иммиграционный помощник) -------------------------------------------------
-# Без EMAIL_HOST письма не отправляются, а вход читателей показывает «пока не настроен».
-# Пример для SMTP почтового сервиса: EMAIL_HOST=smtp.example.com EMAIL_PORT=587 EMAIL_HOST_USER=…
-# EMAIL_HOST_PASSWORD=… EMAIL_USE_TLS=1 DEFAULT_FROM_EMAIL="TutFlorida <no-reply@tutflorida.com>"
+# Без EMAIL_HOST письма сайта идут через ящик из админки, а без ящика вход читателей «пока не настроен».
+# Resend: EMAIL_HOST=smtp.resend.com EMAIL_PORT=587 EMAIL_HOST_USER=resend EMAIL_HOST_PASSWORD=<ключ>
+# EMAIL_USE_TLS=1. Ключ вписывает deploy/set-mail-key.sh, см. README → «Почта редакции в админке».
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
@@ -366,9 +366,10 @@ EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
 EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", False)
 EMAIL_TIMEOUT = 20
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "TutFlorida <no-reply@tutflorida.com>")
-# Почту можно настроить и в админке («Почта» → «Настройки почты»): тогда она главнее EMAIL_HOST.
-# inbox.backend выбирает SMTP из админки, иначе из окружения, иначе печатает письмо в консоль.
+# Письма сайта: EMAIL_HOST, без него — ящик из админки («Почта» → «Настройки почты»), иначе консоль.
 EMAIL_BACKEND = "inbox.backend.EmailBackend"
+# Почта в админке и приглашения бизнесам: только ящик из админки, сервис писем сайта их не касается.
+MAILBOX_EMAIL_BACKEND = "inbox.backend.MailboxBackend"
 # Готова ли почта по окружению. Полная проверка (с настройками из админки) — inbox.conf.email_ready().
 EMAIL_CONFIGURED = bool(EMAIL_HOST) or DEBUG
 

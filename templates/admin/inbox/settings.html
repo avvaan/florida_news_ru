@@ -4,7 +4,7 @@
   <div class="mx-bar"><h1>Настройки почты</h1>{% if ms.can_read %}<a href="{% url 'admin:inbox-list' %}">Открыть ящик →</a>{% endif %}</div>
 
   <div class="mx-state {% if login_open %}ok{% else %}bad{% endif %}">
-    {% if ms.can_send %}Сайт отправляет письма (коды входа читателям) через <strong>{{ ms.address }}</strong>.{% elif env_host %}Сайт отправляет письма по настройкам сервера (EMAIL_HOST={{ env_host }}). Заполните форму ниже, чтобы отправлять через свой ящик.{% else %}Почта не настроена: читатели не могут войти в ленту, блоги и иммиграционный помощник.{% endif %}
+    {% if env_host %}Письма сайта (коды входа, приглашения специалистам, подписка) уходят через отдельный сервис <strong>{{ env_host }}</strong>. {% if ms.can_send %}Через <strong>{{ ms.address }}</strong> — переписка из админки и приглашения бизнесам.{% else %}Ящик ниже не заполнен: переписка из админки и приглашения бизнесам не работают.{% endif %}{% elif ms.can_send %}Сайт отправляет все письма, включая коды входа читателям, через <strong>{{ ms.address }}</strong>.{% else %}Почта не настроена: читатели не могут войти в ленту, блоги и иммиграционный помощник.{% endif %}
     {% if ms.last_check_at %}<pre>Последняя проверка {{ ms.last_check_at|date:"j E, H:i" }}:
 {{ ms.last_check_message }}</pre>{% endif %}
   </div>

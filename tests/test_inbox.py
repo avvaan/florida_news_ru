@@ -11,7 +11,7 @@ from django.core import mail
 from django.test import override_settings
 
 from inbox import conf, imap
-from inbox.backend import EmailBackend
+from inbox.backend import EmailBackend, mailbox_connection
 from inbox.models import MailSettings
 
 pytestmark = pytest.mark.django_db
@@ -277,6 +277,40 @@ def test_send_mail_logs_in_to_admin_mailbox(configured):
     backend, messages = send.call_args.args
     assert (backend.username, backend.password) == ("info@tutflorida.com", "app-pass")
     assert messages[0].from_email == "TutFlorida <info@tutflorida.com>"
+
+
+SERVICE = {"EMAIL_HOST": "smtp.resend.com", "EMAIL_PORT": 587, "EMAIL_HOST_USER": "resend",
+           "EMAIL_HOST_PASSWORD": "re_test", "EMAIL_USE_TLS": True, "EMAIL_USE_SSL": False,
+           "DEFAULT_FROM_EMAIL": "Tut Florida <info@tutflorida.com>"}
+
+
+@override_settings(EMAIL_BACKEND="inbox.backend.EmailBackend", **SERVICE)
+def test_site_mail_goes_through_service_even_with_mailbox(configured):
+    """Ящик могут закрыть за рассылку, а коды входа должны приходить."""
+    from django.core.mail.backends.smtp import EmailBackend as SMTP
+
+    with mock.patch.object(SMTP, "send_messages", autospec=True, return_value=1) as send:
+        mail.send_mail("Код", "123456", None, ["reader@example.com"])
+    backend, messages = send.call_args.args
+    assert (backend.host, backend.username, backend.password) == ("smtp.resend.com", "resend", "re_test")
+    assert messages[0].from_email == "Tut Florida <info@tutflorida.com>"
+
+
+@override_settings(MAILBOX_EMAIL_BACKEND="inbox.backend.MailboxBackend", **SERVICE)
+def test_mailbox_mail_never_uses_service(configured):
+    from django.core.mail.backends.console import EmailBackend as Console
+
+    assert mailbox_connection().inner.host == "smtppro.zoho.com"
+    MailSettings.objects.all().delete()
+    conf.forget()
+    assert isinstance(mailbox_connection().inner, Console)
+
+
+@override_settings(**SERVICE)
+def test_settings_page_names_both_senders(client, boss, configured):
+    page = client.get("/admin/pochta/nastrojki/").content.decode()
+    assert "через отдельный сервис <strong>smtp.resend.com</strong>" in page
+    assert "Через <strong>info@tutflorida.com</strong>" in page
 
 
 def test_site_backend_without_admin_settings_prints_to_console():
