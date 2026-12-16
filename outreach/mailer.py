@@ -3,6 +3,7 @@
 import logging
 import smtplib
 import threading
+import time
 from dataclasses import dataclass, field
 
 from django.conf import settings
@@ -23,6 +24,9 @@ log = logging.getLogger(__name__)
 
 LOOKUP_PER_RUN = 100  # сколько сайтов бизнесов без почты проверяем за ежедневный запуск
 LOOKUP_IN_ADMIN = 50  # кнопка «Найти e-mail» в админке (идёт в фоне)
+# Много писем подряд — и почтовый сервер закрывает ящик на несколько часов, а с него же уходят коды входа на сайт.
+PAUSE = 60  # секунд между письмами в ежедневном запуске
+SEND_IN_ADMIN = 5  # писем за одно нажатие кнопки: запрос не может ждать с паузами
 
 
 @dataclass
@@ -80,6 +84,11 @@ def sender(conf: OutreachSettings) -> str:
     return ms.from_header if ms else settings.DEFAULT_FROM_EMAIL
 
 
+def mailbox_blocked(exc: Exception) -> bool:
+    """Сервер закрыл отправку всему ящику (Zoho: 550 5.4.6 Unusual sending activity), адрес получателя ни при чём."""
+    return "5.4.6" in str(exc) or "unusual sending activity" in str(exc).lower()
+
+
 def unsubscribe_url(record: OutreachEmail) -> str:
     return settings.SITE_URL + reverse("outreach:unsubscribe", args=[record.token])
 
@@ -117,8 +126,12 @@ def lookup(result: Result, limit: int = LOOKUP_PER_RUN) -> None:
     result.emails_found = finder.fill_emails(batch)
 
 
-def run(dry_run: bool = False, force: bool = False, find: bool = True) -> Result:
-    """find=False — без поиска почты (кнопка в админке: долгий поиск не держит запрос)."""
+def run(dry_run: bool = False, force: bool = False, find: bool = True, pause: int = 0,
+        limit: int | None = None) -> Result:
+    """find=False — без поиска почты (кнопка в админке: долгий поиск не держит запрос).
+
+    pause — секунд между письмами, limit — не больше стольких писем за этот запуск.
+    """
     conf = OutreachSettings.load()
     result = Result()
     # Адреса ищем и при выключенной рассылке: к включению очередь уже готова.
@@ -137,6 +150,9 @@ def run(dry_run: bool = False, force: bool = False, find: bool = True) -> Result
     if left == 0:
         result.notes.append(f"Сегодня уже отправлено {conf.per_day} — лимит исчерпан")
         return result
+    if limit is not None and left > limit:
+        result.notes.append(f"За одно нажатие — не больше {limit} писем, остальные уйдут по расписанию с паузами")
+        left = limit
 
     listings = []
     for listing in queue():
@@ -151,12 +167,23 @@ def run(dry_run: bool = False, force: bool = False, find: bool = True) -> Result
 
     connection = get_connection()
     try:
-        connection.open()
-        for listing in listings:
+        if not pause:  # с паузами у каждого письма своё соединение: простаивающее сервер закроет сам
+            connection.open()
+        for n, listing in enumerate(listings):
+            if pause and n:
+                time.sleep(pause)
+                # За время паузы письмо могла отправить кнопка в админке, а бизнес — отписаться.
+                if not queue().filter(pk=listing.pk).exists():
+                    continue
             record = OutreachEmail(listing=listing, email=listing.email.lower(), status=OutreachEmail.Status.SENT)
             try:
                 build_message(conf, listing, record, connection).send()
             except (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPDataError) as exc:
+                if mailbox_blocked(exc):  # бизнес остаётся в очереди, следующие письма только продлят блокировку
+                    log.error("outreach: почтовый сервер закрыл отправку с ящика: %s", exc)
+                    result.notes.append("Почтовый сервер временно закрыл отправку с ящика (слишком много писем "
+                                        "подряд). Остальные письма уйдут в следующие дни")
+                    break
                 record.status, record.error = OutreachEmail.Status.FAILED, str(exc)[:1000]
                 result.failed += 1
             else:

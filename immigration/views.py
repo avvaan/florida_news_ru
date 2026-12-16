@@ -1,3 +1,4 @@
+import logging
 from datetime import timedelta
 
 from django.contrib import messages
@@ -19,6 +20,8 @@ from inbox.conf import email_ready
 from . import accounts, assistant
 from .forms import AskForm, CodeForm, LoginForm, RegionForm
 from .models import AssistantSettings, Question, Reader
+
+log = logging.getLogger(__name__)
 
 SESSION_EMAIL = "imm_login_email"
 SESSION_CONSENT = "imm_login_consent"
@@ -140,6 +143,7 @@ def login_start(request):
             try:
                 accounts.send_code(email, request)
             except Exception:  # noqa: BLE001 — сбой почты не должен давать 500
+                log.exception("Код входа не отправлен")
                 form.add_error(None, _("Не получилось отправить письмо. Попробуйте позже."))
             else:
                 request.session[SESSION_EMAIL] = email

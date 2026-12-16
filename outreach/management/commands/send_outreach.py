@@ -12,7 +12,7 @@ class Command(BaseCommand):
         parser.add_argument("--force", action="store_true", help="Отправить, даже если рассылка выключена")
 
     def handle(self, *args, **opts):
-        result = mailer.run(dry_run=opts["dry_run"], force=opts["force"])
+        result = mailer.run(dry_run=opts["dry_run"], force=opts["force"], pause=mailer.PAUSE)
         for note in result.notes:
             self.stdout.write(note)
         self.stdout.write(self.style.SUCCESS(

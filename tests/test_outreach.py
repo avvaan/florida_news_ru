@@ -1,5 +1,6 @@
 """Рассылка бизнесам: поиск e-mail, лимит в день, один раз каждому, отписка, страница в админке."""
 
+import smtplib
 from datetime import timedelta
 from unittest import mock
 
@@ -86,6 +87,48 @@ def test_sends_daily_limit_once_per_business_with_unsubscribe(enabled):
     assert mailer.run().sent == 2
     assert sorted(m.to[0] for m in mail.outbox[3:]) == ["b3@shop3.com", "b4@shop4.com"]
     assert mailer.queue().count() == 0
+
+
+BLOCKED = smtplib.SMTPDataError(550, b"5.4.6 Unusual sending activity detected. Please try after sometime.")
+
+
+def test_blocked_mailbox_stops_run_and_keeps_queue(enabled):
+    for n in range(3):
+        business(n, email=f"b{n}@shop{n}.com")
+    with mock.patch("django.core.mail.EmailMessage.send", side_effect=[1, BLOCKED, 1]) as send:
+        result = mailer.run()
+    assert send.call_count == 2  # после отказа ящику больше не пробуем
+    assert (result.sent, result.failed) == (1, 0)
+    assert "закрыл отправку" in result.notes[-1]
+    assert mailer.queue().count() == 2
+
+
+def test_refused_address_does_not_stop_run(enabled):
+    for n in range(2):
+        business(n, email=f"b{n}@shop{n}.com")
+    refused = smtplib.SMTPRecipientsRefused({"b0@shop0.com": (550, b"5.1.1 User unknown")})
+    with mock.patch("django.core.mail.EmailMessage.send", side_effect=[refused, 1]):
+        result = mailer.run()
+    assert (result.sent, result.failed) == (1, 1)
+
+
+def test_pause_between_letters_rechecks_queue(enabled):
+    items = [business(n, email=f"b{n}@shop{n}.com") for n in range(3)]
+
+    def meanwhile(_seconds):  # пока ждали, второму бизнесу написала кнопка в админке
+        OutreachEmail.objects.get_or_create(listing=items[1], email=items[1].email, status="sent")
+
+    with mock.patch.object(mailer.time, "sleep", side_effect=meanwhile) as sleep:
+        mailer.run(pause=60)
+    assert sleep.call_count == 2
+    assert [m.to[0] for m in mail.outbox] == ["b0@shop0.com", "b2@shop2.com"]
+
+
+def test_admin_button_sends_only_a_few(enabled):
+    for n in range(3):
+        business(n, email=f"b{n}@shop{n}.com")
+    result = mailer.run(limit=2)
+    assert result.sent == 2 and "по расписанию" in result.notes[0]
 
 
 def test_disabled_or_no_smtp_sends_nothing(enabled):

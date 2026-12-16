@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from datetime import timedelta
 
 from django.contrib import messages
@@ -39,6 +40,8 @@ from .forms import (
     SetupForm,
 )
 from .models import Like, Post, PostComment, PostImage, Profile, Status
+
+log = logging.getLogger(__name__)
 
 SESSION_EMAIL = "lenta_login_email"
 SESSION_NEXT = "lenta_login_next"
@@ -434,6 +437,7 @@ def cabinet_email(request):
             try:
                 accounts.send_code(email, request, where=_("в ленту и блоги TutFlorida"))
             except Exception:  # noqa: BLE001
+                log.exception("Код входа не отправлен")
                 form.add_error(None, _("Не получилось отправить письмо. Попробуйте позже."))
             else:
                 request.session[SESSION_ADD_EMAIL] = email
@@ -513,6 +517,7 @@ def login_start(request):
             try:
                 accounts.send_code(email, request, where=_("в ленту и блоги TutFlorida"))
             except Exception:  # noqa: BLE001 — сбой почты не должен давать 500
+                log.exception("Код входа не отправлен")
                 form.add_error(None, _("Не получилось отправить письмо. Попробуйте позже."))
             else:
                 request.session[SESSION_EMAIL] = email
@@ -583,6 +588,7 @@ def recover(request):
             try:
                 accounts.send_code(email, request, where=_("в ленту и блоги TutFlorida"))
             except Exception:  # noqa: BLE001
+                log.exception("Код входа не отправлен")
                 form.add_error(None, _("Не получилось отправить письмо. Попробуйте позже."))
             else:
                 request.session[SESSION_EMAIL] = email
