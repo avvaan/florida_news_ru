@@ -30,7 +30,7 @@ class SiteSettingsAdmin(admin.ModelAdmin):
         )}),
         ("Сбор и склейка", {"fields": ("max_items_per_source", "cluster_window_hours", "cluster_similarity")}),
         ("Telegram", {"fields": ("telegram_enabled", "telegram_channel_url")}),
-        ("Сайт", {"fields": ("contact_email", "adsense_enabled", "adsense_client")}),
+        ("Сайт", {"fields": ("contact_email", "newsletter_postal_address", "adsense_enabled", "adsense_client")}),
         ("Главная: материал справа от главной темы", {"fields": ("featured_article", "featured_until")}),
         ("Сигналы из соцсетей (только подсказки, не источник публикаций)", {"fields": (
             "signals_perplexity_enabled", "signals_grok_enabled", "signals_telegram_enabled",

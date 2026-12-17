@@ -4,4 +4,4 @@ from django.apps import AppConfig
 class NewsletterConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
     name = "newsletter"
-    verbose_name = "Письмо раз в неделю"
+    verbose_name = "Рассылка читателям"

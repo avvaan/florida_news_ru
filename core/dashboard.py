@@ -21,8 +21,8 @@ from django.urls import path, reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-# Расписание cron из render.yaml: «7 11,22 * * *» по UTC.
-PIPELINE_SCHEDULE_UTC = (time(11, 7), time(22, 7))
+# Расписание конвейера из deploy/crontab.example: «7 10,22 * * *» по UTC.
+PIPELINE_SCHEDULE_UTC = (time(10, 7), time(22, 7))
 # Запуск конвейера дважды в день: если последнего успешного прохода нет дольше — что-то не так.
 PIPELINE_STALE_AFTER = timedelta(hours=14)
 SOURCE_STALE_AFTER = timedelta(hours=48)

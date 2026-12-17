@@ -1,17 +1,53 @@
-{% load i18n %}{% translate "Главное за неделю" %}
-{% for a in articles %}
-— {{ a.title }}
-  {{ a.url }}
-{% endfor %}{% if events %}
+{% load i18n news_extras newsletter_extras %}{% autoescape off %}TutFlorida · {% if d.region %}{{ d.region.tr.name }}{% else %}{% translate "Вся Флорида" %}{% endif %} · {{ d.date|date:"l, j E" }}
+[[switch-notice]]
+{% if d.urgent or d.alerts %}
+{% translate "Срочно" %}
+{% for a in d.urgent %}— {{ a.tr.title }}
+  {{ a|mail_url:utm }}
+{% endfor %}{% for al in d.alerts %}— {{ al|alert_event }}{% if al.area %} — {{ al.area|truncatechars:110 }}{% endif %}{% if al.expires %}, {% translate "до" %} {{ al.expires|date:"j E, H:i" }}{% endif %}
+{% endfor %}{% endif %}{% if d.lead %}
+{% if d.weekly %}{% translate "Главная тема недели" %}{% else %}{% translate "Главная тема дня" %}{% endif %}
+
+{{ d.lead.tr.title }}
+
+{% for p in lead_paragraphs %}{{ p }}
+
+{% endfor %}{% if d.lead.for_you_points %}{% translate "Что это значит для вас" %}:
+{% for point in d.lead.for_you_points %}— {{ point }}
+{% endfor %}
+{% endif %}{% if lead_more %}{% translate "Читать дальше на сайте" %}{% else %}{% translate "Открыть на сайте" %}{% endif %}: {{ d.lead|mail_url:utm }}
+{% endif %}{% if d.local %}
+{% translate "Ваш город" %}: {{ d.region.tr.name }}
+
+{% for a in d.local %}— {{ a.tr.title }}
+  {{ a.tr.teaser }}
+  {{ a|mail_url:utm }}
+
+{% endfor %}{% endif %}{% if d.rest %}
+{% if d.local %}{% translate "Остальная Флорида" %}{% elif d.weekly %}{% translate "Ещё за неделю" %}{% else %}{% translate "Ещё за сутки" %}{% endif %}
+
+{% for a in d.rest %}— {{ a.tr.title }}
+  {{ a|mail_url:utm }}
+
+{% endfor %}{% endif %}{% if d.events %}
 {% translate "Куда сходить" %}
-{% for e in events %}
-— {{ e.when|date:"j E" }}, {{ e.city }}: {{ e.title }}
-  {{ e.url }}
-{% endfor %}{% endif %}{% if guide %}
-{% translate "Гайд недели" %}
-{{ guide.title }}
-{{ guide.url }}
-{% endif %}
---
-TutFlorida — {{ site_url }}
-{% translate "Отписаться:" %} {{ unsubscribe_url }}
+
+{% for e in d.events %}— {{ e.starts_on|date:"j E" }}, {{ e.city }}: {{ e.tr.title }}
+  {{ e|mail_url:utm }}
+
+{% endfor %}{% endif %}{% if d.guide %}
+{% translate "Полезное" %}
+
+{{ d.guide.tr.title }}
+{{ d.guide|mail_url:utm }}
+{% endif %}{% if d.classifieds or d.listings %}
+{% translate "Объявления и новые бизнесы" %}
+
+{% for ad in d.classifieds %}— {{ ad.title }} — {{ ad.price_text }}, {{ ad.city }}
+  {{ ad|mail_url:utm }}
+
+{% endfor %}{% for l in d.listings %}— {{ l.name }} — {{ l.category.tr.name }}{% if l.city %}, {{ l.city }}{% endif %}
+  {{ l|mail_url:utm }}
+
+{% endfor %}{% endif %}
+{% include "newsletter/_email_footer.txt" %}{% endautoescape %}

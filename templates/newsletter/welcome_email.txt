@@ -1,0 +1,13 @@
+{% load i18n %}{% autoescape off %}{% translate "Здравствуйте!" %}
+
+{% translate "Подписка подтверждена. Каждое утро в 7:00 по времени Флориды мы присылаем главное за сутки: главную тему дня, новости вашего города и заголовки по всему штату. По четвергам и пятницам — афиша на выходные, раз в неделю — полезный гайд и свежие объявления." %}
+
+{% translate "Если идёт ураган или объявлена эвакуация, напишем сразу, не дожидаясь утра, но не чаще одного раза в сутки. Если за сутки ничего важного не произошло, письма не будет." %}
+
+{% if sub.region and not sub.region.is_statewide %}{% blocktranslate trimmed with city=sub.region.tr.name %}Ваш город: {{ city }}.{% endblocktranslate %}{% else %}{% translate "Город вы не выбрали, поэтому письмо будет по всей Флориде." %}{% endif %} {% translate "Сменить город, получать письмо раз в неделю или отключить срочные можно здесь:" %}
+{{ manage_url }}
+
+{% translate "Отписаться:" %} {{ unsubscribe_url }}
+
+TutFlorida — {{ site_url }}
+{{ site_owner }}{% if postal_address %}, {{ postal_address }}{% endif %}{% endautoescape %}

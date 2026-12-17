@@ -664,6 +664,14 @@ def publish_article(article: Article, *, say=log.info) -> Article:
         say(f"Facebook: {facebook.post_article(article)}")
     except Exception as exc:  # noqa: BLE001 — сбой Facebook тоже не отменяет публикацию
         say(f"Facebook: ошибка — {exc}")
+    if article.is_urgent:
+        try:
+            from newsletter.mailer import send_alert
+
+            say(f"Срочное письмо подписчикам: {send_alert(article)}")
+        except Exception as exc:  # noqa: BLE001 — сбой почты тоже не отменяет публикацию
+            say(f"Срочное письмо подписчикам: ошибка — {exc}")
+            log.exception("Сбой срочной рассылки")
     return article
 
 
