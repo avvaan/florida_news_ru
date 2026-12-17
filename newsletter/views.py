@@ -5,15 +5,17 @@ from datetime import timedelta
 
 from django import forms
 from django.conf import settings
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
 
 from core.i18n import current_language
 from immigration.accounts import client_ip
 
-from . import mailer
+from . import guard, mailer
 from .attribution import attribute
 from .models import Subscriber
 
@@ -26,12 +28,19 @@ RESEND_AFTER = timedelta(minutes=10)
 class SubscribeForm(forms.Form):
     email = forms.EmailField(label=_("Ваш e-mail"), max_length=254)
     website = forms.CharField(required=False)  # ловушка для ботов: поле скрыто, человек его не заполняет
+    key = forms.CharField(required=False, max_length=300)  # одноразовый ключ от newsletter.js (guard.py)
     vid = forms.CharField(required=False, max_length=64)  # код браузера из статистики — только чтобы найти источник
 
 
 def ip_hash(request) -> str:
     return hmac.new(settings.SECRET_KEY.encode(), f"newsletter:{client_ip(request)}".encode(),
                     hashlib.sha256).hexdigest()[:32]
+
+
+@require_POST
+def form_key(request):
+    """Одноразовый ключ для формы: его запрашивает newsletter.js, когда читатель начал заполнять форму."""
+    return JsonResponse({"key": guard.make_key()})
 
 
 def subscribe(request):
@@ -43,6 +52,12 @@ def subscribe(request):
         sent = True
         if form.cleaned_data["website"]:
             return render(request, "newsletter/subscribe.html", {"form": SubscribeForm(), "sent": sent})
+        # Отказ показываем словами и оставляем адрес в форме: живой читатель просто нажмёт кнопку ещё раз
+        if reason := guard.refusal(request, form.cleaned_data["key"]):
+            log.warning("newsletter: подписка отклонена: %s", reason)
+            return render(request, "newsletter/subscribe.html", {"form": form, "problem": "check"})
+        if not guard.letters_left():
+            return render(request, "newsletter/subscribe.html", {"form": form, "problem": "limit"})
         email = form.cleaned_data["email"].strip().lower()
         ip = ip_hash(request)
         recent = Subscriber.objects.filter(ip_hash=ip, created_at__gte=timezone.now() - timedelta(days=1)).count()
@@ -59,6 +74,7 @@ def subscribe(request):
             if sub.unsubscribed_at:  # вернулся после отписки — снова через подтверждение
                 sub.unsubscribed_at, sub.confirmed_at = None, None
                 sub.save(update_fields=["unsubscribed_at", "confirmed_at"])
+            guard.count_letter()
             try:
                 mailer.send_confirmation(sub)
             except Exception:  # noqa: BLE001 — почта временно недоступна: читатель увидит то же «проверьте ящик»
