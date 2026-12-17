@@ -1,5 +1,6 @@
 """Рассылка: утренний и недельный выпуск, город подписчика, срочные письма, настройки подписки."""
 
+import time
 from datetime import datetime, timedelta
 from io import StringIO
 from zoneinfo import ZoneInfo
@@ -13,7 +14,7 @@ from django.utils import timezone
 from core.models import Page, SiteSettings
 from events.models import Event
 from news.models import Article, ArticleSource, Region, Topic
-from newsletter import digest, mailer
+from newsletter import digest, guard, mailer
 from newsletter.models import Mailing, Subscriber
 from sources.models import WeatherAlert
 
@@ -43,6 +44,12 @@ def make_subscriber(email, region_slug="miami", **kw):
     return Subscriber.objects.create(**defaults)
 
 
+def join(client, email, **data):
+    """Подписка так, как её отправляет браузер: с одноразовым ключом от newsletter.js (newsletter/guard.py)."""
+    return client.post("/rassylka/", {"email": email, "key": guard.make_key(time.time() - 5), **data},
+                       HTTP_USER_AGENT="Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36")
+
+
 def three_articles():
     return [make_article(f"Заметка {n}", score=5 - n) for n in range(3)]
 
@@ -58,14 +65,14 @@ def test_form_asks_city_and_subscription_keeps_it(client):
     assert 'name="region"' in page and "Город: вся Флорида" in page and "Тампа" in page
     assert "Весь штат" not in page.split('name="region"')[1].split("</select>")[0]  # «весь штат» — это пустой выбор
 
-    client.post("/rassylka/", {"email": "Anna@Example.com", "region": region("tampa").pk})
+    join(client, "Anna@Example.com", region=region("tampa").pk)
     sub = Subscriber.objects.get(email="anna@example.com")
     assert (sub.region.slug, sub.frequency, sub.urgent_alerts) == ("tampa", "daily", True) and not sub.is_active
     assert "утреннее письмо" in mail.outbox[0].body and "раз в неделю" not in mail.outbox[0].body
 
-    client.post("/rassylka/", {"email": "nocity@example.com"})  # город необязателен
+    join(client, "nocity@example.com")  # город необязателен
     assert Subscriber.objects.get(email="nocity@example.com").region is None
-    resp = client.post("/rassylka/", {"email": "bad@example.com", "region": "999"})
+    resp = join(client, "bad@example.com", region="999")
     assert "Почти готово" not in resp.content.decode() and not Subscriber.objects.filter(email="bad@example.com").exists()
 
 
@@ -77,7 +84,7 @@ def test_city_is_preselected_on_city_page(client):
 
 
 def test_confirm_sends_welcome_once(client):
-    client.post("/rassylka/", {"email": "anna@example.com", "region": region("miami").pk})
+    join(client, "anna@example.com", region=region("miami").pk)
     sub = Subscriber.objects.get()
     page = client.get(sub.confirm_path()).content.decode()
     sub.refresh_from_db()
@@ -93,7 +100,7 @@ def test_confirm_sends_welcome_once(client):
 
 def test_active_subscribers_city_cannot_be_changed_through_the_form(client):
     sub = make_subscriber("anna@example.com", "orlando")
-    client.post("/rassylka/", {"email": "anna@example.com", "region": region("tampa").pk})
+    join(client, "anna@example.com", region=region("tampa").pk)
     sub.refresh_from_db()
     assert sub.region.slug == "orlando" and not mail.outbox
 
@@ -101,7 +108,7 @@ def test_active_subscribers_city_cannot_be_changed_through_the_form(client):
 def test_resubscribe_after_unsubscribe_becomes_daily(client):
     sub = make_subscriber("old@example.com", None, frequency="weekly", urgent_alerts=False,
                           unsubscribed_at=timezone.now())
-    client.post("/rassylka/", {"email": "old@example.com", "region": region("tampa").pk})
+    join(client, "old@example.com", region=region("tampa").pk)
     sub.refresh_from_db()
     assert (sub.region.slug, sub.frequency, sub.urgent_alerts, sub.is_active) == ("tampa", "daily", True, False)
 
