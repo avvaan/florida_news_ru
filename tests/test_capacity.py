@@ -277,7 +277,7 @@ def home_queries(client) -> int:
 
 def test_home_query_count_has_a_ceiling(client):
     fill_home(30)
-    assert home_queries(client) <= 17  # до 7.12.2026 на этих же данных было 21 (на копии боевой базы — 22)
+    assert home_queries(client) <= 18  # до 7.12.2026 на этих же данных было 21; +1 — фото в блоке объявлений
 
 
 def test_home_query_count_does_not_grow_with_content(client):
