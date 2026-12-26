@@ -1,0 +1,10 @@
+{% load i18n %}
+<section class="home-ads" aria-labelledby="home-ads-h">
+  <div class="home-ads__head">
+    <h2 class="home-ads__h" id="home-ads-h">{% translate "Объявления" %}</h2>
+    <a class="home-ads__all" href="{% url 'classifieds:index' %}">{% translate "Все объявления →" %}</a>
+    <a class="btn btn--sun" href="{% url 'classifieds:submit' %}">{% translate "Разместить объявление" %}</a>
+  </div>
+  <p class="home-ads__lede">{% translate "Жильё, работа, услуги, авто и вещи во Флориде. Разместить объявление бесплатно." %}</p>
+  {% if latest_ads %}<ul class="ads__grid">{% for a in latest_ads %}{% include "classifieds/_card.html" %}{% endfor %}</ul>{% endif %}
+</section>

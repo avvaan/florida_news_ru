@@ -121,17 +121,7 @@ def featured_pick():
 LEAD_MORE = 4  # сколько свежих заметок подложить под главную тему (front.js покажет столько, сколько влезет)
 
 
-# Объявление на главной — только когда доска живая: при десятке объявлений на сто рубрик карточка «стул за $35»
-# рядом с главной новостью выглядит случайной и показывает, что раздел пуст.
-CLASSIFIED_MIN_ACTIVE = 30
-
-
-def random_classified():
-    """Случайное действующее объявление для главной (справа от главной темы, под карточкой)."""
-    active = Ad.objects.active()
-    if active.count() < CLASSIFIED_MIN_ACTIVE:
-        return None
-    return active.select_related("category").prefetch_related("photos").order_by("?").first()
+HOME_ADS = 4  # свежие объявления в блоке на главной
 
 
 def front(request, region=None, topic=None, template="news/front.html", extra=None):
@@ -188,9 +178,6 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
     # В ленте — баннер гайдов: новый гайд неделю после публикации, потом случайные гайды.
     guide_banner = (Guide.objects.banner(exclude=[daily_guide], guides=all_guides)
                     if region is None and topic is None and first_page else None)
-    # Под ней — случайное объявление из действующих, на каждый показ страницы своё.
-    classified = random_classified() if region is None and topic is None and first_page and lead else None
-
     # «Лента и блоги» — компактная карточка в дайджесте справа: свежий пост читателя или ИИ-автора и счётчик.
     lenta_banner = None
     if region is None and topic is None and first_page and lead:
@@ -206,7 +193,9 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
         "featured": featured,
         "daily_guide": daily_guide,
         "guide_banner": guide_banner,
-        "classified": classified,
+        # Блок объявлений — только на главной; при пустой доске в нём остаётся приглашение разместить своё.
+        "latest_ads": (Ad.objects.active().newest().select_related("category", "region").prefetch_related("photos")[:HOME_ADS]
+                       if region is None and topic is None and first_page else None),
         "top": top,
         "lead_more": lead_more,
         "feed": feed,

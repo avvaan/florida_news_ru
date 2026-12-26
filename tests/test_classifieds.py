@@ -522,29 +522,26 @@ def test_vague_photo_problem_drops_only_photo(client):
     assert "не опубликовано: не подходит для семейного сайта" in client.get(ad.get_manage_url()).content.decode()
 
 
-def test_random_ad_on_home_right_of_lead(client, monkeypatch):
+def test_ads_block_and_post_button_on_home(client):
     from news.models import Article
-
-    monkeypatch.setattr("news.views.CLASSIFIED_MIN_ACTIVE", 3)  # на главной — только когда объявлений много
 
     now = timezone.now()
     Article.objects.create(title="Главная тема дня", teaser="t", body="b", score=9, status="published",
                            published_at=now - timedelta(hours=1))
-    assert 'class="board-pick"' not in client.get("/").content.decode()  # нет действующих объявлений — нет и блока
+    add = reverse("classifieds:submit")
+
+    page = client.get("/").content.decode()  # пустая доска: блок с приглашением всё равно есть
+    assert 'class="home-ads"' in page and f'masthead__post" href="{add}"' in page and 'class="ad-card"' not in page
 
     make_ad(title="Просроченный стол", expires_at=now - timedelta(days=1))
     make_ad(title="Стол на модерации", status=Ad.Status.PENDING)
-    assert 'class="board-pick"' not in client.get("/").content.decode()
-
-    ads = [make_ad(title=f"Диван {n}", price=n * 100) for n in range(1, 3)]
-    assert 'class="board-pick"' not in client.get("/").content.decode()  # двух мало: доска выглядела бы пустой
-    ads.append(make_ad(title="Диван 3", price=300))
-    shown = set()
-    for _ in range(30):
-        page = client.get("/").content.decode()
-        assert page.count('class="board-pick"') == 1 and "Просроченный стол" not in page and "Стол на модерации" not in page
-        assert page.index('class="lead') < page.index('class="board-pick"') < page.index('id="digest-h"')
-        shown |= {a.title for a in ads if a.get_absolute_url() in page}
-    assert len(shown) > 1  # случайное, а не всегда одно и то же
-    assert "Оголошення" in client.get("/uk/").content.decode()
-    assert 'class="board-pick"' not in client.get(reverse("news:topic", args=["weather"])).content.decode()
+    for n in range(1, 6):
+        make_ad(title=f"Диван {n}", price=n * 100, published_at=now - timedelta(hours=10 - n))
+    page = client.get("/").content.decode()
+    assert page.count('class="ad-card"') == 4 and "Диван 5" in page and "Диван 1" not in page  # четыре свежих
+    assert "Просроченный стол" not in page and "Стол на модерации" not in page
+    assert page.index('class="lead') < page.index('class="home-ads"')
+    uk = client.get("/uk/").content.decode()
+    assert "Розмістити оголошення" in uk and "Усі оголошення" in uk
+    topic = client.get(reverse("news:topic", args=["weather"])).content.decode()
+    assert 'class="home-ads"' not in topic and "masthead__post" in topic
