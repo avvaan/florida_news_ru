@@ -3,7 +3,7 @@
 {% block title %}{{ item.name }}, {{ item.headline }} — {{ site_name }}{% endblock %}
 {% block description %}{{ item.name }}, {{ item.headline }}. {{ item.about|plain|truncatechars:120 }}{% endblock %}
 {% block og %}{% include "includes/og.html" with type="profile" title=item.name|add:", "|add:item.headline description=item.about|plain|truncatechars:180 url=item.get_absolute_url image_url=item.photo_url image_alt=item.name %}{% endblock %}
-{% block canonical %}{{ item.get_absolute_url|absolute }}{% endblock %}
+{% block canonical %}{{ item.get_absolute_url|absolute }}{% if page_obj.number > 1 %}?page={{ page_obj.number }}{% endif %}{% endblock %}
 {% block alternates %}{% include "includes/alternates.html" with obj=item %}{% endblock %}
 {% block robots %}{% if is_preview or is_uk or page_obj.number > 1 %}noindex, follow{% else %}{{ block.super }}{% endif %}{% endblock %}
 {% block head %}{% if not is_preview %}{% expert_jsonld item %}{% url 'news:home' as home_url %}{% url 'experts:index' as list_url %}{% translate "Главная" as home_label %}{% translate "Эксперты" as list_label %}{% breadcrumbs_jsonld home_label home_url list_label list_url item.name item.get_absolute_url %}{% endif %}{% endblock %}
@@ -24,7 +24,7 @@
     {% if item.has_contacts or item.can_be_asked %}<section class="ex-contacts" aria-label="{% translate "Контакты" %}">
       {% if item.has_contacts %}<dl class="ex-contacts__list">
         {% if item.phone %}<div><dt>{% translate "Телефон" %}</dt><dd><a href="{{ item.phone_href }}" data-ex-click="phone" data-ex="{{ item.pk }}">{{ item.phone }}</a></dd></div>{% endif %}
-        {% if item.public_email %}<div><dt>{% translate "E-mail" %}</dt><dd><a href="mailto:{{ item.public_email }}" data-ex-click="email" data-ex="{{ item.pk }}">{{ item.public_email }}</a></dd></div>{% endif %}
+        {% if item.public_email %}<div><dt>{% translate "E-mail" %}</dt><dd><!--email_off--><a href="mailto:{{ item.public_email }}" data-ex-click="email" data-ex="{{ item.pk }}">{{ item.public_email }}</a><!--/email_off--></dd></div>{% endif %}
         {% if item.website %}<div><dt>{% translate "Сайт" %}</dt><dd><a href="{{ item.website }}" target="_blank" rel="noopener nofollow" data-ex-click="site" data-ex="{{ item.pk }}">{{ item.domain }}</a></dd></div>{% endif %}
       </dl>{% endif %}
       {% if item.can_be_asked %}<a class="btn btn--sun" href="{% url 'experts:ask' %}?ekspert={{ item.slug }}">{% translate "Задать вопрос" %}</a>{% endif %}

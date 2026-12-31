@@ -17,7 +17,7 @@
         <h1 class="story__title">{% if category %}{{ category.tr.name }}{% else %}{% translate "Объявления" %}{% endif %}</h1>
         <p class="story__lede">{% if category.description %}{{ category.tr.description }}{% elif category %}{% translate "Частные объявления во Флориде." %}{% else %}{% translate "Жильё, работа, услуги, авто и вещи — частные объявления на русском во Флориде. Подать объявление бесплатно." %}{% endif %}</p>
       </div>
-      <a class="btn btn--sun" href="{% url 'classifieds:submit' %}{% if category and not category.is_section %}?category={{ category.slug }}{% endif %}">{% translate "Подать объявление" %}</a>
+      <a class="btn btn--sun" href="{% url 'classifieds:submit' %}{% if category and not category.is_section %}?category={{ category.slug }}{% endif %}"{% if category and not category.is_section %} rel="nofollow"{% endif %}>{% translate "Подать объявление" %}</a>
     </div>
 
     {% if children %}
@@ -80,7 +80,7 @@
     </nav>
     {% endif %}
     {% else %}
-    <p class="dir__empty">{% if filtered %}{% translate "Ничего не нашли. Попробуйте убрать часть фильтров" %}{% else %}{% translate "Здесь пока нет объявлений" %}{% endif %}. <a href="{% url 'classifieds:submit' %}{% if category and not category.is_section %}?category={{ category.slug }}{% endif %}">{% translate "Подайте своё" %}</a> — {% translate "это бесплатно." %}</p>
+    <p class="dir__empty">{% if filtered %}{% translate "Ничего не нашли. Попробуйте убрать часть фильтров" %}{% else %}{% translate "Здесь пока нет объявлений" %}{% endif %}. <a href="{% url 'classifieds:submit' %}{% if category and not category.is_section %}?category={{ category.slug }}{% endif %}"{% if category and not category.is_section %} rel="nofollow"{% endif %}>{% translate "Подайте своё" %}</a> — {% translate "это бесплатно." %}</p>
     {% endif %}
 
     <aside class="dir__suggest" aria-labelledby="ads-add-h">

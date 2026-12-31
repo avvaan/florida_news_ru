@@ -40,7 +40,7 @@
         {% elif club.esa_status == "no" %}{% translate "Оплату из стипендий не принимает." %}
         {% else %}{% translate "Не указано, принимает ли оплату из стипендий PEP, FES или FTC — спросите у кружка." %}{% endif %}
         {% if club.esa_note %}<br>{{ club.tr.esa_note }}{% endif %}
-        {% if esa_page %}<br><a href="{% url 'kids:esa' %}">{% translate "Как оплатить кружок из стипендии" %}</a>{% endif %}
+        {% if esa_page %}<br><a href="{% language 'ru' %}{% url 'kids:esa' %}{% endlanguage %}"{% if is_uk %} hreflang="ru"{% endif %}>{% translate "Как оплатить кружок из стипендии" %}</a>{% endif %}
       </dd></div>
     </dl>
 
@@ -49,7 +49,7 @@
     <p class="dir__card-actions kids-club__contacts">
       {% if club.phone %}<a class="btn" href="{{ club.phone_href }}">{{ club.phone }}</a>{% endif %}
       {% if club.website %}<a class="btn btn--ghost" href="{{ club.website }}" target="_blank" rel="noopener nofollow">{% blocktranslate trimmed with domain=club.domain %}Сайт: {{ domain }}{% endblocktranslate %}</a>{% endif %}
-      {% if club.email %}<a class="btn btn--ghost" href="mailto:{{ club.email }}">{{ club.email }}</a>{% endif %}
+      {% if club.email %}<!--email_off--><a class="btn btn--ghost" href="mailto:{{ club.email }}">{{ club.email }}</a><!--/email_off-->{% endif %}
       {% if club.whatsapp_url %}<a class="btn btn--ghost" href="{{ club.whatsapp_url }}" target="_blank" rel="noopener nofollow">WhatsApp</a>{% endif %}
       {% if club.telegram_url %}<a class="btn btn--ghost" href="{{ club.telegram_url }}" target="_blank" rel="noopener nofollow">Telegram</a>{% endif %}
       {% if club.instagram %}<a class="btn btn--ghost" href="{{ club.instagram }}" target="_blank" rel="noopener nofollow">Instagram</a>{% endif %}

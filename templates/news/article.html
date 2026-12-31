@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% load static news_extras comments_tags i18n %}
 
-{% block title %}{{ article.tr.title }} — {{ site_name }}{% endblock %}
+{# Заголовок заметки — без «— TutFlorida»: он и так длинный (медиана 78 знаков с названием сайта), а название сайта Google показывает отдельной строкой #}
+{% block title %}{{ article.tr.title }}{% endblock %}
 {% block description %}{{ article.tr.teaser }}{% endblock %}
 {% block canonical %}{{ article.get_absolute_url|absolute }}{% endblock %}
 {% block alternates %}{% include "includes/alternates.html" with obj=article %}{% endblock %}

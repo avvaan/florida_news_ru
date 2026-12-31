@@ -18,11 +18,13 @@ from experts.context_processors import ask_buttons
 from guides.models import Guide
 from sources.models import WeatherAlert
 
-from .models import BUSINESS, HIDDEN_IN_NAV, MIN_INDEX_WORDS, Article, Region, Tag, Topic
+from .models import BUSINESS, HIDDEN_IN_NAV, SUBSTANTIAL_CHARS, Article, Region, Tag, Topic
 
 PER_PAGE = 20
-# Тег с меньшим числом заметок закрыт noindex — на него не ссылаемся, чтобы Google не тратил обход.
+# Тег, где полноценных заметок меньше, закрыт noindex — на него не ссылаемся, чтобы Google не тратил обход.
 TAG_MIN_ARTICLES = 3
+# Раздел «Акции» или «Сделки» с меньшим числом заметок — почти пустая страница: noindex и не в sitemap.
+SECTION_MIN_ARTICLES = 3
 
 
 # Поля, которых карточки в лентах не показывают: полный текст и служебное. Лента без них легче в разы.
@@ -77,11 +79,6 @@ def _filtered(region=None, topic=None):
     return qs
 
 
-# Полноценная заметка — примерно от MIN_INDEX_WORDS слов: в русском тексте ~6 знаков на слово с пробелом.
-# Длину считает база (annotate), сам текст в ленту не грузится.
-SUBSTANTIAL_CHARS = MIN_INDEX_WORDS * 6
-
-
 def is_substantial(article) -> bool:
     """Заметка, которую не стыдно поставить на главное место: развёрнутая или оставленная редактором в индексе.
     Короткая «X случилось, подробностей пока нет» на месте главной темы подрывает доверие ко всему сайту."""
@@ -126,10 +123,17 @@ HOME_ADS = 4  # свежие объявления в блоке на главн�
 
 def front(request, region=None, topic=None, template="news/front.html", extra=None):
     """Главная и страницы регионов/тем: одна и та же лента с фильтрами."""
-    if region is None and (slug := request.GET.get("region")):
-        region = Region.objects.filter(slug=slug).first()
-    if topic is None and (slug := request.GET.get("topic")):
-        topic = Topic.objects.exclude(slug__in=HIDDEN_IN_NAV).filter(slug=slug).first()
+    # Фильтры в адресе главной: /?region=miami&topic=weather — вариант ленты «тема в регионе» (noindex).
+    # Один фильтр — это уже страница региона или темы: одна страница — один адрес, поэтому 301 на неё.
+    is_filter = False
+    if region is None and topic is None and ("region" in request.GET or "topic" in request.GET):
+        region = Region.objects.filter(slug=request.GET.get("region") or "").first()
+        topic = Topic.objects.exclude(slug__in=HIDDEN_IN_NAV).filter(slug=request.GET.get("topic") or "").first()
+        if bool(region) != bool(topic):
+            target = (region or topic).get_absolute_url()
+            page = request.GET.get("page") or ""
+            return redirect(f"{target}?page={page}" if page.isdigit() and int(page) > 1 else target, permanent=True)
+        is_filter = bool(region and topic)
     qs = _filtered(region, topic).annotate(body_len=Length("body"))
 
     page_number = request.GET.get("page") or 1
@@ -204,6 +208,10 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
         "alerts": active_alerts(),
         "urgent": urgent_strip(),
         "ads": ads_for(region),
+        "is_filter": is_filter,
+        # Адрес варианта «тема в регионе» для canonical и og:url: только свои параметры, без меток вроде utm.
+        "filter_url": (f"{reverse('news:home')}?region={region.slug}&topic={topic.slug}"
+                       + (f"&page={page.number}" if page.number > 1 else "")) if is_filter else "",
         "is_home": region is None and topic is None and first_page,
         "ask_buttons": ask_buttons() if region is None and topic is None and first_page else [],
         # Лента раздела для <link rel="alternate"> в шапке (у общей ленты своя строка в base.html).
@@ -218,6 +226,20 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
         **(extra or {}),
     }
     return render(request, template, context)
+
+
+def archive(request):
+    """Архив новостей (/news/): все заметки подряд, от свежих к старым, без блоков первой полосы.
+    Раньше адрес отдавал 404, хотя с него начинается адрес каждой заметки (/news/<slug>/)."""
+    page = Paginator(cards(), PER_PAGE).get_page(request.GET.get("page") or 1)
+    return render(request, "news/archive.html", {
+        "feed": page.object_list, "page_obj": page, "ads": ads_for(), "urgent": urgent_strip(),
+    })
+
+
+def to_home(request):
+    """/tag/, /topic/, /region/, /author/ без названия — страницы нет: 301 на главную своей языковой версии."""
+    return redirect("news:home", permanent=True)
 
 
 def region_view(request, slug):
@@ -257,6 +279,7 @@ def business_view(request, kind=None):
         "deals": deals,
         "feed": [a for a in page.object_list if a.pk not in shown],  # без повторов блоков
         "page_obj": page,
+        "is_thin": page.paginator.count < SECTION_MIN_ARTICLES,
         "ads": ads_for(),
         "urgent": urgent_strip(),
     })
@@ -268,20 +291,24 @@ def tag_view(request, slug):
     page = Paginator(qs, PER_PAGE).get_page(request.GET.get("page") or 1)
     return render(request, "news/tag.html", {
         "tag": tag, "feed": page.object_list, "page_obj": page, "ads": ads_for(),
-        "is_thin": page.paginator.count < TAG_MIN_ARTICLES,
+        "is_thin": not indexable_tags([tag]).exists(),
     })
 
 
+def indexable_tags(tags=None):
+    """Теги, у которых своя страница открыта для индексации: не меньше TAG_MIN_ARTICLES полноценных заметок.
+
+    Короткие заметки (они сами закрыты noindex) не в счёт: страница из трёх коротких пересказов — такая же
+    тонкая, как каждый из них. tags — среди каких тегов искать (по умолчанию среди всех).
+    """
+    good = Article.objects.published().substantial().values("pk")
+    qs = Tag.objects.all() if tags is None else Tag.objects.filter(pk__in=[t.pk for t in tags])
+    return qs.annotate(n=Count("article", filter=Q(article__in=good))).filter(n__gte=TAG_MIN_ARTICLES)
+
+
 def indexable_tag_ids(tags) -> set:
-    """Теги, у которых своя страница открыта для индексации (не меньше TAG_MIN_ARTICLES заметок)."""
-    now = timezone.now()
-    return set(
-        Tag.objects.filter(pk__in=[t.pk for t in tags])
-        .annotate(n=Count("article", filter=Q(article__status=Article.Status.PUBLISHED,
-                                              article__published_at__lte=now)))
-        .filter(n__gte=TAG_MIN_ARTICLES)
-        .values_list("pk", flat=True)
-    )
+    """Среди тегов tags — те, на чью страницу можно ссылаться: она открыта для индексации."""
+    return set(indexable_tags(tags).values_list("pk", flat=True))
 
 
 def article_view(request, slug):
@@ -293,12 +320,15 @@ def article_view(request, slug):
     is_preview = article.status != Article.Status.PUBLISHED
     if is_preview and not request.user.is_staff:
         raise Http404
-    others = published().exclude(pk=article.pk)
-    related = list(
-        others.filter(Q(topic_id=article.topic_id) | Q(region_id=article.region_id)).order_by("-published_at")[:4]
-    )
-    if len(related) < 4:  # добираем свежими, чтобы колонка не пустовала
-        related += list(others.exclude(pk__in=[a.pk for a in related])[: 4 - len(related)])
+    others = cards().exclude(pk=article.pk)
+    # «Похожие»: сначала полноценные заметки той же темы или региона — на них и читателю есть что прочитать,
+    # и поисковик по ссылке приходит на страницу, открытую для индекса, а не на короткий пересказ с noindex.
+    related = []
+    for pool in (others.filter(Q(topic_id=article.topic_id) | Q(region_id=article.region_id)).substantial(),
+                 others.filter(Q(topic_id=article.topic_id) | Q(region_id=article.region_id)),
+                 others.substantial(), others):  # добираем свежими, чтобы колонка не пустовала
+        if len(related) < 4:
+            related += list(pool.exclude(pk__in=[a.pk for a in related]).order_by("-published_at")[: 4 - len(related)])
     return render(request, "news/article.html", {
         "article": article,
         "related": related,

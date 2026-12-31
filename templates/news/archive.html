@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% load news_extras i18n %}
+{# Архив новостей: все заметки подряд. Страницы 2+ закрывает base.html (noindex, «— страница N») #}
+{% block title %}{% translate "Все новости Флориды на русском: архив" %} — {{ site_name }}{% endblock %}
+{% block description %}{% translate "Архив новостей Флориды на русском: все заметки подряд, от свежих к старым, со ссылками на первоисточники." %}{% endblock %}
+{% block og %}{% translate "Все новости Флориды на русском: архив" as og_title %}{% translate "Архив новостей Флориды на русском: все заметки подряд, от свежих к старым, со ссылками на первоисточники." as og_desc %}{% include "includes/og.html" with title=og_title description=og_desc url=request.path %}{% endblock %}
+{% block head %}{% url 'news:home' as home_url %}{% url 'news:archive' as archive_url %}{% translate "Главная" as home_name %}{% translate "Все новости" as archive_name %}{% breadcrumbs_jsonld home_name home_url archive_name archive_url %}{% if feed and page_obj.number == 1 %}{% translate "Архив новостей Флориды на русском: все заметки подряд, от свежих к старым, со ссылками на первоисточники." as ld_desc %}{% collection_jsonld archive_name ld_desc archive_url feed %}{% endif %}{% endblock %}
+{% block content %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="{% translate "Навигация" %}"><a href="{% url 'news:home' %}">{% translate "Главная" %}</a></nav>
+  <header class="section-head">
+    <h1 class="section-head__h">{% translate "Все новости" %}</h1>
+    <ul class="chips" aria-label="{% translate "Регионы" %}">
+      {% for r in nav_regions %}<li><a class="chip" href="{{ r.get_absolute_url }}">{{ r.tr.name }}</a></li>{% endfor %}
+    </ul>
+  </header>
+  <div class="columns">
+    <section class="feed" aria-labelledby="archive-h">
+      <h2 class="feed__h" id="archive-h">{% if page_obj.number > 1 %}{% blocktranslate trimmed with n=page_obj.number %}Лента · страница {{ n }}{% endblocktranslate %}{% else %}{% translate "Лента новостей" %}{% endif %}</h2>
+      {% for a in feed %}{% include "includes/row.html" %}{% empty %}<p class="empty">{% translate "Новости обновляются дважды в день — утром и вечером." %}</p>{% endfor %}
+      {% include "includes/pager.html" %}
+    </section>
+    <aside class="sidebar" aria-label="{% translate "Боковая колонка" %}">
+      {% include "includes/tg_cta.html" %}
+      {% if ads.sidebar %}{% include "includes/ad.html" with ad=ads.sidebar %}{% endif %}
+      <nav class="topic-index" aria-labelledby="topics-h">
+        <h2 class="sidebar__h" id="topics-h">{% translate "Темы" %}</h2>
+        <ul>
+          {% for t in nav_topics %}<li><a href="{{ t.get_absolute_url }}"><span>{{ t.tr.name }}</span></a></li>{% endfor %}
+        </ul>
+      </nav>
+    </aside>
+  </div>
+</div>
+{% endblock %}

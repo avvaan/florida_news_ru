@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% load news_extras i18n %}
+{% load static news_extras i18n %}
 {% block title %}{{ author.name }} — {{ site_name }}{% endblock %}
-{% block description %}{{ author.name }}{% if author.tr.role %}, {{ author.tr.role }}{% endif %} — {{ site_name }}. {{ author.tr.bio|truncatechars:120 }}{% endblock %}
+{% block description %}{{ author.name }}{% if author.tr.role %}, {{ author.tr.role|lower }}{% endif %} {{ site_name }}. {% if author.tr.bio %}{{ author.tr.bio|truncatechars:120 }}{% elif articles %}{% translate "Материалы автора: новости Флориды на русском со ссылками на первоисточники." %}{% endif %}{% endblock %}
 {% block og %}{% include "includes/og.html" with type="profile" title=author.name|add:" — "|add:site_name description=author.tr.bio|default:author.tr.role|truncatechars:160 url=request.path %}{% endblock %}
-{% block robots %}{% if author.bio and not author.shown_translated %}noindex, follow{% else %}{% if is_preview %}noindex, nofollow{% else %}{{ block.super }}{% endif %}{% endif %}{% endblock %}
+{% block robots %}{% if author.bio and not author.shown_translated %}noindex, follow{% else %}{% if is_preview %}noindex, nofollow{% elif is_thin %}noindex, follow{% else %}{{ block.super }}{% endif %}{% endif %}{% endblock %}
 {% block alternates %}{% if author.bio %}{% include "includes/alternates.html" with obj=author %}{% else %}{{ block.super }}{% endif %}{% endblock %}
 {% block head %}{% if not is_preview %}{% person_jsonld author %}{% url 'news:home' as home_url %}{% url 'core-about' as about_url %}{% translate "Главная" as home_label %}{% translate "О проекте" as about_label %}{% breadcrumbs_jsonld home_label home_url about_label about_url author.name request.path %}{% endif %}{% endblock %}
 {% block content %}
@@ -11,7 +11,7 @@
   <article class="story story--page author">
     {% if is_preview %}<p class="preview-note">{% translate "Автор выключен: страницу видит только редакция." %}</p>{% endif %}
     <header class="author__head">
-      {% if author.photo %}<img class="author__photo" src="{{ author.photo.url }}" alt="{{ author.name }}" width="120" height="120" loading="lazy">{% endif %}
+      {% if author.photo %}{% static 'img/author.svg' as no_photo %}<img class="author__photo" src="{{ author.photo_url|default:no_photo }}" alt="{{ author.name }}" width="120" height="120" loading="lazy">{% endif %}
       <div>
         <h1 class="story__title">{{ author.name }}</h1>
         {% if author.tr.role %}<p class="author__role">{{ author.tr.role }}, {{ site_name }}</p>{% endif %}
@@ -20,7 +20,7 @@
     {% if author.tr.bio %}<div class="story__body">{{ author.tr.bio|linebreaks }}</div>{% endif %}
     {% if author.email or author.link_list %}
     <ul class="author__contacts">
-      {% if author.email %}<li><a href="mailto:{{ author.email }}">{{ author.email }}</a></li>{% endif %}
+      {% if author.email %}<li><!--email_off--><a href="mailto:{{ author.email }}">{{ author.email }}</a><!--/email_off--></li>{% endif %}
       {% for url in author.link_list %}<li><a href="{{ url }}" rel="me noopener" target="_blank">{{ url|cut:"https://"|cut:"http://"|cut:"www." }}</a></li>{% endfor %}
     </ul>
     {% endif %}

@@ -8,7 +8,7 @@
         <p class="ex-who__role">{{ e.headline }}{% if e.company %} · {{ e.company }}{% endif %}</p>
         {% if e.has_contacts %}<p class="ex-who__contacts">
           {% if e.phone %}<a href="{{ e.phone_href }}" data-ex-click="phone" data-ex="{{ e.pk }}">{{ e.phone }}</a>{% endif %}
-          {% if e.public_email %}<a href="mailto:{{ e.public_email }}" data-ex-click="email" data-ex="{{ e.pk }}">{{ e.public_email }}</a>{% endif %}
+          {% if e.public_email %}<!--email_off--><a href="mailto:{{ e.public_email }}" data-ex-click="email" data-ex="{{ e.pk }}">{{ e.public_email }}</a><!--/email_off-->{% endif %}
           {% if e.website %}<a href="{{ e.website }}" target="_blank" rel="noopener nofollow" data-ex-click="site" data-ex="{{ e.pk }}">{{ e.domain }}</a>{% endif %}
         </p>{% endif %}
       </div>

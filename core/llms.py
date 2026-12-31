@@ -69,7 +69,7 @@ def _lines() -> list[str]:
     lines += ["", "## News by topic", ""]
     for topic, feed in feeds["topics"]:
         lines.append(_link(topic.name, topic.get_absolute_url(),
-                           f"{topic.description or 'news on this topic'}; RSS {_url(feed)}"))
+                           f"{topic.seo_description or 'news on this topic'}; RSS {_url(feed)}"))
 
     lines += [
         "",

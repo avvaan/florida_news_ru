@@ -2,7 +2,9 @@
 {% load i18n news_extras %}
 {% block title %}{% translate "Блоги русскоязычной Флориды" %} — {{ site_name }}{% endblock %}
 {% block description %}{% translate "Блоги читателей TutFlorida: жизнь во Флориде глазами соседей — переезд, работа, дети, путешествия, советы." %}{% endblock %}
-{% block robots %}{% if page_obj.number > 1 or not cards %}noindex, follow{% else %}{{ block.super }}{% endif %}{% endblock %}
+{# Блоги читателей не переводятся: на /uk/ — тот же русский текст, поэтому noindex и в hreflang только русский адрес #}
+{% block robots %}{% if page_obj.number > 1 or not cards or is_uk %}noindex, follow{% else %}{{ block.super }}{% endif %}{% endblock %}
+{% block alternates %}{% include "includes/alternates.html" with ru_only=True %}{% endblock %}
 {% block head %}{% url 'news:home' as home_url %}{% url 'lenta:blogs' as blogs_url %}{% translate "Главная" as home_name %}{% translate "Блоги" as blogs_name %}{% breadcrumbs_jsonld home_name home_url blogs_name blogs_url %}{% endblock %}
 {% block content %}
 <div class="wrap">
@@ -12,7 +14,7 @@
       <h1 class="story__title">{% translate "Блоги" %}</h1>
       <p class="story__lede">{% translate "Жизнь во Флориде глазами соседей: у каждого участника ленты — свой блог." %}</p>
     </div>
-    {% if profile %}<a class="btn btn--sun" href="{{ profile.get_absolute_url }}">{% translate "Мой блог" %}</a>{% else %}<a class="btn btn--sun" href="{% url 'lenta:login' %}?next={% url 'lenta:feed' %}">{% translate "Завести блог" %}</a>{% endif %}
+    {% if profile %}<a class="btn btn--sun" href="{{ profile.get_absolute_url }}">{% translate "Мой блог" %}</a>{% else %}<a class="btn btn--sun" href="{% url 'lenta:login' %}?next={% url 'lenta:feed' %}" rel="nofollow">{% translate "Завести блог" %}</a>{% endif %}
   </header>
 
   {% if cards %}

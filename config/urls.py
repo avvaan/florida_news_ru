@@ -10,13 +10,14 @@ from django.views.decorators.cache import cache_page
 
 from agents import views as agent_views
 from core import views as core_views
-from news.sitemaps import SITEMAPS, google_news_items
+from news import views as news_views
+from news.sitemaps import SITEMAPS, google_news_entries
 from stats import views as stats_views
 
 
 def news_sitemap(request):
     return render(
-        request, "news/news_sitemap.xml", {"articles": google_news_items()},
+        request, "news/news_sitemap.xml", {"entries": google_news_entries()},
         content_type="application/xml; charset=utf-8",
     )
 
@@ -28,6 +29,7 @@ urlpatterns = [
          name="django.contrib.sitemaps.views.sitemap"),
     path("news-sitemap.xml", cache_page(300)(news_sitemap), name="news_sitemap"),
     path("robots.txt", core_views.robots_txt),
+    path("favicon.ico", core_views.favicon),
     path("llms.txt", core_views.llms_txt, name="llms-txt"),
     # Публичный MCP-сервер для ИИ-агентов (agents/mcp.py) — вне /api/, без общего кода с закрытым Agent API.
     path("mcp", agent_views.mcp_endpoint, name="mcp"),
@@ -44,6 +46,7 @@ urlpatterns = [
 urlpatterns += i18n_patterns(
     path("p/<slug:slug>/", core_views.page, name="core-page"),
     path("about/", core_views.about, name="core-about"),
+    path("author/", news_views.to_home),  # списка авторов нет (он на «О проекте»): 301 на главную
     path("author/<slug:slug>/", core_views.author, name="core-author"),
     path("guides/", include("guides.urls")),
     path("chto-posetit/", include("places.urls")),

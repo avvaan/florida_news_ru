@@ -1,7 +1,7 @@
-{% load i18n %}{% if page_obj.has_other_pages %}
+{% load i18n news_extras %}{% if page_obj.has_other_pages %}
 <nav class="pager" aria-label="{% translate "Страницы" %}">
-  {% if page_obj.has_previous %}<a class="btn btn--ghost" href="?page={{ page_obj.previous_page_number }}" rel="prev">{% translate "← Новее" %}</a>{% endif %}
+  {% if page_obj.has_previous %}<a class="btn btn--ghost" href="{% page_url page_obj.previous_page_number %}" rel="prev">{% translate "← Новее" %}</a>{% endif %}
   <span class="pager__num">{% blocktranslate trimmed with n=page_obj.number total=page_obj.paginator.num_pages %}Страница {{ n }} из {{ total }}{% endblocktranslate %}</span>
-  {% if page_obj.has_next %}<a class="btn btn--ghost" href="?page={{ page_obj.next_page_number }}" rel="next">{% if more %}{{ more }}{% else %}{% translate "Ещё новости →" %}{% endif %}</a>{% endif %}
+  {% if page_obj.has_next %}<a class="btn btn--ghost" href="{% page_url page_obj.next_page_number %}" rel="next">{% if more %}{{ more }}{% else %}{% translate "Ещё новости →" %}{% endif %}</a>{% endif %}
 </nav>
 {% endif %}

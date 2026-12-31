@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.sitemaps import Sitemap
+from django.db.models import Count, Max, Q
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
@@ -16,7 +17,7 @@ from guides.models import Guide
 from kids.models import Club
 from places.models import Destination
 
-from .models import HIDDEN_IN_NAV, Article, Region, Topic
+from .models import BUSINESS, HIDDEN_IN_NAV, Article, Region, Topic
 
 
 RU_ONLY_URL_NAMES = {"guides:visit-cost"}  # страницы только на русском: /uk/-адреса нет (404)
@@ -93,20 +94,51 @@ class SectionSitemap(SiteRootSitemap):
     priority = 0.6
 
     def items(self):
-        return ["home", *Region.objects.all(), *Topic.objects.exclude(slug__in=HIDDEN_IN_NAV), "stocks", "deals"]
+        from .views import SECTION_MIN_ARTICLES
+
+        # «Акции» и «Сделки» — только когда в подразделе есть что читать (иначе страница закрыта noindex)
+        business = Article.objects.published().filter(topic__slug__in=Topic(slug=BUSINESS).page_slugs)
+        kinds = [kind for kind in ("stocks", "deals")
+                 if business.filter(business_kind=kind).count() >= SECTION_MIN_ARTICLES]
+        return ["home", "archive", *Region.objects.all(), *Topic.objects.exclude(slug__in=HIDDEN_IN_NAV), *kinds]
 
     def location(self, item):
         if item == "home":
             return reverse("news:home")
+        if item == "archive":
+            return reverse("news:archive")
         if item in ("stocks", "deals"):
             return reverse("news:business-kind", args=[item])
         return item.get_absolute_url()
 
     def lastmod(self, item):
-        if item == "home":
-            latest = Article.objects.published().order_by("-published_at").first()
-            return latest.published_at if latest else None
-        return None
+        """Когда в ленте раздела появилась последняя заметка: поисковик видит, какие ленты обновились."""
+        qs = Article.objects.published()
+        if isinstance(item, Region):
+            qs = qs.filter(region=item) if item.is_statewide else qs.for_region(item)
+        elif isinstance(item, Topic):
+            qs = qs.filter(topic__slug__in=item.page_slugs)
+        elif item in ("stocks", "deals"):
+            qs = qs.filter(business_kind=item)
+        return qs.aggregate(latest=Max("published_at"))["latest"]
+
+
+class TagSitemap(SiteRootSitemap):
+    """Страницы тегов, открытые для индекса: не меньше трёх полноценных заметок (news.views.indexable_tags).
+    Остальные теги закрыты noindex, и ссылок на них со страниц заметок нет."""
+
+    changefreq = "weekly"
+    priority = 0.4
+
+    def items(self):
+        from .views import indexable_tags
+
+        good = Article.objects.published().substantial().values("pk")
+        return list(indexable_tags().annotate(
+            latest=Max("article__published_at", filter=Q(article__in=good))).order_by("slug"))
+
+    def lastmod(self, item):
+        return item.latest
 
 
 class PageSitemap(SiteRootSitemap):
@@ -123,6 +155,13 @@ class LegalSitemap(SiteRootSitemap):
 
     def items(self):
         return ["guides:list", "guides:visit-cost", "hubs:hurricanes", "hubs:immigration", "hubs:newcomers", "core-about", "core-dmca", "core-corrections"]
+
+    def get_languages_for_item(self, item):
+        if item == "core-about":  # без перевода текста «О проекте» украинская страница закрыта noindex
+            about = Page.objects.filter(slug="about").first()
+            if about and not about.has_uk:
+                return [settings.LANGUAGE_CODE]
+        return super().get_languages_for_item(item)
 
     def lastmod(self, item):
         if item == "guides:visit-cost":
@@ -178,12 +217,15 @@ class DirectorySitemap(SiteRootSitemap):
     priority = 0.5
 
     def items(self):
-        # пустые категории закрыты noindex — в sitemap только те, где есть записи
+        # категории, где меньше MIN_CATEGORY_PAGE записей, закрыты noindex — их в sitemap нет
         # карточки бизнесов — только с отзывами или нормальным описанием (Listing.is_indexable)
         listings = (Listing.objects.filter(is_active=True, category__kind=Category.Kind.BUSINESS)
                     .with_review_count().select_related("category").order_by("category__order", "pk"))
-        return ["index", *Category.objects.filter(listings__is_active=True).distinct().order_by("kind", "order"),
-                *[item for item in listings if item.is_indexable]]
+        from directory.views import MIN_CATEGORY_PAGE
+
+        categories = (Category.objects.annotate(n=Count("listings", filter=Q(listings__is_active=True)))
+                      .filter(n__gte=MIN_CATEGORY_PAGE).order_by("kind", "order"))
+        return ["index", *categories, *[item for item in listings if item.is_indexable]]
 
     def location(self, item):
         return reverse("directory:index") if item == "index" else item.get_absolute_url()
@@ -385,7 +427,16 @@ class AuthorSitemap(SiteRootSitemap):
     priority = 0.3
 
     def items(self):
-        return Author.objects.filter(is_active=True)
+        # страница, где нет ни рассказа о себе, ни материалов, закрыта noindex (core.views.author)
+        now = timezone.now()
+        written = Count("articles", filter=Q(articles__status=Article.Status.PUBLISHED,
+                                               articles__published_at__lte=now))
+        return [author for author in Author.objects.filter(is_active=True).annotate(written=written)
+                if author.bio or author.written]
+
+    def lastmod(self, item):
+        latest = Article.objects.published().filter(author=item).aggregate(latest=Max("published_at"))["latest"]
+        return latest
 
 
 class ExpertSitemap(SiteRootSitemap):
@@ -412,6 +463,30 @@ class ExpertSitemap(SiteRootSitemap):
         return getattr(item, "revised_at", None) or getattr(item, "published_at", None)
 
 
+class CommunitySitemap(SiteRootSitemap):
+    """«Лента» и «Блоги»: первые страницы открыты для индекса, но только русские — посты читателей не переводятся,
+    и /uk/-адреса закрыты noindex. Пустые разделы в sitemap не кладём."""
+
+    changefreq = "daily"
+    priority = 0.4
+
+    def items(self):
+        from lenta.models import Post
+
+        return ["lenta:feed", "lenta:blogs"] if Post.objects.published().exists() else []
+
+    def get_languages_for_item(self, item):
+        return [settings.LANGUAGE_CODE]
+
+    def location(self, item):
+        return reverse(item)
+
+    def lastmod(self, item):
+        from lenta.models import Post
+
+        return Post.objects.published().aggregate(latest=Max("created_at"))["latest"]
+
+
 def google_news_items():
     """Google News sitemap: только заметки за последние 48 часов."""
     since = timezone.now() - timedelta(hours=48)
@@ -419,7 +494,24 @@ def google_news_items():
     return [a for a in articles if a.is_indexable]
 
 
-SITEMAPS = {"sections": SectionSitemap, "articles": ArticleSitemap, "guides": GuideSitemap, "pages": PageSitemap,
+def google_news_entries() -> list[dict]:
+    """Строки Google News sitemap: русская страница заметки и, если заметка переведена, украинская —
+    со своим адресом, языком и заголовком. Без перевода страница /uk/ закрыта noindex, и в sitemap её нет."""
+    from django.utils import translation
+
+    entries = []
+    for article in google_news_items():
+        for code, _name in settings.LANGUAGES:
+            if code != settings.LANGUAGE_CODE and not article.has_uk:
+                continue
+            with translation.override(code):
+                entries.append({"loc": absolute_url(article.get_absolute_url()), "language": code,
+                                "title": article.loc("title"), "published_at": article.published_at})
+    return entries
+
+
+SITEMAPS = {"sections": SectionSitemap, "articles": ArticleSitemap, "tags": TagSitemap, "guides": GuideSitemap,
+            "pages": PageSitemap, "community": CommunitySitemap,
             "places": DestinationSitemap,
             "authors": AuthorSitemap, "legal": LegalSitemap,
             "directory": DirectorySitemap, "directory-regions": DirectoryRegionSitemap, "events": EventSitemap,
