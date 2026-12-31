@@ -102,8 +102,17 @@ def test_writer_prompt_forbids_investment_advice():
 
 def test_business_pages_in_sitemap(client):
     from django.core.cache import cache
+    business = Topic.objects.get(slug="business")
+    for n in range(3):  # подраздел открыт для поиска, когда в нём не меньше трёх заметок
+        Article.objects.create(title=f"Акции {n}", teaser="t", body="b", topic=business, business_kind="stocks",
+                               status=Article.Status.PUBLISHED, published_at=timezone.now())
+    Article.objects.create(title="Сделка", teaser="t", body="b", topic=business, business_kind="deals",
+                           status=Article.Status.PUBLISHED, published_at=timezone.now())
     cache.clear()
     xml = client.get("/sitemap.xml").content.decode()
     cache.clear()
-    assert "/business/</loc>" in xml and "/business/stocks/</loc>" in xml and "/business/deals/</loc>" in xml
+    assert "/business/</loc>" in xml and "/business/stocks/</loc>" in xml
+    assert "/business/deals/</loc>" not in xml  # одна заметка — почти пустая страница: noindex и не в sitemap
+    assert 'content="noindex, follow"' in client.get("/business/deals/").content.decode()
+    assert 'content="index, follow' in client.get("/business/stocks/").content.decode()
     assert "/topic/business/" not in xml

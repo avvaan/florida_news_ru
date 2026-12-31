@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from django.db import models
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext_lazy
 
 from core.i18n import Translatable, uk_field
 from core.text import make_slug
@@ -45,6 +46,9 @@ class Region(Translatable):
 # Google считает слабыми страницами, и они тянут вниз весь сайт. У Google News требования к длине нет,
 # а новость на 150–300 слов — нормальная заметка; при 350 в индексе оставалась 1 заметка из 711.
 MIN_INDEX_WORDS = 300  # 26.11.2026: 150 → 300 — меньше страниц в индексе, но без риска «тонкого» контента
+# Полноценная заметка — примерно от MIN_INDEX_WORDS слов: в русском тексте ~6 знаков на слово с пробелом.
+# Длину считает база (ArticleQuerySet.substantial), сам текст при этом не грузится.
+SUBSTANTIAL_CHARS = MIN_INDEX_WORDS * 6
 
 # Фото внутри текста заметки: отдельный абзац «[[photo:123|Подпись]]» (123 — id в медиатеке, подпись необязательна:
 # без неё берётся подпись фото). В украинском тексте — те же номера, подпись по-украински.
@@ -69,6 +73,31 @@ EVENTS = "events"
 MERGED_INTO = {"incidents": "safety", "money": BUSINESS}
 # «Афиша и события» показывается в разделе «Афиша» (/afisha/) вместе с событиями от организаторов.
 HIDDEN_IN_NAV = {*MERGED_INTO, EVENTS}
+
+
+# Описания тем для поисковой выдачи, пока в админке поле «описание для SEO» пустое. Общая фраза «X: новости
+# Флориды на русском языке» ничего не говорит ни читателю, ни Google — здесь сказано, о чём именно раздел.
+# Переводятся через gettext (locale/uk); редактор может заменить любое, заполнив поле в админке.
+DEFAULT_TOPIC_DESCRIPTIONS = {
+    "weather": gettext_lazy(
+        "Погода во Флориде на русском: ураганы и тропические штормы, предупреждения NWS, грозы, жара и "
+        "наводнения — что происходит и что делать."),
+    "laws": gettext_lazy(
+        "Законы и правила Флориды на русском: новые законы штата, иммиграция, права водителей и арендаторов, "
+        "решения властей — что меняется и с какого числа."),
+    "housing": gettext_lazy(
+        "Жильё и страховка во Флориде на русском: аренда и покупка дома, цены и ипотека, страхование жилья и "
+        "от наводнений, налог на недвижимость."),
+    "roads": gettext_lazy(
+        "Дороги и транспорт Флориды на русском: перекрытия и аварии, платные дороги и SunPass, ремонт трасс, "
+        "аэропорты и общественный транспорт."),
+    "education": gettext_lazy(
+        "Школы и дети во Флориде на русском: школьные округа, запись в школу, стипендии и ваучеры, детский сад "
+        "VPK, колледжи и безопасность детей."),
+    "health": gettext_lazy(
+        "Здоровье во Флориде на русском: медстраховка, Medicaid и Medicare, больницы и клиники, вспышки болезней "
+        "и предупреждения департамента здравоохранения."),
+}
 
 
 class Topic(Translatable):
@@ -107,6 +136,11 @@ class Topic(Translatable):
         if slug == EVENTS:
             return reverse("events:list")
         return reverse("news:topic", args=[slug])
+
+    @property
+    def seo_description(self) -> str:
+        """Описание темы на языке страницы: из админки, а пока поле пустое — из DEFAULT_TOPIC_DESCRIPTIONS."""
+        return self.loc("description") or str(DEFAULT_TOPIC_DESCRIPTIONS.get(self.slug, ""))
 
     @property
     def page_slugs(self) -> list[str]:
@@ -178,6 +212,15 @@ class ArticleQuerySet(models.QuerySet):
     def for_region(self, region: Region):
         """Новости региона плюс общештатные — они касаются всех."""
         return self.filter(models.Q(region=region) | models.Q(region__is_statewide=True))
+
+    def substantial(self):
+        """Полноценные заметки: развёрнутые (длину текста считает база) или оставленные редактором в индексе.
+        Приближение к Article.is_indexable для запросов, где грузить тексты всех заметок слишком дорого:
+        какие теги открыты для поиска, какие заметки показать в «Похожих»."""
+        from django.db.models.functions import Length
+
+        return self.annotate(body_len=Length("body")).filter(
+            models.Q(keep_indexed=True) | models.Q(body_len__gte=SUBSTANTIAL_CHARS))
 
 
 class Article(Translatable):
@@ -335,6 +378,16 @@ class Article(Translatable):
     @property
     def word_count(self) -> int:
         return len(INLINE_PHOTO_RE.sub("", self.body.replace("\r\n", "\n")).split())
+
+    @property
+    def has_uk(self) -> bool:
+        """Есть ли украинский перевод. «Перевод», слово в слово повторяющий русский текст (сбой переводчика),
+        переводом не считаем: иначе страница /uk/ — копия русской, открытая для поиска как украинская."""
+        if not super().has_uk:
+            return False
+        if {"body", "body_uk"} & self.get_deferred_fields():  # в лентах тексты не загружены — ради проверки не тянем
+            return True
+        return not self.body_uk or self.body_uk.strip() != self.body.strip()
 
     @property
     def is_indexable(self) -> bool:

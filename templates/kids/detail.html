@@ -40,7 +40,7 @@
         {% elif club.esa_status == "no" %}{% translate "Оплату из стипендий не принимает." %}
         {% else %}{% translate "Не указано, принимает ли оплату из стипендий PEP, FES или FTC — спросите у кружка." %}{% endif %}
         {% if club.esa_note %}<br>{{ club.tr.esa_note }}{% endif %}
-        {% if esa_page %}<br><a href="{% url 'kids:esa' %}">{% translate "Как оплатить кружок из стипендии" %}</a>{% endif %}
+        {% if esa_page %}<br><a href="{% language 'ru' %}{% url 'kids:esa' %}{% endlanguage %}"{% if is_uk %} hreflang="ru"{% endif %}>{% translate "Как оплатить кружок из стипендии" %}</a>{% endif %}
       </dd></div>
     </dl>
 

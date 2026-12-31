@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% load news_extras i18n %}
 {% block title %}{{ author.name }} — {{ site_name }}{% endblock %}
-{% block description %}{{ author.name }}{% if author.tr.role %}, {{ author.tr.role }}{% endif %} — {{ site_name }}. {{ author.tr.bio|truncatechars:120 }}{% endblock %}
+{% block description %}{{ author.name }}{% if author.tr.role %}, {{ author.tr.role|lower }}{% endif %} {{ site_name }}. {% if author.tr.bio %}{{ author.tr.bio|truncatechars:120 }}{% elif articles %}{% translate "Материалы автора: новости Флориды на русском со ссылками на первоисточники." %}{% endif %}{% endblock %}
 {% block og %}{% include "includes/og.html" with type="profile" title=author.name|add:" — "|add:site_name description=author.tr.bio|default:author.tr.role|truncatechars:160 url=request.path %}{% endblock %}
-{% block robots %}{% if author.bio and not author.shown_translated %}noindex, follow{% else %}{% if is_preview %}noindex, nofollow{% else %}{{ block.super }}{% endif %}{% endif %}{% endblock %}
+{% block robots %}{% if author.bio and not author.shown_translated %}noindex, follow{% else %}{% if is_preview %}noindex, nofollow{% elif is_thin %}noindex, follow{% else %}{{ block.super }}{% endif %}{% endif %}{% endblock %}
 {% block alternates %}{% if author.bio %}{% include "includes/alternates.html" with obj=author %}{% else %}{{ block.super }}{% endif %}{% endblock %}
 {% block head %}{% if not is_preview %}{% person_jsonld author %}{% url 'news:home' as home_url %}{% url 'core-about' as about_url %}{% translate "Главная" as home_label %}{% translate "О проекте" as about_label %}{% breadcrumbs_jsonld home_label home_url about_label about_url author.name request.path %}{% endif %}{% endblock %}
 {% block content %}

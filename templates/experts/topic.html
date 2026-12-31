@@ -2,7 +2,7 @@
 {% load i18n news_extras %}
 {% block title %}{{ item.tr.name }}: {% translate "вопросы специалистам во Флориде" %} — {{ site_name }}{% endblock %}
 {% block description %}{{ item.tr.description }} {% translate "Ответы русскоязычных специалистов Флориды." %}{% endblock %}
-{% block canonical %}{{ item.get_absolute_url|absolute }}{% endblock %}
+{% block canonical %}{{ item.get_absolute_url|absolute }}{% if page_obj.number > 1 %}?page={{ page_obj.number }}{% endif %}{% endblock %}
 {% block alternates %}{% include "includes/alternates.html" with obj=item %}{% endblock %}
 {% block robots %}{% if not experts or page_obj.number > 1 or not item.shown_translated %}noindex, follow{% else %}{{ block.super }}{% endif %}{% endblock %}
 {% block head %}{% url 'news:home' as home_url %}{% url 'experts:index' as list_url %}{% translate "Главная" as home_label %}{% translate "Эксперты" as list_label %}{% breadcrumbs_jsonld home_label home_url list_label list_url item.tr.name item.get_absolute_url %}{% endblock %}

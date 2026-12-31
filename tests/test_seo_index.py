@@ -1,0 +1,411 @@
+"""SEO-аудит 31.12.2026: что открыто для поиска, а что нет (docs/SEO_RULES.md).
+
+Фильтры и страницы 2+ лент — noindex; теги и почти пустые разделы — по числу полноценных заметок;
+robots.txt закрывает формы, у которых адресов столько же, сколько страниц на сайте; заголовки и описания.
+"""
+
+import json
+import re
+import xml.etree.ElementTree as ET
+from datetime import timedelta
+
+import pytest
+from django.core.cache import cache
+from django.utils import timezone
+
+from core.models import Author
+from news.models import MIN_INDEX_WORDS, Article, Region, Tag, Topic
+from news.templatetags.news_extras import TITLE_MAX, seo_description, seo_title
+
+pytestmark = pytest.mark.django_db
+
+SM = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+NEWS = "{http://www.google.com/schemas/sitemap-news/0.9}"
+LONG = " ".join(["слово"] * (MIN_INDEX_WORDS + 50))
+SHORT = " ".join(["слово"] * 60)
+
+
+def article(title, *, body=LONG, region="tampa", topic="weather", minutes=0, **kw):
+    return Article.objects.create(
+        title=title, teaser=f"Анонс: {title}", body=body, status=Article.Status.PUBLISHED,
+        region=Region.objects.get(slug=region) if region else None,
+        topic=Topic.objects.get(slug=topic) if topic else None,
+        published_at=timezone.now() - timedelta(minutes=minutes), **kw)
+
+
+def head(client, url) -> dict:
+    """Мета-теги страницы: robots, canonical, title, description и адреса hreflang."""
+    response = client.get(url)
+    assert response.status_code == 200, (url, response.status_code)
+    html = response.content.decode()
+    find = lambda pattern: (m.group(1) if (m := re.search(pattern, html)) else "")  # noqa: E731
+    return {
+        "html": html,
+        "robots": find(r'<meta name="robots" content="([^"]*)"'),
+        "canonical": find(r'<link rel="canonical" href="([^"]*)"').replace("&amp;", "&"),
+        "title": find(r"<title>([^<]*)</title>"),
+        "description": find(r'<meta name="description" content="([^"]*)"'),
+        "hreflang": dict(re.findall(r'<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"', html)),
+    }
+
+
+def sitemap_locs(client) -> list[str]:
+    cache.clear()
+    root = ET.fromstring(client.get("/sitemap.xml").content)
+    cache.clear()
+    return [el.text for el in root.iter(f"{SM}loc")]
+
+
+# --- фильтры в адресе главной ----------------------------------------------------------------------------
+
+def test_region_topic_filter_is_noindex_with_its_own_canonical(client):
+    article("Шторм идёт на Тампу")
+    page = head(client, "/?region=tampa&topic=weather")
+    assert page["robots"] == "noindex, follow"
+    # раньше canonical вёл на главную: Google получал «эта страница — копия главной» при другом содержании
+    assert page["canonical"] == "http://localhost:8000/?region=tampa&topic=weather"
+    assert page["hreflang"] == {}
+    assert "<h1" in page["html"] and "Погода и ураганы в Тампе</h1>" in page["html"]
+    assert page["title"].startswith("Погода и ураганы в Тампе")
+    assert "Шторм идёт на Тампу" in page["html"]
+    assert 'application/ld+json">{"@context": "https://schema.org", "@type": "CollectionPage"' not in page["html"]
+
+
+def test_links_to_filter_pages_are_nofollow(client):
+    article("Шторм идёт на Тампу")
+    html = client.get("/region/tampa/").content.decode()
+    link = re.search(r'<a class="chip[^"]*" href="/\?region=tampa&amp;topic=weather"[^>]*>', html).group(0)
+    assert 'rel="nofollow"' in link
+
+
+def test_single_filter_redirects_to_the_section_page(client):
+    """Один фильтр — это уже страница региона или темы: одна страница — один адрес."""
+    response = client.get("/?region=tampa")
+    assert response.status_code == 301 and response["Location"] == "/region/tampa/"
+    response = client.get("/?topic=weather")
+    assert response.status_code == 301 and response["Location"] == "/topic/weather/"
+    response = client.get("/?region=tampa&page=2")
+    assert response.status_code == 301 and response["Location"] == "/region/tampa/?page=2"
+    assert client.get("/?region=net-takogo").status_code == 200  # неизвестный регион — просто главная
+    response = client.get("/?region=net-takogo&topic=weather")  # от неизвестного региона остаётся одна тема
+    assert response.status_code == 301 and response["Location"] == "/topic/weather/"
+
+
+# --- страницы 2+ --------------------------------------------------------------------------------------------
+
+def test_second_page_of_a_feed_is_noindex_with_page_in_title_and_canonical(client):
+    for n in range(25):
+        article(f"Новость {n}", minutes=n)
+    first = head(client, "/region/tampa/")
+    assert first["robots"].startswith("index, follow") and first["canonical"] == "http://localhost:8000/region/tampa/"
+    assert set(first["hreflang"]) == {"ru", "uk", "x-default"}
+    second = head(client, "/region/tampa/?page=2")
+    assert second["robots"] == "noindex, follow"
+    assert second["canonical"] == "http://localhost:8000/region/tampa/?page=2"
+    assert "страница 2" in second["title"] and second["title"] != first["title"]
+    assert second["description"].endswith("Страница 2.") and second["description"] != first["description"]
+    assert second["hreflang"] == {}  # hreflang вёл на первую страницу — «пара» с другим содержанием
+    home = head(client, "/?page=2")
+    assert home["robots"] == "noindex, follow" and home["canonical"] == "http://localhost:8000/?page=2"
+    topic = head(client, "/topic/weather/?page=2")
+    assert topic["robots"] == "noindex, follow" and "страница 2" in topic["title"]
+
+
+def test_second_page_in_ukrainian(client):
+    for n in range(25):
+        article(f"Новость {n}", minutes=n)
+    page = head(client, "/uk/region/tampa/?page=2")
+    assert page["robots"] == "noindex, follow" and "сторінка 2" in page["title"]
+    assert page["canonical"] == "http://localhost:8000/uk/region/tampa/?page=2"
+
+
+# --- теги ---------------------------------------------------------------------------------------------------
+
+def test_tag_page_needs_three_substantial_articles(client):
+    short_tag, long_tag = Tag.objects.create(name="короткие"), Tag.objects.create(name="полноценные")
+    for n in range(4):  # четыре коротких пересказа (они сами noindex) — страница тега тонкая
+        article(f"Коротко {n}", body=SHORT, minutes=n).tags.add(short_tag)
+    for n in range(3):
+        article(f"Подробно {n}", minutes=n).tags.add(long_tag)
+    assert head(client, short_tag.get_absolute_url())["robots"] == "noindex, follow"
+    page = head(client, long_tag.get_absolute_url())
+    assert page["robots"].startswith("index, follow")
+    assert '"@type": "CollectionPage"' in page["html"]
+
+    locs = sitemap_locs(client)
+    assert f"http://localhost:8000{long_tag.get_absolute_url()}" in locs
+    assert not any(loc.endswith(short_tag.get_absolute_url()) for loc in locs)  # noindex в sitemap — противоречие
+
+    # со страницы заметки ссылаемся только на открытый тег
+    both = article("Заметка с двумя тегами")
+    both.tags.add(short_tag, long_tag)
+    html = client.get(both.get_absolute_url()).content.decode()
+    assert f'href="{long_tag.get_absolute_url()}"' in html and f'href="{short_tag.get_absolute_url()}"' not in html
+
+
+def test_short_article_kept_in_index_by_editor_counts_for_the_tag(client):
+    tag = Tag.objects.create(name="оставлены редактором")
+    for n in range(3):
+        article(f"Коротко, но важно {n}", body=SHORT, keep_indexed=True, minutes=n).tags.add(tag)
+    assert head(client, tag.get_absolute_url())["robots"].startswith("index, follow")
+
+
+def test_tag_second_page_canonical_is_itself(client):
+    tag = Tag.objects.create(name="много")
+    for n in range(23):
+        article(f"Заметка {n}", minutes=n).tags.add(tag)
+    page = head(client, f"{tag.get_absolute_url()}?page=2")
+    assert page["robots"] == "noindex, follow"
+    assert page["canonical"] == f"http://localhost:8000{tag.get_absolute_url()}?page=2"
+
+
+# --- sitemap ------------------------------------------------------------------------------------------------
+
+def test_sitemap_sections_have_lastmod(client):
+    fresh = article("Свежая заметка о погоде")
+    cache.clear()
+    root = ET.fromstring(client.get("/sitemap.xml").content)
+    cache.clear()
+    lastmod = {url.find(f"{SM}loc").text: url.find(f"{SM}lastmod") for url in root.iter(f"{SM}url")}
+    for path in ("/region/tampa/", "/topic/weather/", "/region/florida/"):
+        node = lastmod[f"http://localhost:8000{path}"]
+        if path == "/region/florida/":  # в ленте штата своих заметок нет — даты нет
+            assert node is None
+        else:
+            assert node is not None and node.text[:10] == f"{timezone.localtime(fresh.published_at):%Y-%m-%d}"
+
+
+def test_news_sitemap_lists_ukrainian_version_of_translated_articles(client):
+    translated = article("Заметка с переводом", title_uk="Нотатка з перекладом", teaser_uk="Анонс",
+                         body_uk=LONG.replace("слово", "слово-українською"))
+    article("Заметка без перевода", minutes=1)
+    cache.clear()
+    news = ET.fromstring(client.get("/news-sitemap.xml").content)
+    cache.clear()
+    rows = {u.find(f"{SM}loc").text: (u.find(f"{NEWS}news/{NEWS}publication/{NEWS}language").text,
+                                      u.find(f"{NEWS}news/{NEWS}title").text) for u in news.findall(f"{SM}url")}
+    assert rows[f"http://localhost:8000{translated.get_absolute_url()}"] == ("ru", "Заметка с переводом")
+    assert rows[f"http://localhost:8000/uk{translated.get_absolute_url()}"] == ("uk", "Нотатка з перекладом")
+    assert len(rows) == 3  # у заметки без перевода страница /uk/ закрыта noindex — в sitemap только русская
+
+
+def test_author_without_bio_and_articles_is_noindex_and_not_in_sitemap(client):
+    empty = Author.objects.create(name="Пустой Автор", slug="pustoy", is_active=True)
+    writer = Author.objects.create(name="Пишущий Автор", slug="pishushchiy", is_active=True)
+    article("Заметка автора", author=writer)
+    assert head(client, empty.get_absolute_url())["robots"] == "noindex, follow"
+    page = head(client, writer.get_absolute_url())
+    assert page["robots"].startswith("index, follow") and "Материалы автора" in page["description"]
+    locs = sitemap_locs(client)
+    assert any(loc.endswith(writer.get_absolute_url()) for loc in locs)
+    assert not any(loc.endswith(empty.get_absolute_url()) for loc in locs)
+
+
+# --- лента читателей на украинской версии --------------------------------------------------------------------
+
+def test_community_pages_are_russian_only_for_search(client):
+    ru, uk = head(client, "/lenta/"), head(client, "/uk/lenta/")
+    assert ru["robots"].startswith("index, follow") and uk["robots"] == "noindex, follow"
+    # посты читателей не переводятся: украинский адрес в hreflang не объявляем
+    assert set(ru["hreflang"]) == {"ru", "x-default"} and set(uk["hreflang"]) == {"ru", "x-default"}
+    assert head(client, "/uk/blogi/")["robots"] == "noindex, follow"
+
+
+# --- robots.txt и favicon -----------------------------------------------------------------------------------
+
+def test_robots_txt_blocks_forms_but_not_content(client):
+    lines = client.get("/robots.txt").content.decode().splitlines()
+    for rule in ("Disallow: /admin/", "Disallow: /api/", "Disallow: /cdn-cgi/", "Disallow: /lenta/vhod/",
+                 "Disallow: /uk/lenta/vhod/", "Disallow: /kabinet/", "Disallow: /uk/kabinet/",
+                 "Disallow: /links/*/update/", "Disallow: /uk/links/*/update/", "Disallow: /*/oshibka/"):
+        assert rule in lines, rule
+    disallowed = [line.split(": ", 1)[1] for line in lines if line.startswith("Disallow:")]
+    # ни одно правило не задевает содержание: главную, новости, гайды, справочник, ленту
+    as_regex = [re.compile("^" + re.escape(rule).replace(r"\*", ".*")) for rule in disallowed]
+    for path in ("/", "/uk/", "/news/zametka/", "/guides/", "/links/", "/links/vrachi/", "/links/vrachi/miami/",
+                 "/links/vrachi/12-doktor/", "/lenta/", "/blogi/", "/tag/orlando/", "/region/miami/?page=2",
+                 "/gde-poest/", "/deti/kruzhok/shkola/", "/static/css/site.css", "/sitemap.xml"):
+        assert not any(rule.match(path) for rule in as_regex), path
+    for path in ("/lenta/vhod/?next=/news/zametka/", "/uk/lenta/vhod/", "/links/vrachi/12-doktor/update/",
+                 "/gde-poest/mesto/kafe/oshibka/", "/uk/deti/kruzhok/shkola/oshibka/", "/kabinet/posty/",
+                 "/cdn-cgi/l/email-protection"):
+        assert any(rule.match(path) for rule in as_regex), path
+
+
+def test_login_link_in_header_is_nofollow(client):
+    html = client.get("/guides/").content.decode()
+    link = re.search(r'<a class="tg-link member-link" href="/lenta/vhod/\?next=/guides/"[^>]*>', html).group(0)
+    assert 'rel="nofollow"' in link
+
+
+def test_favicon_ico_is_served(client):
+    response = client.get("/favicon.ico")
+    assert response.status_code == 200 and response["Content-Type"] == "image/x-icon"
+    assert response.content[:4] == b"\x00\x00\x01\x00"  # заголовок .ico
+    html = client.get("/").content.decode()
+    assert 'sizes="192x192"' in html
+
+
+# --- заголовок и описание -----------------------------------------------------------------------------------
+
+def test_long_title_drops_site_name_short_keeps_it(client):
+    assert seo_title("Короткий заголовок — TutFlorida") == "Короткий заголовок — TutFlorida"
+    long = "Очень длинный заголовок новости про ураган, эвакуацию и закрытые школы в округах штата"
+    assert seo_title(f"{long} — TutFlorida") == long
+    assert seo_title("Новости в Тампе — TutFlorida", page=3) == "Новости в Тампе — страница 3 — TutFlorida"
+    assert seo_title("Без названия сайта", page=2) == "Без названия сайта — страница 2"
+    # длина считается по видимым знакам, а не по &quot; и &amp;
+    escaped = "«Ураган» &amp; &quot;шторм&quot;: что закрыто во Флориде сегодня — TutFlorida"
+    assert len(escaped) > TITLE_MAX and seo_title(escaped) == escaped
+
+    short = article("Короткий заголовок")
+    assert head(client, short.get_absolute_url())["title"] == "Короткий заголовок — TutFlorida"
+    wordy = article("В округах Хиллсборо и Пинеллас закрывают школы из-за урагана: что нужно знать родителям")
+    assert head(client, wordy.get_absolute_url())["title"] == wordy.title
+    assert head(client, "/")["title"].endswith("— TutFlorida")
+
+
+def test_description_is_one_line_and_not_endless(client):
+    assert seo_description("Первая строка.\n\nВторая   строка.") == "Первая строка. Вторая строка."
+    cut = seo_description("слово " * 100)
+    assert len(cut) <= 301 and cut.endswith("…") and not cut.endswith(" …")
+    assert seo_description("Текст &quot;в кавычках&quot;") == "Текст &quot;в кавычках&quot;"
+    item = article("Заметка с переносами")
+    Article.objects.filter(pk=item.pk).update(teaser="Первая строка анонса.\n\nВторая строка анонса.")
+    assert head(client, item.get_absolute_url())["description"] == "Первая строка анонса. Вторая строка анонса."
+
+
+def test_region_description_is_not_a_stub(client):
+    article("Шторм идёт на Тампу")
+    tampa = head(client, "/region/tampa/")["description"]
+    assert tampa.startswith(Region.objects.get(slug="tampa").description.rstrip(" ."))
+    assert "со ссылкой на первоисточник" in tampa and len(tampa) > 100
+    state = head(client, "/region/florida/")["description"]
+    assert "со ссылкой на первоисточник" in state and "ЧП" not in state
+
+
+def test_ukrainian_topic_description_names_the_language(client):
+    article("Шторм идёт на Тампу")
+    description = head(client, "/uk/topic/laws/")["description"]
+    assert "українською" in description and "мовою," not in description
+
+
+# --- разметка -----------------------------------------------------------------------------------------------
+
+def jsonld(html: str) -> dict:
+    return {d["@type"]: d for d in map(json.loads, re.findall(
+        r'<script type="application/ld\+json">(.*?)</script>', html, re.S))}
+
+
+def test_statewide_article_location_is_florida(client):
+    statewide = article("Закон для всего штата", region="florida", topic="laws")
+    local = article("Новость Тампы")
+    assert jsonld(client.get(statewide.get_absolute_url()).content.decode())["NewsArticle"]["contentLocation"] == {
+        "@type": "Place", "name": "Florida"}
+    assert jsonld(client.get(local.get_absolute_url()).content.decode())["NewsArticle"]["contentLocation"][
+        "name"] == "Тампа, Florida"
+
+
+def test_organization_markup_names_social_profiles(client, settings):
+    article("Главная новость")
+    settings.TELEGRAM_CHANNEL_URL = "https://t.me/tutflorida"
+    settings.FACEBOOK_PAGE_ID = "1413784355153517"
+    org = jsonld(client.get("/").content.decode())["NewsMediaOrganization"]
+    assert org["sameAs"] == ["https://t.me/tutflorida", "https://www.facebook.com/1413784355153517"]
+    assert org["knowsLanguage"] == ["ru", "uk"] and org["areaServed"]["name"] == "Florida"
+    assert org["contactPoint"]["email"]
+
+
+# --- перелинковка -------------------------------------------------------------------------------------------
+
+def test_related_articles_prefer_substantial_ones(client):
+    main = article("Главная заметка", minutes=30)
+    for n in range(5):
+        article(f"Короткий пересказ {n}", body=SHORT, minutes=n)  # свежее, но закрыты noindex
+    for n in range(2):
+        article(f"Полноценная заметка {n}", minutes=60 + n)
+    html = client.get(main.get_absolute_url()).content.decode()
+    related = re.search(r'<div class="related">(.*?)</div>\s*</section>', html, re.S).group(1)
+    titles = re.findall(r'class="tile__title"><a [^>]*>\s*([^<]+)</a>', related)
+    assert titles[:2] == ["Полноценная заметка 0", "Полноценная заметка 1"]
+    assert len(titles) == 4  # колонка не пустеет: добираем свежими короткими
+
+
+# --- баннер: место под картинку --------------------------------------------------------------------------------
+
+def test_banner_image_has_dimensions(client, settings, tmp_path):
+    from django.core.files.base import ContentFile
+    from PIL import Image
+
+    from ads.models import AdBanner, image_dimensions
+
+    settings.MEDIA_ROOT = tmp_path
+    image_dimensions.cache_clear()
+    buffer = tmp_path / "banner.png"
+    Image.new("RGB", (640, 200), "white").save(buffer)
+    banner = AdBanner(advertiser="Цветы", slot=AdBanner.Slot.SIDEBAR, url="https://flowers.example/")
+    banner.image.save("banner.png", ContentFile(buffer.read_bytes()), save=True)
+    assert banner.image_size == (640, 200)
+    html = client.get("/topic/weather/").content.decode()
+    assert re.search(r'<img src="[^"]*banner[^"]*"[^>]* width="640" height="200"', html)
+    image_dimensions.cache_clear()
+
+
+# --- листание ------------------------------------------------------------------------------------------------
+
+def test_pager_links_keep_filters_and_first_page_has_clean_address(client):
+    for n in range(45):
+        article(f"Погода {n}", minutes=n)
+    second = client.get("/region/tampa/?page=2").content.decode()
+    pager = re.search(r'<nav class="pager".*?</nav>', second, re.S).group(0)
+    # «Новее» со второй страницы ведёт на /region/tampa/, а не на её двойника /region/tampa/?page=1
+    assert 'href="/region/tampa/" rel="prev"' in pager and 'href="/region/tampa/?page=3" rel="next"' in pager
+    # на ленте «тема в регионе» листание раньше теряло фильтр и уводило на вторую страницу главной
+    filtered = client.get("/?region=tampa&topic=weather").content.decode()
+    pager = re.search(r'<nav class="pager".*?</nav>', filtered, re.S).group(0)
+    assert 'href="/?region=tampa&amp;topic=weather&amp;page=2" rel="next"' in pager
+    assert head(client, "/?region=tampa&topic=weather&page=2")["canonical"] == (
+        "http://localhost:8000/?region=tampa&topic=weather&page=2")
+
+
+def test_ukrainian_tag_page_without_translation_is_noindex(client):
+    plain, translated = Tag.objects.create(name="без перевода"), Tag.objects.create(name="школы", name_uk="школи")
+    for n in range(3):
+        item = article(f"Подробно {n}", minutes=n)
+        item.tags.add(plain, translated)
+    plain_url, translated_url = plain.get_absolute_url(), translated.get_absolute_url()  # пока язык — русский
+    assert set(head(client, plain_url)["hreflang"]) == {"ru", "x-default"}
+    assert head(client, f"/uk{plain_url}")["robots"] == "noindex, follow"
+    page = head(client, f"/uk{translated_url}")
+    assert page["robots"].startswith("index, follow") and set(page["hreflang"]) == {"ru", "uk", "x-default"}
+    locs = sitemap_locs(client)
+    assert f"http://localhost:8000/uk{translated_url}" in locs
+    assert f"http://localhost:8000/uk{plain_url}" not in locs
+
+
+def test_russian_only_page_is_linked_by_its_russian_address_from_ukrainian_pages(client, monkeypatch):
+    from kids import seo
+
+    monkeypatch.setattr(seo, "ESA_PAGE_VERIFIED", True)
+    html = client.get("/uk/deti/").content.decode()
+    assert 'href="/deti/stipendii-pep-fes/" hreflang="ru"' in html
+    assert "/uk/deti/stipendii-pep-fes/" not in html  # такого адреса нет: 404
+    assert client.get("/deti/stipendii-pep-fes/").status_code == 200
+
+
+def test_translation_identical_to_the_original_is_not_a_translation(client):
+    """Сбой переводчика: в украинских полях тот же русский текст. Страница /uk/ — копия русской: noindex."""
+    copied = article("Заметка без настоящего перевода", title_uk="Заметка без настоящего перевода",
+                     teaser_uk="Анонс", body_uk=LONG)
+    real = article("Заметка с переводом", title_uk="Нотатка з перекладом", teaser_uk="Анонс",
+                   body_uk=LONG.replace("слово", "слово-українською"), minutes=1)
+    copied_url, real_url = copied.get_absolute_url(), real.get_absolute_url()
+    assert not copied.has_uk and real.has_uk
+    assert set(head(client, copied_url)["hreflang"]) == {"ru", "x-default"}
+    assert head(client, f"/uk{copied_url}")["robots"] == "noindex, follow"
+    assert head(client, f"/uk{real_url}")["robots"].startswith("index, follow")
+    locs = sitemap_locs(client)
+    assert f"http://localhost:8000/uk{real_url}" in locs and f"http://localhost:8000/uk{copied_url}" not in locs
+    # в лентах тексты не загружены (defer) — проверка не должна тянуть их по запросу на заметку
+    card = Article.objects.defer("body", "body_uk").get(pk=copied.pk)
+    assert card.has_uk and not {"body", "body_uk"} - card.get_deferred_fields()

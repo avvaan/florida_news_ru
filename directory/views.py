@@ -80,6 +80,8 @@ def specialty_filter(listings, current: str):
 # Страница «категория + регион» (/links/stomatologi/miami/) открыта для поиска, если в ней не меньше стольких мест;
 # реже — noindex: тонкие страницы тянут сайт вниз.
 MIN_REGION_PAGE = 3
+# Рубрика целиком (/links/dorogi/) — то же правило: меньше трёх записей — почти пустая страница, noindex.
+MIN_CATEGORY_PAGE = 3
 # Карточек на странице рубрики. 40 карточек — около 110 КБ HTML (карточка — около 2,2 КБ), а вся рубрика «Врачи»
 # на одной странице весила 520 КБ. Страницы 2+ — noindex, follow (docs/SEO_RULES.md), фильтры сохраняются.
 PER_PAGE = 40
@@ -133,6 +135,7 @@ def directory_category(request, slug, region=None):
     return render(request, "directory/category.html", {
         "region_page": region_page, "region_slugs_with_page": with_page,
         "region_indexable": bool(region_page and len(listings) >= MIN_REGION_PAGE),
+        "category_indexable": len(all_listings) >= MIN_CATEGORY_PAGE,
         "category": category, "listings": page.object_list, "found": len(listings), "page_obj": page,
         "others": others, "total": len(all_listings),
         "regions": regions if len(regions) + has_other > 1 else [], "has_other": has_other, "current_region": current,

@@ -3,9 +3,10 @@
 
 {% block title %}{% if kind %}{% blocktranslate trimmed with kind=kind_name %}{{ kind }} — бизнес Флориды на русском{% endblocktranslate %}{% else %}{% translate "Деньги и бизнес во Флориде: цены, налоги, акции и сделки — новости на русском" %}{% endif %} — {{ site_name }}{% endblock %}
 {% block description %}{% if kind == "stocks" %}{% translate "Акции компаний Флориды на бирже: отчёты, IPO, резкие движения — коротко на русском и со ссылкой на первоисточник." %}{% elif kind == "deals" %}{% translate "Сделки во Флориде: слияния и поглощения, покупки компаний, крупная недвижимость, инвестиции — коротко на русском." %}{% else %}{{ topic.tr.description }}. {% translate "Коротко, на русском и со ссылкой на первоисточник." %}{% endif %}{% endblock %}
-{% block canonical %}{{ request.path|absolute }}{% if page_obj.number > 1 %}?page={{ page_obj.number }}{% endif %}{% endblock %}
+{# Подраздел, где меньше трёх заметок, — почти пустая страница: noindex (и не в sitemap, см. SectionSitemap) #}
+{% block robots %}{% if kind and is_thin %}noindex, follow{% else %}{{ block.super }}{% endif %}{% endblock %}
 {% block og %}{% blocktranslate trimmed asvar t with site=site_name %}Деньги и бизнес во Флориде — {{ site }}{% endblocktranslate %}{% include "includes/og.html" with title=t description=topic.tr.description url=request.path image=topic.cover %}{% endblock %}
-{% block head %}{% url 'news:home' as home_url %}{% url 'news:business' as biz_url %}{% translate "Главная" as home_name %}{% translate "Деньги и бизнес" as biz_name %}{% if kind %}{% breadcrumbs_jsonld home_name home_url biz_name biz_url kind_name request.path %}{% else %}{% breadcrumbs_jsonld home_name home_url biz_name biz_url %}{% endif %}{% if feed %}{% collection_jsonld topic.tr.name topic.tr.description request.path feed %}{% endif %}{% endblock %}
+{% block head %}{% url 'news:home' as home_url %}{% url 'news:business' as biz_url %}{% translate "Главная" as home_name %}{% translate "Деньги и бизнес" as biz_name %}{% if kind %}{% breadcrumbs_jsonld home_name home_url biz_name biz_url kind_name request.path %}{% else %}{% breadcrumbs_jsonld home_name home_url biz_name biz_url %}{% endif %}{% if feed and page_obj.number == 1 %}{% collection_jsonld topic.tr.name topic.tr.description request.path feed %}{% endif %}{% endblock %}
 
 {% block top_ad %}{% endblock %}
 

@@ -1,8 +1,24 @@
+from functools import lru_cache
+
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
 from core.i18n import for_language, language_field
+
+
+@lru_cache(maxsize=128)
+def image_dimensions(name: str) -> tuple[int, int] | None:
+    """Размер картинки баннера в пикселях (по имени файла; файл читаем один раз на процесс)."""
+    from django.core.files.images import get_image_dimensions
+    from django.core.files.storage import default_storage
+
+    try:
+        with default_storage.open(name) as f:
+            width, height = get_image_dimensions(f)
+    except Exception:  # файла нет на диске — баннер покажется без размеров, как раньше
+        return None
+    return (width, height) if width and height else None
 
 
 class AdBannerQuerySet(models.QuerySet):
@@ -55,3 +71,9 @@ class AdBanner(models.Model):
 
     def __str__(self):
         return f"{self.advertiser} — {self.get_slot_display()}"
+
+    @property
+    def image_size(self) -> tuple[int, int] | None:
+        """(ширина, высота) картинки для атрибутов width/height: браузер заранее оставляет под баннер место,
+        и страница не прыгает, когда он загрузится (CLS — один из показателей Core Web Vitals)."""
+        return image_dimensions(self.image.name) if self.image else None

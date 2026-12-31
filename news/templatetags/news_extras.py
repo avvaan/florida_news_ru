@@ -1,3 +1,4 @@
+import html
 import json
 
 from django import template
@@ -6,6 +7,7 @@ from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone, translation
 from django.utils.formats import date_format
+from django.utils.html import conditional_escape
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext as _
 
@@ -13,12 +15,134 @@ from core.seed import SITE_OWNER
 
 register = template.Library()
 
+# --- <head>: заголовок, описание и robots страницы — общие правила в одном месте (base.html) ----------------
+# Длиннее этого Google обрезает заголовок в выдаче. Название сайта он показывает отдельной строкой над
+# заголовком (берёт из разметки WebSite), поэтому длинному заголовку хвост «— TutFlorida» только мешает.
+TITLE_MAX = 65
+# Описание длиннее Google всё равно обрежет; режем по слову, а не посреди.
+DESCRIPTION_MAX = 300
+
+
+def _page_number(context) -> int:
+    """Номер страницы списка (2, 3 …) или 1: все списки кладут в контекст page_obj."""
+    number = getattr(context.get("page_obj"), "number", 1)
+    return number if isinstance(number, int) and number > 1 else 1
+
+
+def _one_line(text: str) -> str:
+    return " ".join(str(text).split())
+
+
+class HeadTextNode(template.Node):
+    """{% seotitle %}…{% endseotitle %} и {% seodescription %}…{% endseodescription %} вокруг блока шаблона."""
+
+    def __init__(self, nodelist, kind):
+        self.nodelist, self.kind = nodelist, kind
+
+    def render(self, context):
+        text = self.nodelist.render(context)  # уже экранировано шаблоном
+        page = _page_number(context)
+        if self.kind == "title":
+            return seo_title(text, page)
+        return seo_description(text, page)
+
+
+def seo_title(text: str, page: int = 1) -> str:
+    """Заголовок страницы: в одну строку; у страниц 2+ — номер; длинному — без названия сайта в конце."""
+    text = _one_line(text)
+    suffix = f" — {settings.SITE_NAME}"
+    branded = text.endswith(suffix)
+    core = text[: -len(suffix)] if branded else text
+    if page > 1:
+        core = f"{core} — {_('страница %(n)s') % {'n': page}}"
+    full = f"{core}{suffix}" if branded else core
+    return full if len(html.unescape(full)) <= TITLE_MAX else core
+
+
+def seo_description(text: str, page: int = 1) -> str:
+    """Описание страницы: в одну строку (без переносов из базы), не длиннее DESCRIPTION_MAX, у страниц 2+ — номер."""
+    text = _one_line(text)
+    plain = html.unescape(text)
+    if len(plain) > DESCRIPTION_MAX:
+        text = conditional_escape(plain[:DESCRIPTION_MAX].rsplit(" ", 1)[0].rstrip(" ,;:—-") + "…")
+    if page > 1:
+        text = f"{text} {_('Страница %(n)s.') % {'n': page}}"
+    return text
+
+
+def _head_text_tag(kind):
+    def tag(parser, token):
+        nodelist = parser.parse((f"endseo{kind}",))
+        parser.delete_first_token()
+        return HeadTextNode(nodelist, kind)
+    return tag
+
+
+register.tag("seotitle", _head_text_tag("title"))
+register.tag("seodescription", _head_text_tag("description"))
+
+
+class RobotsNode(template.Node):
+    """{% seorobots %}…{% endseorobots %}: страницы 2+ любого списка — всегда noindex (docs/SEO_RULES.md)."""
+
+    def __init__(self, nodelist):
+        self.nodelist = nodelist
+
+    def render(self, context):
+        value = _one_line(self.nodelist.render(context))
+        if _page_number(context) > 1 and "noindex" not in value:
+            return "noindex, follow"
+        return value
+
+
+@register.tag
+def seorobots(parser, token):
+    nodelist = parser.parse(("endseorobots",))
+    parser.delete_first_token()
+    return RobotsNode(nodelist)
+
 
 @register.filter
 def absolute(path: str) -> str:
     if path.startswith("http"):
         return path
     return f"{settings.SITE_URL}{path}"
+
+
+@register.filter
+def oneline(text) -> str:
+    """Текст в одну строку (описания из базы бывают с абзацами): {{ description|oneline }}."""
+    return _one_line(text or "")
+
+
+@register.simple_tag(takes_context=True)
+def page_url(context, number) -> str:
+    """Адрес страницы number того же списка (includes/pager.html).
+
+    Фильтры из адреса сохраняются (иначе «Ещё новости» с ленты «тема в регионе» уводит в общую ленту),
+    а у первой страницы ?page не пишем: /region/miami/?page=1 — второй адрес той же страницы.
+    """
+    request = context["request"]
+    params = request.GET.copy()
+    params.pop("page", None)
+    if int(number) > 1:
+        params["page"] = number
+    query = params.urlencode()
+    return f"{request.path}?{query}" if query else request.path
+
+
+@register.simple_tag
+def region_description(region) -> str:
+    """Описание страницы региона для поисковой выдачи: «описание для SEO» из базы плюс о чём и как пишем.
+
+    Одного описания из базы («Новости Джексонвилла на русском») мало: Google показывает до ~160 знаков,
+    короткое описание он чаще заменяет случайным куском страницы.
+    """
+    lead = str(loc(region, "description")).rstrip(" .")
+    if region.is_statewide:  # в описании штата темы уже перечислены
+        return _("%(lead)s — коротко и со ссылкой на первоисточник.") % {"lead": lead}
+    return _("%(lead)s: погода и ураганы, ЧП, законы, дороги, жильё и цены — коротко и со ссылкой "
+             "на первоисточник.") % {"lead": lead}
 
 
 @register.simple_tag
@@ -161,9 +285,26 @@ def editorial_author() -> dict:
             "url": f"{settings.SITE_URL}{reverse('core-about')}"}
 
 
-@register.simple_tag
-def organization_jsonld() -> str:
-    return _jsonld({"@context": "https://schema.org", **publisher()})
+@register.simple_tag(takes_context=True)
+def organization_jsonld(context) -> str:
+    """Издание целиком — на главной и на «О проекте»: кто мы, где работаем, на каких языках, где нас найти.
+
+    Настройки сайта и ссылку на канал берём из контекста страницы (core.context_processors.site) — без
+    лишних запросов к базе.
+    """
+    data = {"@context": "https://schema.org", **publisher(), "alternateName": "Тут Флорида",
+            "areaServed": {"@type": "State", "name": "Florida", "addressCountry": "US"},
+            "knowsLanguage": [code for code, _name in settings.LANGUAGES]}
+    # Официальные страницы в соцсетях (sameAs): так Google связывает сайт с каналом и страницей.
+    profiles = [context.get("telegram_url") or ""]
+    if settings.FACEBOOK_PAGE_ID.isdigit():
+        profiles.append(f"https://www.facebook.com/{settings.FACEBOOK_PAGE_ID}")
+    if profiles := [url for url in profiles if url]:
+        data["sameAs"] = profiles
+    if email := getattr(context.get("site_conf"), "contact_email", ""):
+        data["contactPoint"] = {"@type": "ContactPoint", "contactType": "newsroom", "email": email,
+                                "availableLanguage": data["knowsLanguage"]}
+    return _jsonld(data)
 
 
 @register.simple_tag
@@ -189,8 +330,9 @@ def article_jsonld(article) -> str:
     }
     if article.topic:
         data["articleSection"] = loc(article.topic, "name")
-    if article.region:
-        data["contentLocation"] = {"@type": "Place", "name": f"{loc(article.region, 'name')}, Florida"}
+    if article.region:  # у общештатных новостей место — сам штат, а не «Весь штат, Florida»
+        place = "Florida" if article.region.is_statewide else f"{loc(article.region, 'name')}, Florida"
+        data["contentLocation"] = {"@type": "Place", "name": place}
     return _jsonld(data)
 
 
@@ -334,9 +476,12 @@ def listing_jsonld(item) -> str:
         data["sameAs"] = item.url
     if item.phone:
         data["telephone"] = item.phone
-    if item.address:
-        data["address"] = {"@type": "PostalAddress", "streetAddress": item.address,
+    if item.address or item.city:
+        data["address"] = {"@type": "PostalAddress", **({"streetAddress": item.address} if item.address else {}),
+                           **({"addressLocality": item.city} if item.city else {}),
                            "addressRegion": "FL", "addressCountry": "US"}
+    if item.photo:
+        data["image"] = absolute(item.photo.sized(1200))
     reviews = [c for c in item.comments.published() if c.rating][-10:]
     if reviews:
         rating = item.comments.rating()

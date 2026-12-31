@@ -60,7 +60,9 @@ def test_empty_category_is_noindex_and_partner_is_labelled_first(client):
     Listing.objects.create(category=avto, name="Клиника Б", url="https://b.example/", is_partner=True)
     html = client.get("/links/test-empty/").content.decode()
     assert html.index("Клиника Б") < html.index("Клиника А") and "Партнёр" in html
-    assert 'content="index, follow' in html
+    assert 'content="noindex, follow"' in html  # две записи — почти пустая рубрика (MIN_CATEGORY_PAGE)
+    Listing.objects.create(category=avto, name="Клиника В", url="https://c.example/")
+    assert 'content="index, follow' in client.get("/links/test-empty/").content.decode()
 
 
 def test_guide_link_shown_only_for_published_guide(client):

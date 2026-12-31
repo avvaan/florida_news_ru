@@ -3,8 +3,10 @@
 {% block title %}#{{ tag.tr.name }} — {% translate "новости Флориды на русском" %} — {{ site_name }}{% endblock %}
 {% block description %}{% blocktranslate trimmed with tag=tag.tr.name %}Все заметки с тегом «{{ tag }}»: новости Флориды на русском языке.{% endblocktranslate %}{% endblock %}
 {% block og %}{% translate "новости Флориды на русском" as tagline %}{% blocktranslate trimmed asvar desc with tag=tag.tr.name %}Все заметки с тегом «{{ tag }}»: новости Флориды на русском языке.{% endblocktranslate %}{% with t="#"|add:tag.tr.name|add:" — "|add:tagline %}{% include "includes/og.html" with title=t description=desc url=request.path %}{% endwith %}{% endblock %}
-{% block robots %}{% if is_thin %}noindex, follow{% else %}{{ block.super }}{% endif %}{% endblock %}
-{% block head %}{% url 'news:home' as home_url %}{% translate "Главная" as home_name %}{% breadcrumbs_jsonld home_name home_url "#"|add:tag.tr.name tag.get_absolute_url %}{% endblock %}
+{# Украинская страница тега без перевода названия — та же русская: noindex и только русский адрес в hreflang #}
+{% block robots %}{% if is_thin or not tag.shown_translated %}noindex, follow{% else %}{{ block.super }}{% endif %}{% endblock %}
+{% block alternates %}{% include "includes/alternates.html" with obj=tag %}{% endblock %}
+{% block head %}{% url 'news:home' as home_url %}{% translate "Главная" as home_name %}{% breadcrumbs_jsonld home_name home_url "#"|add:tag.tr.name tag.get_absolute_url %}{% if feed and not is_thin and page_obj.number == 1 %}{% blocktranslate trimmed asvar ld_desc with tag=tag.tr.name %}Все заметки с тегом «{{ tag }}»: новости Флориды на русском языке.{% endblocktranslate %}{% collection_jsonld "#"|add:tag.tr.name ld_desc tag.get_absolute_url feed %}{% endif %}{% endblock %}
 {% block content %}
 <div class="wrap">
   <header class="section-head"><h1 class="section-head__h">#{{ tag.tr.name }}</h1></header>

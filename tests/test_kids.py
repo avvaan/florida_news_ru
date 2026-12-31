@@ -239,7 +239,8 @@ def test_seo_titles(client, catalog):
     for n in range(2):
         make(f"Chess Longwood {n}", city_slug="longwood")
     html = client.get("/deti/shakhmaty/orlando/").content.decode()
-    assert "<title>Кружки по шахматам для детей в Орландо — на русском языке — TutFlorida</title>" in html
+    # заголовок с названием сайта был бы длиннее 65 знаков — Google его обрежет, поэтому «— TutFlorida» не дописываем
+    assert "<title>Кружки по шахматам для детей в Орландо — на русском языке</title>" in html
     assert ">Кружки по шахматам для детей в Орландо</h1>" in html
     html = client.get("/deti/longwood/").content.decode()
     # в Лонгвуде 1 из 3 кружков на украинском, 2 — без указанного языка: обещать «на русском» нельзя

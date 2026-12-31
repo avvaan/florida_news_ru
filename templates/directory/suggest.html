@@ -2,7 +2,7 @@
   <h3 id="suggest-h">{% translate "Ваш бизнес — в справочник" %}</h3>
   <p>{% translate "Владельцы и представители бизнеса могут добавить себя сами: бесплатно, проверка автоматическая и занимает пару минут. Знаете хорошее место, но это не ваш бизнес — напишите нам." %}</p>
   <p class="dir__suggest-actions">
-    <a class="btn btn--sun" href="{% url 'directory:submit' %}{% if category and category.kind == 'business' %}?category={{ category.pk }}{% endif %}">{% translate "Добавить бизнес" %}</a>
+    <a class="btn btn--sun" href="{% url 'directory:submit' %}{% if category and category.kind == 'business' %}?category={{ category.pk }}{% endif %}" rel="nofollow">{% translate "Добавить бизнес" %}</a>
     {% if contact_email %}{% translate "Предложить бизнес для справочника" as mail_subject %}<a class="btn btn--ghost" href="mailto:{{ contact_email }}?subject={{ mail_subject|urlencode }}">{% translate "Написать на почту" %}</a>{% endif %}
     <a class="btn btn--ghost" href="{% url 'core-page' 'contacts' %}">{% translate "Контакты редакции" %}</a>
   </p>

@@ -16,7 +16,8 @@
     <p class="story__lede">{% if count %}{% blocktranslate trimmed count n=count %}{{ n }} кружок или секция в каталоге.{% plural %}{{ n }} кружков и секций в каталоге.{% endblocktranslate %} {% endif %}{% translate "Язык занятий, возраст, формат и отметка, принимает ли кружок оплату из флоридских стипендий PEP, FES и FTC. Перед записью уточняйте детали у кружка." %}</p>
     <p class="kids__actions">
       <a class="btn" href="{% url 'kids:submit' %}">{% translate "Добавить кружок" %}</a>
-      {% if esa_page %}<a class="btn btn--ghost" href="{% url 'kids:esa' %}">{% translate "Как оплатить из стипендии" %}</a>{% endif %}
+      {# Страница есть только по-русски: с украинской версии ссылка ведёт на русский адрес (/uk/… отдаёт 404) #}
+      {% if esa_page %}<a class="btn btn--ghost" href="{% language 'ru' %}{% url 'kids:esa' %}{% endlanguage %}"{% if is_uk %} hreflang="ru"{% endif %}>{% translate "Как оплатить из стипендии" %}</a>{% endif %}
     </p>
 
     <details class="kids-filters" id="filters" open>
