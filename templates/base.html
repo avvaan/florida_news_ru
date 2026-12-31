@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {# Заголовок, описание и robots проходят через общие правила (news_extras): одна строка, номер страницы у списков, страницы 2+ — noindex #}
   <title>{% seotitle %}{% block title %}{% translate "Новости Флориды сегодня на русском" %} — {{ site_name }}{% endblock %}{% endseotitle %}</title>
-  <meta name="description" content="{% seodescription %}{% block description %}{% translate "Новости Флориды сегодня на русском: погода и ураганы, законы, деньги, события в Майами, Орландо, Тампе и Джексонвилле. Коротко и со ссылкой на первоисточник." %}{% endblock %}{% endseodescription %}">
+  <meta name="description" content="{% seodescription %}{% block description %}{% translate "Новости Флориды сегодня на русском: погода и ураганы, законы, деньги, события Майами, Орландо, Тампы и Джексонвилла. Коротко и со ссылкой на первоисточник." %}{% endblock %}{% endseodescription %}">
   <meta name="robots" content="{% seorobots %}{% block robots %}index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1{% endblock %}{% endseorobots %}">
   <link rel="canonical" href="{% block canonical %}{{ request.path|absolute }}{% if page_obj.number > 1 %}?page={{ page_obj.number }}{% endif %}{% endblock %}">
   {% block alternates %}{% include "includes/alternates.html" %}{% endblock %}

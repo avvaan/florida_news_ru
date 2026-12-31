@@ -19,8 +19,8 @@ register = template.Library()
 # Длиннее этого Google обрезает заголовок в выдаче. Название сайта он показывает отдельной строкой над
 # заголовком (берёт из разметки WebSite), поэтому длинному заголовку хвост «— TutFlorida» только мешает.
 TITLE_MAX = 65
-# Описание длиннее Google всё равно обрежет; режем по слову, а не посреди.
-DESCRIPTION_MAX = 300
+# Описание длиннее Google обрежет сам и где придётся; режем по границе слова.
+DESCRIPTION_MAX = 155
 
 
 def _page_number(context) -> int:
@@ -63,8 +63,8 @@ def seo_description(text: str, page: int = 1) -> str:
     """Описание страницы: в одну строку (без переносов из базы), не длиннее DESCRIPTION_MAX, у страниц 2+ — номер."""
     text = _one_line(text)
     plain = html.unescape(text)
-    if len(plain) > DESCRIPTION_MAX:
-        text = conditional_escape(plain[:DESCRIPTION_MAX].rsplit(" ", 1)[0].rstrip(" ,;:—-") + "…")
+    if len(plain) > DESCRIPTION_MAX:  # с многоточием — не длиннее DESCRIPTION_MAX
+        text = conditional_escape(plain[:DESCRIPTION_MAX].rsplit(" ", 1)[0].rstrip(" ,;:—-.") + "…")
     if page > 1:
         text = f"{text} {_('Страница %(n)s.') % {'n': page}}"
     return text
@@ -141,8 +141,12 @@ def region_description(region) -> str:
     lead = str(loc(region, "description")).rstrip(" .")
     if region.is_statewide:  # в описании штата темы уже перечислены
         return _("%(lead)s — коротко и со ссылкой на первоисточник.") % {"lead": lead}
-    return _("%(lead)s: погода и ураганы, ЧП, законы, дороги, жильё и цены — коротко и со ссылкой "
+    full = _("%(lead)s: погода и ураганы, ЧП, законы, дороги, жильё и цены — коротко и со ссылкой "
              "на первоисточник.") % {"lead": lead}
+    if len(full) <= DESCRIPTION_MAX:
+        return full
+    # у длинного описания (Майами с пятью городами) — короткий перечень: иначе фразу обрежет на полуслове
+    return _("%(lead)s: погода, ЧП, законы и цены — коротко, со ссылкой на первоисточник.") % {"lead": lead}
 
 
 @register.simple_tag

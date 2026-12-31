@@ -281,17 +281,49 @@ def test_long_title_drops_site_name_short_keeps_it(client):
     escaped = "«Ураган» &amp; &quot;шторм&quot;: что закрыто во Флориде сегодня — TutFlorida"
     assert len(escaped) > TITLE_MAX and seo_title(escaped) == escaped
 
+    # у новостей и гайдов названия сайта в заголовке нет никогда — и у длинных, и у коротких
     short = article("Короткий заголовок")
-    assert head(client, short.get_absolute_url())["title"] == "Короткий заголовок — TutFlorida"
+    assert head(client, short.get_absolute_url())["title"] == "Короткий заголовок"
     wordy = article("В округах Хиллсборо и Пинеллас закрывают школы из-за урагана: что нужно знать родителям")
     assert head(client, wordy.get_absolute_url())["title"] == wordy.title
     assert head(client, "/")["title"].endswith("— TutFlorida")
 
 
+def test_guide_title_has_no_site_name(client):
+    from guides.models import Guide
+
+    guide = Guide.objects.create(title="Права работника во Флориде", slug="test-guide-title", teaser="Анонс",
+                                 body="Текст. " * 300, status=Guide.Status.PUBLISHED, published_at=timezone.now(),
+                                 human_reviewed=True)
+    url = guide.get_absolute_url()
+    assert head(client, url)["title"] == "Права работника во Флориде"
+    assert "TutFlorida" not in head(client, f"/uk{url}")["title"]
+
+
+def test_statewide_region_has_its_own_title_and_h1(client):
+    """«Новости во Флориде сегодня на русском» спорило с главной («Новости Флориды сегодня на русском»)."""
+    article("Закон для всего штата", region="florida", topic="laws")
+    page = head(client, "/region/florida/")
+    assert page["title"] == "Новости штата: события по всей Флориде — TutFlorida"
+    assert ">Новости штата: события по всей Флориде</h1>" in page["html"]
+    assert page["title"] != head(client, "/")["title"]
+    assert head(client, "/region/tampa/")["title"] == "Новости в Тампе сегодня на русском — TutFlorida"
+    uk = head(client, "/uk/region/florida/")
+    assert uk["title"] == "Новини штату: події по всій Флориді — TutFlorida"
+    assert ">Новини штату: події по всій Флориді</h1>" in uk["html"]
+
+
 def test_description_is_one_line_and_not_endless(client):
     assert seo_description("Первая строка.\n\nВторая   строка.") == "Первая строка. Вторая строка."
     cut = seo_description("слово " * 100)
-    assert len(cut) <= 301 and cut.endswith("…") and not cut.endswith(" …")
+    assert len(cut) <= 155 and cut.endswith("слово…")  # по границе слова, с многоточием — не длиннее 155
+    assert seo_description("я" * 155) == "я" * 155  # ровно 155 — не трогаем
+    long_teaser = ("Компания согласилась выплатить $350 млн и усилить защиту подростков. " * 4).strip()
+    item = article("Заметка с длинным анонсом")
+    Article.objects.filter(pk=item.pk).update(teaser=long_teaser)
+    shown = head(client, item.get_absolute_url())["description"]
+    assert len(shown) <= 155 and shown.endswith("…") and long_teaser.startswith(shown[:-1])
+    assert len(head(client, "/")["description"]) <= 155 and not head(client, "/")["description"].endswith("…")
     assert seo_description("Текст &quot;в кавычках&quot;") == "Текст &quot;в кавычках&quot;"
     item = article("Заметка с переносами")
     Article.objects.filter(pk=item.pk).update(teaser="Первая строка анонса.\n\nВторая строка анонса.")
@@ -302,7 +334,9 @@ def test_region_description_is_not_a_stub(client):
     article("Шторм идёт на Тампу")
     tampa = head(client, "/region/tampa/")["description"]
     assert tampa.startswith(Region.objects.get(slug="tampa").description.rstrip(" ."))
-    assert "со ссылкой на первоисточник" in tampa and len(tampa) > 100
+    assert "со ссылкой на первоисточник" in tampa and 100 < len(tampa) <= 155
+    miami = head(client, "/region/miami/")["description"]  # длинное описание — короткий перечень, без обрыва
+    assert miami.endswith("со ссылкой на первоисточник.") and len(miami) <= 155
     state = head(client, "/region/florida/")["description"]
     assert "со ссылкой на первоисточник" in state and "ЧП" not in state
 

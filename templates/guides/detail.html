@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load static news_extras i18n %}
-{% block title %}{{ guide.tr.title }} — {{ site_name }}{% endblock %}
+{% block title %}{{ guide.tr.title }}{% endblock %}{# без «— TutFlorida»: заголовки гайдов длинные, см. templates/news/article.html #}
 {% block description %}{{ guide.tr.teaser|default:guide.tr.title }}{% endblock %}
 {% block canonical %}{{ guide.get_absolute_url|absolute }}{% endblock %}
 {% block og %}
