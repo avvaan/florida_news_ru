@@ -3,7 +3,7 @@
 {% block title %}{% translate "Центр ураганов: предупреждения, зоны эвакуации и убежища во Флориде" %} — {{ site_name }}{% endblock %}
 {% block description %}{% translate "Ураганы во Флориде по-русски: действующие предупреждения NWS и NHC, зоны эвакуации и убежища по округам, как подготовиться и что делать после шторма." %}{% endblock %}
 {% block og %}{% translate "Центр ураганов" as og_title %}{% translate "Предупреждения, зоны эвакуации и убежища по округам Флориды — по-русски." as og_desc %}{% include "includes/og.html" with title=og_title|add:" — "|add:site_name description=og_desc url=request.path %}{% endblock %}
-{% block head %}{% url 'news:home' as home_url %}{% translate "Главная" as home_label %}{% translate "Центр ураганов" as hub_label %}{% breadcrumbs_jsonld home_label home_url hub_label request.path %}{% endblock %}
+{% block head %}{% url 'news:home' as home_url %}{% translate "Главная" as home_label %}{% translate "Центр ураганов" as hub_label %}{% breadcrumbs_jsonld home_label home_url hub_label request.path %}{# Подборка гайдов хаба: название и описание — те же, что в title и description; дата — последняя правка #}{% translate "Центр ураганов: предупреждения, зоны эвакуации и убежища во Флориде" as ld_name %}{% translate "Ураганы во Флориде по-русски: действующие предупреждения NWS и NHC, зоны эвакуации и убежища по округам, как подготовиться и что делать после шторма." as ld_desc %}{% collection_jsonld ld_name ld_desc request.path guides modified %}{% endblock %}
 {% block content %}
 <div class="wrap">
   <nav class="crumbs" aria-label="{% translate "Навигация" %}"><a href="{% url 'news:home' %}">{% translate "Главная" %}</a></nav>

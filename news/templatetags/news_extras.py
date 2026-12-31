@@ -246,6 +246,11 @@ def alert_severity(alert) -> str:
     return severity_label(alert.severity) or alert.get_severity_display()
 
 
+# Штат Флорида для spatialCoverage / areaServed. У типа State нет свойства addressCountry (оно у PostalAddress) —
+# страну указываем через containedInPlace.
+FLORIDA = {"@type": "State", "name": "Florida", "containedInPlace": {"@type": "Country", "name": "United States"}}
+
+
 def _jsonld(data: dict) -> str:
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     return mark_safe(f'<script type="application/ld+json">{payload}</script>')
@@ -293,7 +298,7 @@ def organization_jsonld(context) -> str:
     лишних запросов к базе.
     """
     data = {"@context": "https://schema.org", **publisher(), "alternateName": "Тут Флорида",
-            "areaServed": {"@type": "State", "name": "Florida", "addressCountry": "US"},
+            "areaServed": FLORIDA,
             "knowsLanguage": [code for code, _name in settings.LANGUAGES]}
     # Официальные страницы в соцсетях (sameAs): так Google связывает сайт с каналом и страницей.
     profiles = [context.get("telegram_url") or ""]
@@ -360,7 +365,7 @@ def guide_jsonld(guide, editor=None) -> str:
         **({"editor": person(editor)} if editor else {}),
         "wordCount": guide.word_count,
         "about": [loc(t, "name") for t in guide.topics.all()],
-        "spatialCoverage": {"@type": "State", "name": "Florida", "addressCountry": "US"},
+        "spatialCoverage": FLORIDA,
     }
     if guide.section:
         data["articleSection"] = str(guide.get_section_display())
@@ -417,8 +422,9 @@ def website_jsonld() -> str:
 
 
 @register.simple_tag
-def collection_jsonld(name, description, url, items) -> str:
-    """CollectionPage со списком ссылок: гайды, заметки региона, рубрики или тега."""
+def collection_jsonld(name, description, url, items, modified=None) -> str:
+    """CollectionPage со списком ссылок: гайды, заметки региона, рубрики или тега.
+    modified — когда подборка менялась по существу (дата или дата со временем): уходит в dateModified."""
     return _jsonld({
         "@context": "https://schema.org",
         "@type": "CollectionPage",
@@ -426,6 +432,7 @@ def collection_jsonld(name, description, url, items) -> str:
         "description": str(description),
         "url": absolute(str(url)),
         "inLanguage": lang(),
+        **({"dateModified": modified.isoformat()} if modified else {}),
         "isPartOf": {"@id": f"{settings.SITE_URL}/#website"},
         "mainEntity": {
             "@type": "ItemList",
@@ -438,22 +445,36 @@ def collection_jsonld(name, description, url, items) -> str:
     })
 
 
+def business_type(category, item) -> str:
+    """Тип записи справочника для разметки. LocalBusiness и его подтипы (Dentist, Church…) Google принимает
+    только с адресом, а у трети записей его нет (риелторы, переводчики, мастера на выезде) — они Organization."""
+    return (category.schema_type or "LocalBusiness") if item.address else "Organization"
+
+
+def business_address(item) -> dict | None:
+    """PostalAddress записи: улица, если известна, и город."""
+    if not (item.address or item.city):
+        return None
+    return {"@type": "PostalAddress", **({"streetAddress": item.address} if item.address else {}),
+            **({"addressLocality": item.city} if item.city else {}), "addressRegion": "FL", "addressCountry": "US"}
+
+
 @register.simple_tag
 def directory_jsonld(category, listings) -> str:
-    """ItemList записей справочника: бизнесы — LocalBusiness (или Church и т. п.), ссылки — WebSite."""
+    """ItemList записей справочника: бизнесы — LocalBusiness (или Church и т. п.; без адреса — Organization),
+    ссылки — WebSite."""
     def entry(item):
         if category.kind == "links":
             return {"@type": "WebSite", "name": item.name, "url": item.url, "description": loc(item, "description")}
         # в списке — только первый абзац: полное описание живёт на странице записи
         lede = next(iter(paragraphs(loc(item, "description"))), "")
-        data = {"@type": category.schema_type or "LocalBusiness", "name": item.name, "description": lede}
+        data = {"@type": business_type(category, item), "name": item.name, "description": lede}
         if item.url:
             data["url"] = item.url
         if item.phone:
             data["telephone"] = item.phone
-        if item.address:
-            data["address"] = {"@type": "PostalAddress", "streetAddress": item.address,
-                               "addressRegion": "FL", "addressCountry": "US"}
+        if address := business_address(item):
+            data["address"] = address
         if item.languages and "уточн" not in item.languages:  # только подтверждённые языки
             data["knowsLanguage"] = item.languages
         return data
@@ -469,8 +490,9 @@ def directory_jsonld(category, listings) -> str:
 
 @register.simple_tag
 def listing_jsonld(item) -> str:
-    """LocalBusiness (или Church, Dentist…) со средней оценкой и последними отзывами читателей."""
-    data = {"@context": "https://schema.org", "@type": item.category.schema_type or "LocalBusiness",
+    """LocalBusiness (или Church, Dentist…; без адреса — Organization) со средней оценкой и последними отзывами
+    читателей."""
+    data = {"@context": "https://schema.org", "@type": business_type(item.category, item),
             "name": item.name, "url": absolute(item.get_absolute_url())}
     if description := loc(item, "description"):
         data["description"] = description
@@ -478,10 +500,8 @@ def listing_jsonld(item) -> str:
         data["sameAs"] = item.url
     if item.phone:
         data["telephone"] = item.phone
-    if item.address or item.city:
-        data["address"] = {"@type": "PostalAddress", **({"streetAddress": item.address} if item.address else {}),
-                           **({"addressLocality": item.city} if item.city else {}),
-                           "addressRegion": "FL", "addressCountry": "US"}
+    if address := business_address(item):
+        data["address"] = address
     if item.photo:
         data["image"] = absolute(item.photo.sized(1200))
     reviews = [c for c in item.comments.published() if c.rating][-10:]

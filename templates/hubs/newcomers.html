@@ -3,7 +3,7 @@
 {% block title %}{% translate "Только переехали во Флориду: что сделать в первую неделю, месяц и полгода" %} — {{ site_name }}{% endblock %}
 {% block description %}{% translate "Пошаговый план для новых жителей Флориды: жильё, банк, SSN, права и машина, страховки, врач, школа, налоги и ураганы — по порядку и со ссылками на подробные гайды." %}{% endblock %}
 {% block og %}{% translate "Только переехали во Флориду" as og_title %}{% translate "Что сделать в первую неделю, месяц и полгода — по порядку и со ссылками на подробные гайды." as og_desc %}{% include "includes/og.html" with title=og_title|add:" — "|add:site_name description=og_desc url=request.path %}{% endblock %}
-{% block head %}{% url 'news:home' as home_url %}{% translate "Главная" as home_label %}{% translate "Только переехали" as hub_label %}{% breadcrumbs_jsonld home_label home_url hub_label request.path %}{% endblock %}
+{% block head %}{% url 'news:home' as home_url %}{% translate "Главная" as home_label %}{% translate "Только переехали" as hub_label %}{% breadcrumbs_jsonld home_label home_url hub_label request.path %}{# Подборка гайдов хаба: название и описание — те же, что в title и description; дата — последняя правка #}{% translate "Только переехали во Флориду: что сделать в первую неделю, месяц и полгода" as ld_name %}{% translate "Пошаговый план для новых жителей Флориды: жильё, банк, SSN, права и машина, страховки, врач, школа, налоги и ураганы — по порядку и со ссылками на подробные гайды." as ld_desc %}{% collection_jsonld ld_name ld_desc request.path hub_guides modified %}{% endblock %}
 {% block content %}
 <div class="wrap">
   <nav class="crumbs" aria-label="{% translate "Навигация" %}"><a href="{% url 'news:home' %}">{% translate "Главная" %}</a></nav>

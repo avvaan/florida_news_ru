@@ -44,8 +44,10 @@ def movie_schema(film: Film) -> dict:
         data["contentRating"] = f"MPA {film.rating}"
     if genres := film.genre_labels:
         data["genre"] = genres
-    if film.trailer_url:
-        data["trailer"] = {"@type": "VideoObject", "name": film.original_title or film.title, "embedUrl": film.trailer_url}
+    if film.poster_url:
+        data["image"] = film.poster_url
+    # Трейлер в разметку не кладём: VideoObject без thumbnailUrl и uploadDate Google считает ошибкой, а дату
+    # загрузки трейлера мы не храним (есть только ссылка). На странице трейлер по-прежнему есть.
     return data
 
 

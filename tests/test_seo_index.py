@@ -459,3 +459,76 @@ def test_footer_email_is_a_plain_mailto_link(client):
     footer = html[html.index('<footer class="footer">'):]
     assert re.search(r'<!--email_off--><a href="mailto:([^"]+)">\1</a><!--/email_off-->', footer)
     assert "email-protection" not in html
+
+
+# --- разметка по аудиту Ahrefs 27.12.2026 ------------------------------------------------------------------------
+
+def all_jsonld(html: str) -> list[dict]:
+    return [json.loads(m) for m in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)]
+
+
+def test_listing_without_address_is_an_organization(client):
+    """LocalBusiness и его подтипы Google принимает только с адресом; без адреса запись — Organization."""
+    from directory.models import Category, Listing
+
+    category = Category.objects.create(slug="test-markup", name="Тест", kind=Category.Kind.BUSINESS,
+                                       schema_type="Dentist")
+    Listing.objects.create(category=category, name="С адресом", address="1 Main St, Orlando, FL 32801", city="Орландо")
+    nomad = Listing.objects.create(category=category, name="Без адреса", city="Майами")
+    Listing.objects.create(category=category, name="Третья", address="2 Main St, Tampa, FL 33602", city="Тампа")
+    items = {i["item"]["name"]: i["item"] for i in jsonld(client.get("/links/test-markup/").content.decode())[
+        "ItemList"]["itemListElement"]}
+    assert items["С адресом"]["@type"] == "Dentist"
+    assert items["С адресом"]["address"]["streetAddress"] == "1 Main St, Orlando, FL 32801"
+    assert items["С адресом"]["address"]["addressLocality"] == "Орландо"
+    assert items["Без адреса"]["@type"] == "Organization" and "streetAddress" not in items["Без адреса"]["address"]
+    card = jsonld(client.get(nomad.get_absolute_url()).content.decode())
+    assert "Organization" in card and "Dentist" not in card
+
+
+def test_movie_markup_has_poster_and_no_incomplete_trailer(client):
+    from cinema.seo import itemlist_jsonld
+
+    from .test_cinema import make_film
+
+    with_poster = make_film(poster_url="https://upload.wikimedia.org/poster.jpg",
+                            trailer_url="https://www.youtube.com/embed/abc123")
+    bare = make_film(title="Без постера", original="No Poster")
+    first, second = (row["item"] for row in itemlist_jsonld("Кино", [with_poster, bare])["itemListElement"])
+    assert first["@type"] == "Movie" and first["image"] == "https://upload.wikimedia.org/poster.jpg"
+    assert "image" not in second
+    # VideoObject без thumbnailUrl и uploadDate — ошибка в отчёте Google; даты загрузки трейлера в базе нет
+    assert "trailer" not in first and "trailer" not in second
+
+
+def test_state_markup_has_no_address_country(client):
+    """У типа State нет свойства addressCountry: страна указывается через containedInPlace."""
+    from guides.models import Guide
+
+    guide = Guide.objects.create(title="Гайд о правах", slug="test-state-markup", teaser="Анонс", body="Текст. " * 300,
+                                 status=Guide.Status.PUBLISHED, published_at=timezone.now(), human_reviewed=True)
+    article("Главная новость")
+    coverage = jsonld(client.get(guide.get_absolute_url()).content.decode())["Article"]["spatialCoverage"]
+    served = jsonld(client.get("/").content.decode())["NewsMediaOrganization"]["areaServed"]
+    for place in (coverage, served):
+        assert place == {"@type": "State", "name": "Florida",
+                         "containedInPlace": {"@type": "Country", "name": "United States"}}
+
+
+def test_hub_pages_have_collection_markup_with_date(client):
+    from guides.models import Guide
+
+    revised = timezone.now() - timedelta(days=2)
+    # гайд из стартового набора (черновик) публикуем и «правим» позавчера
+    assert Guide.objects.filter(slug="podgotovka-k-uraganu").update(
+        status=Guide.Status.PUBLISHED, published_at=revised - timedelta(days=30), revised_at=revised,
+        human_reviewed=True) == 1
+    for url in ("/uragany/", "/immigraciya/", "/pereezd/", "/uk/uragany/"):
+        html = client.get(url).content.decode()
+        page = jsonld(html)["CollectionPage"]
+        title = re.search(r"<title>([^<]*)</title>", html).group(1).removesuffix(" — TutFlorida")
+        assert page["name"] == title and len(page["description"]) > 80, url
+        assert "BreadcrumbList" in jsonld(html)
+        if "uragany" in url:  # дата — последняя правка гайда хаба или проверка его данных, что позже
+            assert page["dateModified"] >= f"{timezone.localtime(revised):%Y-%m-%d}"
+            assert [i["name"] for i in page["mainEntity"]["itemListElement"]]

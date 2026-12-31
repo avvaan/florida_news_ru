@@ -49,6 +49,15 @@ def guides_in_order(slugs):
     return [found[s] for s in slugs if s in found]
 
 
+def last_modified(guides, *checked) -> date | None:
+    """Когда хаб менялся по существу — для dateModified в разметке: самая поздняя из дат проверки его данных
+    (checked: даты или строки ГГГГ-ММ-ДД) и правки гайдов, на которые он ведёт."""
+    stamps = [date.fromisoformat(d) if isinstance(d, str) else d for d in checked if d]
+    stamps += [timezone.localtime(g.revised_at or g.published_at).date() for g in guides
+               if g.revised_at or g.published_at]
+    return max(stamps, default=None)
+
+
 def hurricanes(request):
     from news.views import active_alerts
     from sources.models import FeedItem
@@ -70,10 +79,11 @@ def hurricanes(request):
     for item in nhc:  # описание из фида NHC приходит с HTML — показываем короткий текст
         item.short = strip_tags_short(item.summary)
     news = Article.objects.published().filter(topic__slug="weather").order_by("-published_at")[:6]
+    guides = guides_in_order(HURRICANE_GUIDES)
     return render(request, "hubs/hurricanes.html", {
         "alerts": active_alerts(), "nhc": nhc, "news": list(news), "season": season(),
         "statewide": data.get("statewide", {}), "groups": groups,
-        "guides": guides_in_order(HURRICANE_GUIDES),
+        "guides": guides, "modified": last_modified(guides, data.get("checked_on")),
     })
 
 
@@ -96,9 +106,10 @@ def immigration(request):
     checked = max((p.checked_on for p in programs), default=None)
     lawyers = Listing.objects.active().filter(category__slug="yuristy").filter(
         Q(name__icontains="иммиграц") | Q(description__icontains="иммиграц")).count()
+    hub_guides = guides_in_order(IMMIGRATION_GUIDES)
     return render(request, "hubs/immigration.html", {
         "programs": programs, "checked": checked, "news": immigration_news(),
-        "guides": guides_in_order(IMMIGRATION_GUIDES), "lawyers": lawyers,
+        "guides": hub_guides, "lawyers": lawyers, "modified": last_modified(hub_guides, checked),
     })
 
 
@@ -146,7 +157,9 @@ def newcomers(request):
         if steps:
             stages.append({**stage, "steps": steps})
     doctors = Category.objects.filter(slug="vrachi").first()
-    return render(request, "hubs/newcomers.html", {"stages": stages, "doctors": doctors})
+    hub_guides = [step["guide"] for stage in stages for step in stage["steps"]]
+    return render(request, "hubs/newcomers.html", {"stages": stages, "doctors": doctors, "hub_guides": hub_guides,
+                                                   "modified": last_modified(hub_guides)})
 
 
 def strip_tags_short(text: str, n: int = 220) -> str:

@@ -4,7 +4,7 @@ from django import template
 from django.conf import settings
 from django.templatetags.static import static
 
-from news.templatetags.news_extras import _jsonld, absolute, editorial_author, publisher
+from news.templatetags.news_extras import FLORIDA, _jsonld, absolute, editorial_author, publisher
 
 register = template.Library()
 
@@ -44,7 +44,7 @@ def destination_jsonld(item) -> str:
         "publisher": publisher(),
         "citation": [s.url for s in item.sources.all()],
         "wordCount": item.word_count,
-        "spatialCoverage": {"@type": "State", "name": "Florida", "addressCountry": "US"},
+        "spatialCoverage": FLORIDA,
         "about": [
             {"@type": "TouristAttraction", "name": b.place["name"], "url": b.place["url"],
              "address": {"@type": "PostalAddress", "streetAddress": b.place["address"], "addressRegion": "FL",
