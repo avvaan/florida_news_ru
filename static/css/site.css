@@ -207,7 +207,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .promo-top { padding-top: 20px; }
 .main .promo-top { padding-top: 36px; }
 /* На главной и в разделах блок на узком экране стоит сразу после главной новости (после всего
-   «Главного» он оказывался на третьем экране телефона), на широком — после «Главного».
+   «Главного» он оказывался на третьем экране телефона), на широком — после «Главного»; на главной
+   с памяткой партнёра на широком он стоит в одном ряду с ней (.memo-row--promo / .promo-beside).
    В шаблоне он выведен дважды, лишний скрыт. */
 .promo-top--inline { display: none; }
 .front .promo-top { padding-top: 0; }
@@ -608,6 +609,20 @@ button.share__item { font-family: inherit; line-height: inherit; border: 0; curs
 .memo-card:hover .memo-card__title a { text-decoration: underline; }
 .memo-card__text { color: var(--ink-2); max-width: 72ch; }
 .memo-card__more { justify-self: start; font-weight: 700; color: var(--gulf-deep); text-decoration: none; }
+/* Памятка на главной. С баннером слота top на широком экране — один ряд 2/3 + 1/3 по сетке «Главного»
+   (те же колонки и зазор). Карточка тянется на высоту ряда и держит текст по центру, баннер — по центру
+   по вертикали: кто бы из них ни оказался выше, пустых дыр нет. На узком баннер здесь скрыт —
+   там он стоит сразу после главной новости (.promo-top--lead), так что виден всегда один. Классы — promo- и memo-,
+   не ad-: см. «Реклама» выше. */
+.memo-row { margin-top: 32px; }
+.memo-row .memo-card { margin-top: 0; }
+.promo-beside { display: none; }
+@media (min-width: 960px) {
+  .memo-row--promo { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 40px; align-items: center; }
+  .memo-row--promo .memo-card { align-self: stretch; align-content: center; }
+  .promo-beside { display: block; }
+}
+@media print { .memo-row--promo { display: block; } }
 .guide__table { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: 10px; }
 .guide__table table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 1rem; line-height: 1.45; }
 .guide__table th, .guide__table td { padding: 10px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
