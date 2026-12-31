@@ -1,8 +1,9 @@
 from django.contrib import admin, messages
+from django.utils import timezone
 from django.utils.html import format_html
 
-from . import bots, moderation, rating
-from .models import Like, Post, PostComment, PostImage, Profile, Report, Status
+from . import bots, moderation, queue, rating
+from .models import Like, Post, PostComment, PostImage, Profile, QueuedPost, Report, Status
 
 
 @admin.action(description="Проверить ИИ ещё раз (только «на проверке»)")
@@ -129,6 +130,62 @@ class ProfileAdmin(admin.ModelAdmin):
     raw_id_fields = ("user",)
     readonly_fields = ("rating", "replies_seen_at", "ip_hash", "created_at")
     actions = [action_bot_post, action_recalc, action_temp_password]
+
+
+class QueueStateFilter(admin.SimpleListFilter):
+    title = "состояние"
+    parameter_name = "state"
+
+    def lookups(self, request, model_admin):
+        return [("waiting", "в очереди"), ("published", "вышли")]
+
+    def queryset(self, request, queryset):
+        if self.value() in ("waiting", "published"):
+            return queryset.filter(published_at__isnull=self.value() == "waiting")
+        return queryset
+
+
+@admin.action(description="Опубликовать сейчас (вне очереди)")
+def action_publish_queued(modeladmin, request, queryset):
+    done = 0
+    for entry in queryset.filter(published_at__isnull=True).order_by("profile_id", "position", "pk"):
+        try:
+            queue.publish_entry(entry)
+        except ValueError:  # успел опубликовать cron
+            continue
+        done += 1
+    modeladmin.message_user(request, f"Опубликовано: {done}", messages.SUCCESS if done else messages.WARNING)
+
+
+@admin.register(QueuedPost)
+class QueuedPostAdmin(admin.ModelAdmin):
+    list_display = ("profile", "position", "short_text", "state", "link")
+    list_display_links = ("position", "short_text")
+    list_filter = (QueueStateFilter, ("profile", admin.RelatedOnlyFieldListFilter))
+    search_fields = ("title", "text")
+    list_select_related = ("profile", "post")
+    raw_id_fields = ("profile", "region")
+    readonly_fields = ("post", "published_at", "link")
+    actions = [action_publish_queued]
+
+    def get_readonly_fields(self, request, obj=None):
+        # Вышедшую запись здесь не правим: на сайте уже пост, его текст — в «Постах».
+        if obj and obj.is_published:
+            return ("profile", "title", "text", "region", "position", "created_at", *self.readonly_fields)
+        return self.readonly_fields
+
+    @admin.display(description="запись")
+    def short_text(self, obj):
+        return (obj.title + ": " if obj.title else "") + obj.text[:90]
+
+    @admin.display(description="состояние", ordering="published_at")
+    def state(self, obj):
+        return f"вышла {timezone.localtime(obj.published_at):%d.%m.%Y %H:%M}" if obj.is_published else "в очереди"
+
+    @admin.display(description="на сайте")
+    def link(self, obj):
+        return format_html('<a href="{}" target="_blank">{}</a>', obj.post.get_absolute_url(),
+                           obj.post.get_absolute_url()) if obj.post_id else "—"
 
 
 @admin.register(Report)
