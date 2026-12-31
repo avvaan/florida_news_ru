@@ -4,7 +4,7 @@
 <a class="guide-banner" href="{{ g.get_absolute_url }}">
   <img class="guide-banner__img" src="{% guide_src g 1 '640' %}" alt="" width="640" height="360" loading="lazy" decoding="async">
   <span class="guide-banner__text">
-    <span class="guide-banner__label">{% translate "Новый гайд" %}</span>
+    <span class="guide-banner__label">{% translate "Новый гайд" %}{% if g.is_sponsored %} · {% translate "Спонсор гайда" %} — {{ g.author_name }}{% endif %}</span>
     <b class="guide-banner__title">{{ g.tr.title }}</b>
     {% if g.tr.teaser %}<span class="guide-banner__sub">{{ g.tr.teaser|truncatechars:160 }}</span>{% endif %}
     <span class="guide-banner__more">{% translate "Читать гайд" %}<svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg></span>

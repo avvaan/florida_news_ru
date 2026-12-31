@@ -23,6 +23,14 @@
     home: yes                                  — карточка на главной
     also_in: kak-najti-vracha | Педиатр, стоматолог и окулист   — ссылка из раздела другого гайда
 
+Гайд со спонсором (текст редакции, компания — спонсор; свои фото с подписями):
+
+    sponsor: Lucky Lady Bloom | https://luckyladybloom.com/
+    sponsor_about: флорист из Орландо
+    sponsor_contact: https://luckyladybloom.com/bouquets/
+    sponsor_details: Орландо · (407) 000-0000
+    cover_credit: Фото: Lucky Lady Bloom       — подпись под обложкой; картинки подобраны вручную
+
 Импорт (import_guides) создаёт или обновляет гайд, только если файл изменился с прошлого импорта
 (хеш в content_hash), поэтому правки в админке не затираются при каждом деплое.
 """
@@ -45,6 +53,7 @@ TOPICS = {"weather", "safety", "laws", "housing", "roads", "money", "education",
 MIN_CHARS, MAX_CHARS = 20_000, 30_000
 INLINE_IMAGES = (2, 3)
 PARTNER_MIN_CHARS, PARTNER_MIN_SECTIONS = 1_500, 2
+SPONSOR_MIN_CHARS, SPONSOR_MIN_SECTIONS, SPONSOR_MAX_IMAGES = 8_000, 4, 8
 
 
 @dataclass
@@ -63,6 +72,8 @@ class GuideFile:
     author_about: str = ""
     author_contact_url: str = ""
     author_details: str = ""
+    sponsored: bool = False
+    cover_credit: str = ""
     on_home: bool = False
     also_in: str = ""
     body: str = ""
@@ -70,7 +81,13 @@ class GuideFile:
 
     @property
     def is_partner(self) -> bool:
-        return bool(self.author_name)
+        """Памятка, которую написала компания."""
+        return bool(self.author_name) and not self.sponsored
+
+    @property
+    def is_sponsored(self) -> bool:
+        """Гайд редакции, у которого есть спонсор."""
+        return bool(self.author_name) and self.sponsored
 
     @property
     def content_hash(self) -> str:
@@ -103,18 +120,21 @@ def parse_file(path: Path) -> GuideFile:
             guide.topics = [t.strip() for t in value.split(",") if t.strip()]
         elif key == "order":
             guide.order = int(value or 0)
-        elif key == "author":
+        elif key in {"author", "sponsor"}:
+            if guide.author_name:
+                raise ValueError(f"{path.name}: в шапке либо author (памятка компании), либо sponsor — не оба")
             name, _, url = value.partition("|")
             guide.author_name, guide.author_url = name.strip(), url.strip()
-        elif key == "author_about":
+            guide.sponsored = key == "sponsor"
+        elif key in {"author_about", "sponsor_about"}:
             guide.author_about = value
-        elif key == "author_contact":
+        elif key in {"author_contact", "sponsor_contact"}:
             guide.author_contact_url = value
-        elif key == "author_details":
+        elif key in {"author_details", "sponsor_details"}:
             guide.author_details = value
         elif key == "home":
             guide.on_home = value.lower() in {"yes", "true", "1", "да"}
-        elif key in {"slug", "title", "teaser", "section", "status", "also_in"}:
+        elif key in {"slug", "title", "teaser", "section", "status", "also_in", "cover_credit"}:
             setattr(guide, key, value)
         else:
             raise ValueError(f"{path.name}: неизвестное поле шапки «{key}»")
@@ -138,7 +158,7 @@ def validate(guide: GuideFile, check_images: bool = True) -> list[str]:
         errors.append(f"topics: неизвестные {', '.join(sorted(unknown))}")
     if not guide.topics:
         errors.append("topics: хотя бы одна тема")
-    partner = guide.is_partner
+    partner, sponsored = guide.is_partner, guide.is_sponsored
     if len(guide.sources) < (1 if partner else 3):
         errors.append("source: нужно минимум 3 официальных источника" if not partner else "source: хотя бы один")
     for name, url, _title in guide.sources:
@@ -146,13 +166,18 @@ def validate(guide: GuideFile, check_images: bool = True) -> list[str]:
             errors.append(f"source «{name}»: нужно «Название | https://… | заголовок страницы»")
     if guide.status not in {"published", "draft"}:
         errors.append("status: published или draft")
-    for label, url in (("author", guide.author_url), ("author_contact", guide.author_contact_url)):
+    who = "sponsor" if sponsored else "author"
+    for label, url in ((who, guide.author_url), (f"{who}_contact", guide.author_contact_url)):
         if url and not url.startswith("https://"):
             errors.append(f"{label}: ссылка должна начинаться с https://")
-    if partner and not guide.author_url:
-        errors.append("author: нужно «Название | https://сайт»")
-    if (guide.author_contact_url or guide.author_details or guide.author_about or guide.on_home) and not partner:
-        errors.append("author_about, author_contact, author_details и home — только для памятки партнёра (нужен author)")
+    if (partner or sponsored) and not guide.author_url:
+        errors.append(f"{who}: нужно «Название | https://сайт»")
+    if (guide.author_contact_url or guide.author_details or guide.author_about or guide.on_home) and not (
+            partner or sponsored):
+        errors.append("author_about, author_contact, author_details и home — только для памятки партнёра (нужен author)"
+                      " или гайда со спонсором (нужен sponsor)")
+    if len(guide.cover_credit) > 200:
+        errors.append("cover_credit: до 200 знаков")
     if guide.also_in:
         target, _, heading = guide.also_in.partition("|")
         if not target.strip() or not heading.strip():
@@ -163,11 +188,11 @@ def validate(guide: GuideFile, check_images: bool = True) -> list[str]:
             errors.append(f"also_in: в {target.strip()}.md нет раздела «## {heading.strip()}»")
 
     length = markup.plain_length(guide.body)
-    min_chars = PARTNER_MIN_CHARS if partner else MIN_CHARS
+    min_chars = PARTNER_MIN_CHARS if partner else SPONSOR_MIN_CHARS if sponsored else MIN_CHARS
     if not min_chars <= length <= MAX_CHARS:
         errors.append(f"объём {length} знаков, нужно {min_chars}–{MAX_CHARS}")
     blocks = markup.parse(guide.body)
-    min_sections = PARTNER_MIN_SECTIONS if partner else 6
+    min_sections = PARTNER_MIN_SECTIONS if partner else SPONSOR_MIN_SECTIONS if sponsored else 6
     if sum(b.kind == "h2" for b in blocks) < min_sections:
         errors.append(f"нужно минимум {min_sections} разделов «## »")
     if re.search(r"^# ", guide.body, re.M):
@@ -179,7 +204,11 @@ def validate(guide: GuideFile, check_images: bool = True) -> list[str]:
             errors.append("иллюстрации в тексте памятки — только вместе с обложкой static/guides/<slug>-1")
     elif partner and sorted(images) not in ([], list(INLINE_IMAGES)):
         errors.append(f"иллюстрации: либо без них, либо [[img:2|…]] и [[img:3|…]], сейчас {images}")
-    elif not partner and sorted(images) != list(INLINE_IMAGES):
+    elif sponsored and not (2 <= len(images) <= SPONSOR_MAX_IMAGES - 1
+                            and sorted(images) == list(range(2, 2 + len(images)))):
+        errors.append(f"иллюстрации гайда со спонсором: подряд от [[img:2|…]] до [[img:{SPONSOR_MAX_IMAGES}|…]], "
+                      f"минимум две, сейчас {images}")
+    elif not (partner or sponsored) and sorted(images) != list(INLINE_IMAGES):
         errors.append(f"иллюстрации: нужно ровно по одной [[img:2|…]] и [[img:3|…]], сейчас {images}")
     if any(b.kind == "img" and not b.caption for b in blocks):
         errors.append("у иллюстрации нужна подпись: [[img:2|Подпись]]")
@@ -187,7 +216,7 @@ def validate(guide: GuideFile, check_images: bool = True) -> list[str]:
         errors.append("HTML-теги в тексте не допускаются")
     if check_images:
         static = Path(settings.BASE_DIR) / "static"
-        for n in (1, *sorted(images)) if partner else (1, *INLINE_IMAGES):
+        for n in (1, *sorted(images)) if partner or sponsored else (1, *INLINE_IMAGES):
             base = static / "guides" / f"{guide.slug}-{n}"
             for suffix in (".webp", "-640.webp", ".jpg"):
                 if not Path(f"{base}{suffix}").exists():

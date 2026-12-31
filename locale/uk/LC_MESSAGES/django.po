@@ -7704,6 +7704,24 @@ msgstr "Усі оголошення →"
 msgid "Жильё, работа, услуги, авто и вещи во Флориде. Разместить объявление бесплатно."
 msgstr "Житло, робота, послуги, авто та речі у Флориді. Розмістити оголошення безкоштовно."
 
+#: templates/guides/detail.html templates/news/front.html
+msgid "Спонсор гайда"
+msgstr "Спонсор гайду"
+
+#: templates/guides/detail.html
+msgid "Гайд по теме"
+msgstr "Гайд на тему"
+
+#: templates/guides/detail.html
+#, python-format
+msgid "Гайд подготовила редакция %(site_name)s при поддержке"
+msgstr "Гайд підготувала редакція %(site_name)s за підтримки"
+
+#: templates/guides/detail.html
+#, python-format
+msgid "%(name)s: каталог и заказ"
+msgstr "%(name)s: каталог і замовлення"
+
 #: seo
 msgid "Страница %(n)s."
 msgstr "Сторінка %(n)s."

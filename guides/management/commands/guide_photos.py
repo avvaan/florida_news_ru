@@ -6,7 +6,8 @@
 
 Обложка и каждая картинка в тексте ([[img:N|подпись]]) ищутся отдельно, по подписи и разделу. Где подходящего
 фото нет, остаётся иллюстрация; такую картинку команда снова попробует через RETRY_DAYS дней. Новые гайды
-подхватываются ночным запуском из cron сами.
+подхватываются ночным запуском из cron сами. Гайды с подписью под обложкой (cover_credit) пропускаются:
+их картинки подобраны вручную.
 """
 
 from datetime import timedelta
@@ -38,6 +39,8 @@ class Command(BaseCommand):
         retry_before = timezone.now() - timedelta(days=RETRY_DAYS)
         found = missed = 0
         for guide in guides:
+            if guide.cover_credit:  # картинки подобраны вручную, с подписями — не заменяем
+                continue
             known = {p.number: p for p in guide.photos.all()}
             for number, brief in stock.guide_briefs(guide):
                 if found + missed >= limit:

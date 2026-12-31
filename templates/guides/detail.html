@@ -22,7 +22,8 @@
   <div class="story-layout">
     <article class="story guide">
       <header class="story__head">
-        {% if guide.is_partner %}<p class="memo-label">{% blocktranslate trimmed with name=guide.author_name %}Памятка от {{ name }}{% endblocktranslate %}</p>{% endif %}
+        {% if guide.is_partner %}<p class="memo-label">{% blocktranslate trimmed with name=guide.author_name %}Памятка от {{ name }}{% endblocktranslate %}</p>
+        {% elif guide.is_sponsored %}<p class="memo-label">{% translate "Спонсор гайда" %} — <a href="{{ guide.author_url }}" target="_blank" rel="sponsored noopener">{{ guide.author_name }}</a></p>{% endif %}
         <h1 class="story__title">{{ guide.tr.title }}</h1>
         {% if guide.tr.teaser %}<p class="story__lede">{{ guide.tr.teaser }}</p>{% endif %}
         <p class="story__meta">
@@ -39,7 +40,7 @@
       {% if guide.has_cover %}{% with ph=guide|guide_photo:1 %}
       <figure class="story__figure">
         <img src="{% guide_src guide 1 %}" alt="{{ ph.alt|default:guide.tr.title }}" width="1200" height="675" fetchpriority="high">
-        <figcaption>{% if ph %}{{ ph.credit_html }}{% else %}{% blocktranslate trimmed %}Иллюстрация «{{ site_name }}»{% endblocktranslate %}{% endif %}</figcaption>
+        <figcaption>{% if ph %}{{ ph.credit_html }}{% elif guide.cover_credit %}{{ guide.cover_credit }}{% else %}{% blocktranslate trimmed %}Иллюстрация «{{ site_name }}»{% endblocktranslate %}{% endif %}</figcaption>
       </figure>
       {% endwith %}{% endif %}
 
@@ -63,7 +64,7 @@
             <button class="guide__copy-btn" type="button" data-copy hidden>{% translate "Скопировать" %}</button>
           </figure>
           {% elif b.kind == "partner" %}{% with memo=b.items.0 %}<aside class="guide__memo">
-            <p class="memo-label">{% blocktranslate trimmed with name=memo.author_name %}Памятка по теме от {{ name }}{% endblocktranslate %}</p>
+            <p class="memo-label">{% if memo.is_sponsored %}{% translate "Гайд по теме" %} · {% translate "Спонсор гайда" %} — {{ memo.author_name }}{% else %}{% blocktranslate trimmed with name=memo.author_name %}Памятка по теме от {{ name }}{% endblocktranslate %}{% endif %}</p>
             <p class="guide__memo-title"><a href="{{ memo.get_absolute_url }}">{{ memo.tr.title }} →</a></p>
             {% if memo.tr.teaser %}<p class="guide__memo-text">{{ memo.tr.teaser }}</p>{% endif %}
           </aside>{% endwith %}
@@ -88,10 +89,17 @@
         {% if guide.author_contact_url %}<p class="memo-author__text"><a href="{{ guide.author_contact_url }}" target="_blank" rel="noopener">{% blocktranslate trimmed with name=guide.author_name %}{{ name }}: контакты и запись{% endblocktranslate %}</a>{% if guide.author_details and not is_uk %}. {{ guide.author_details }}{% endif %}</p>
         {% elif guide.author_details and not is_uk %}<p class="memo-author__text">{{ guide.author_details }}</p>{% endif %}
       </aside>
+      {% elif guide.is_sponsored %}
+      <aside class="memo-author" aria-label="{% translate "Спонсор гайда" %}">
+        <p class="memo-label">{% translate "Спонсор гайда" %}</p>
+        <p class="memo-author__text">{% blocktranslate trimmed %}Гайд подготовила редакция {{ site_name }} при поддержке{% endblocktranslate %} <a href="{{ guide.author_url }}" target="_blank" rel="sponsored noopener"><b>{{ guide.author_name }}</b></a>{% if guide.author_about and not is_uk %} — {{ guide.author_about }}{% endif %}.</p>
+        {% if guide.author_contact_url %}<p class="memo-author__text"><a href="{{ guide.author_contact_url }}" target="_blank" rel="sponsored noopener">{% blocktranslate trimmed with name=guide.author_name %}{{ name }}: каталог и заказ{% endblocktranslate %}</a>{% if guide.author_details and not is_uk %}. {{ guide.author_details }}{% endif %}</p>
+        {% elif guide.author_details and not is_uk %}<p class="memo-author__text">{{ guide.author_details }}</p>{% endif %}
+      </aside>
       {% endif %}
       {% with srcs=guide.sources.all %}{% if srcs %}
       <section class="sources" aria-labelledby="src-h">
-        <h2 class="sources__h" id="src-h">{% if guide.is_partner %}{% translate "Источники" %}{% else %}{% translate "Официальные источники" %}{% endif %}</h2>
+        <h2 class="sources__h" id="src-h">{% if guide.is_partner or guide.is_sponsored %}{% translate "Источники" %}{% else %}{% translate "Официальные источники" %}{% endif %}</h2>
         <ul class="sources__list">
           {% for s in srcs %}
           <li><a href="{{ s.url }}" target="_blank" rel="noopener nofollow"><b>{{ s.name }}</b>{% if s.title %}<span>{{ s.title }}</span>{% endif %}<svg class="i" aria-hidden="true"><use href="#i-external"/></svg></a></li>

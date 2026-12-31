@@ -354,6 +354,8 @@ def guide_jsonld(guide, editor=None) -> str:
             if guide.is_partner else editorial_author()
         ),
         "publisher": publisher(),
+        **({"sponsor": {"@type": "Organization", "name": guide.author_name, "url": guide.author_url}}
+           if guide.is_sponsored else {}),
         "citation": [s.url for s in guide.sources.all()],
         **({"editor": person(editor)} if editor else {}),
         "wordCount": guide.word_count,
