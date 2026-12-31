@@ -102,10 +102,10 @@
 
   {% if home_memo %}
   <section class="memo-card" aria-labelledby="memo-h">
-    <p class="memo-label">{% blocktranslate trimmed with name=home_memo.author_name %}Памятка от {{ name }}{% endblocktranslate %}{% if home_memo.author_about %} · {{ home_memo.author_about }}{% endif %}</p>
+    <p class="memo-label">{% if home_memo.is_sponsored %}{% translate "Спонсор гайда" %} — {{ home_memo.author_name }}{% else %}{% blocktranslate trimmed with name=home_memo.author_name %}Памятка от {{ name }}{% endblocktranslate %}{% endif %}{% if home_memo.author_about %} · {{ home_memo.author_about }}{% endif %}</p>
     <h2 class="memo-card__title" id="memo-h"><a href="{{ home_memo.get_absolute_url }}">{{ home_memo.title }}</a></h2>
     {% if home_memo.teaser %}<p class="memo-card__text">{{ home_memo.teaser }}</p>{% endif %}
-    <a class="memo-card__more" href="{{ home_memo.get_absolute_url }}" tabindex="-1" aria-hidden="true">{% translate "Читать памятку" %} →</a>
+    <a class="memo-card__more" href="{{ home_memo.get_absolute_url }}" tabindex="-1" aria-hidden="true">{% if home_memo.is_sponsored %}{% translate "Читать гайд" %}{% else %}{% translate "Читать памятку" %}{% endif %} →</a>
   </section>
   {% endif %}
 
