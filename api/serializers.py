@@ -5,6 +5,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from ads.models import AdBanner
+from core import translation
 from core.models import Author, Page, SiteSettings
 from guides.models import Guide
 from news.covers import all_covers
@@ -33,8 +34,8 @@ class ArticleSourceSerializer(serializers.ModelSerializer):
         fields = ["name", "url", "title"]
 
 
-UK_HELP = ("Украинская версия поля для /uk/. Пусто — переведёт ИИ. Если прислать, ИИ её не трогает, "
-           "пока не поправят русский текст")
+UK_HELP = ("Украинская версия поля для /uk/. Пусто — переведёт ИИ (очистили у опубликованной заметки — перевод "
+           "начнётся сразу). Если прислать, ИИ её не трогает, пока не поправят русский текст")
 
 
 class ArticleSerializer(serializers.ModelSerializer):
@@ -135,17 +136,21 @@ class ArticleSerializer(serializers.ModelSerializer):
         self._save_relations(article, tags, sources)
         if gallery is not None:
             article.gallery.set(gallery)
-        self._mark_uk(article, validated)
+        if self._mark_uk(article, validated) and Article.objects.published().filter(pk=article.pk).exists():
+            # Перевод очистили, заметка на сайте: переводим сразу, а не со следующим проходом конвейера (до 12 часов).
+            # После коммита — иначе фоновый процесс увидит в базе ещё прежний перевод и ничего не сделает.
+            transaction.on_commit(lambda: translation.spawn_translation())
         return article
 
     @staticmethod
-    def _mark_uk(article, validated):
+    def _mark_uk(article, validated) -> bool:
         """Украинский текст прислали сами — он перевод текущего русского: ИИ-переводчик его не перепишет,
-        пока не поправят русский оригинал. Прислали пустые поля — перевод снова за ИИ."""
+        пока не поправят русский оригинал. Прислали пустые поля — перевод снова за ИИ (тогда True)."""
         sent = [validated[key] for name in Article.TRANSLATED if (key := f"{name}_uk") in validated]
         if sent:
             article.uk_hash = article.source_hash() if any(sent) else ""
             article.save(update_fields=["uk_hash"])
+        return bool(sent) and not any(sent)
 
     @staticmethod
     def _save_relations(article, tags, sources):

@@ -88,6 +88,35 @@ def test_ukrainian_text_from_api_is_kept_until_russian_changes(api, client):
     assert article.uk_outdated
 
 
+def test_clearing_ukrainian_fields_starts_translation_at_once(api, monkeypatch, django_capture_on_commit_callbacks):
+    """Очистили украинские поля опубликованной заметки — перевод запускается сразу, а не с проходом конвейера."""
+    calls = []
+    monkeypatch.setattr("core.translation.spawn_translation", lambda **kw: calls.append(kw) or True)
+    cleared = {"title_uk": "", "teaser_uk": "", "body_uk": "", "for_you_uk": ""}
+
+    def patch(article, data):
+        with django_capture_on_commit_callbacks(execute=True):
+            assert api.patch(f"/api/v1/articles/{article.pk}/", data, format="json").status_code == 200
+        article.refresh_from_db()
+
+    published = Article.objects.create(title="Ураганы Флориды", teaser="Анонс", body="Текст.", title_uk="Ураганы Флориды",
+                                       teaser_uk="Анонс", body_uk="Текст.", status=Article.Status.PUBLISHED,
+                                       published_at=timezone.now())
+    published.uk_hash = published.source_hash()
+    published.save()
+    patch(published, {"teaser": "Новый анонс"})  # украинские поля не трогали — запуска нет
+    patch(published, {"title_uk": "Урагани Флориди"})  # прислали перевод — ИИ не нужен
+    assert calls == []
+    patch(published, cleared)
+    assert calls == [{}] and published.uk_outdated and published.title_uk == ""
+
+    # Заметка не на сайте — переводчик её всё равно не возьмёт, процесс не запускаем.
+    draft = Article.objects.create(title="Черновик", teaser="Анонс", body="Текст.", title_uk="Чернетка",
+                                   status=Article.Status.REVIEW)
+    patch(draft, cleared)
+    assert calls == [{}] and draft.uk_outdated
+
+
 def test_bad_cover_is_rejected(api, article):
     resp = api.patch(f"/api/v1/articles/{article.pk}/", {"cover_image": "covers/nope"}, format="json")
     assert resp.status_code == 400 and "cover_image" in resp.json()
