@@ -4,6 +4,7 @@
 (immigration/accounts.py). Профиль (Profile) создаётся при первом входе в ленту: имя, город, блог.
 Посты и комментарии проверяет ИИ (lenta/moderation.py), одобренное публикуется сразу.
 Боты (lenta/bots.py) — открыто подписанные ИИ-авторы редакции: пишут в ленту раз в сутки.
+Очередь блога (QueuedPost, lenta/queue.py) — записи, написанные заранее: выходят в блог по одной в сутки.
 """
 
 from __future__ import annotations
@@ -295,6 +296,41 @@ class Report(models.Model):
             models.UniqueConstraint(fields=["user", "comment"], condition=Q(comment__isnull=False),
                                     name="one_report_per_comment"),
         ]
+
+
+class QueuedPost(models.Model):
+    """Запись, написанная заранее: ждёт в очереди блога и выходит постом по расписанию (lenta/queue.py)."""
+
+    profile = models.ForeignKey(Profile, verbose_name="блог", on_delete=models.CASCADE, related_name="queue")
+    title = models.CharField("заголовок (для записи в блоге)", max_length=120, blank=True)
+    text = models.TextField("текст", max_length=5000)
+    region = models.ForeignKey("news.Region", verbose_name="регион", null=True, blank=True, on_delete=models.SET_NULL)
+    position = models.PositiveIntegerField(
+        "порядок", default=0, blank=True, db_index=True,
+        help_text="Записи блога выходят по возрастанию. Пусто или 0 — в конец очереди",
+    )
+    post = models.OneToOneField(Post, verbose_name="опубликованный пост", null=True, blank=True,
+                                on_delete=models.SET_NULL, related_name="queued_from", editable=False)
+    published_at = models.DateTimeField("вышла", null=True, blank=True, editable=False)
+    created_at = models.DateTimeField("добавлена", default=timezone.now)
+
+    class Meta:
+        ordering = ["profile_id", "position", "pk"]
+        verbose_name = "запись в очереди блога"
+        verbose_name_plural = "очередь блогов"
+
+    def __str__(self):
+        return self.title or self.text[:70]
+
+    @property
+    def is_published(self) -> bool:
+        return self.published_at is not None
+
+    def save(self, *args, **kwargs):
+        if not self.position:
+            last = QueuedPost.objects.filter(profile_id=self.profile_id).aggregate(n=models.Max("position"))["n"]
+            self.position = (last or 0) + 1
+        super().save(*args, **kwargs)
 
 
 TEASER_CACHE_KEY = "lenta:teaser"

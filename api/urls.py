@@ -5,6 +5,7 @@ from rest_framework.routers import DefaultRouter
 from cinema import api as cinema_api
 from immigration import api as immigration_api
 from food import api as food_api
+from lenta import api as lenta_api
 from livemusic import api as livemusic_api
 
 from . import content_views as cv
@@ -37,6 +38,7 @@ router.register("food/restaurants", food_api.RestaurantViewSet, basename="restau
 router.register("cinema/films", cinema_api.FilmViewSet, basename="film")
 router.register("cinema/cinemas", cinema_api.CinemaViewSet, basename="cinema")
 router.register("cinema/showings", cinema_api.ShowingViewSet, basename="showing")
+router.register("lenta/queue", lenta_api.QueuedPostViewSet, basename="lenta-queue")
 
 urlpatterns = [
     path("v1/settings/", views.SettingsView.as_view(), name="api-settings"),
