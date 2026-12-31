@@ -5,7 +5,12 @@
 Перевод считается актуальным, пока uk_hash совпадает с хешем русских полей; поправили оригинал —
 запись переведётся заново при следующем проходе.
 
-Длинные поля (гайды) переводятся кусками по абзацам, чтобы ответ модели не обрезался.
+Длинные поля (гайды, большие заметки) переводятся кусками по абзацам, чтобы ответ модели не обрезался.
+
+Запись не остаётся без перевода молча. Поле (или кусок длинного текста), которое ИИ вернул пустым или
+по-русски без изменений, запрашивается ещё раз отдельно; не помогло — запись целиком ждёт следующего прохода,
+а в журнале прохода (say) — её id, поле и причина. Так же названы записи, до которых не дошла очередь
+из-за дневного бюджета или лимита, а итоговая строка говорит, сколько записей ждало перевода.
 
 Запуск: run_pipeline (после новых заметок) и команда `python manage.py translate_content`.
 """
@@ -13,6 +18,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -36,6 +42,12 @@ TOKENS_PER_CHAR = 4
 CHUNK_CHARS = 3_000       # поле длиннее — переводится кусками по абзацам
 # На длинных кусках модель иногда зацикливается и упирается в max_tokens; такой кусок делим пополам.
 SPLIT_DEPTH = 3
+PIECE_TRIES = 2           # столько раз просим один кусок, если ИИ вернул его пустым или без перевода
+# Перевод слово в слово как оригинал — не перевод, если в тексте есть буквы, которых нет в украинском алфавите.
+# Короткое (название, «Тампа», «$20») может совпадать законно — его не трогаем.
+SAME_TEXT_MIN = 60
+RU_ONLY = re.compile("[ыэъё]", re.I)
+REPORT_MAX = 10           # столько строк о сбоях перевода за проход пишем в журнал, остальные — в журнал сервера
 
 SYSTEM = """Ты — редактор-переводчик русскоязычного новостного сайта TutFlorida о жизни во Флориде (США).
 Переводишь материалы сайта с русского на украинский для украиноязычной версии сайта.
@@ -173,21 +185,42 @@ def _limit(model: type[Translatable], name: str) -> int | None:
     return getattr(model._meta.get_field(f"{name}_uk"), "max_length", None)
 
 
-def _apply(obj: Translatable, data: dict) -> bool:
-    """Записывает перевод; False — если ИИ вернул пустой перевод непустого поля."""
+class Untranslated(Exception):
+    """ИИ не дал перевода поля: пустой ответ, русский текст без изменений или сбой запроса."""
+
+    def __init__(self, field: str, reason: str):
+        super().__init__(f"поле {field}: {reason}")
+        self.field, self.reason = field, reason
+
+
+def _defect(source: str, value: str) -> str:
+    """Чем value не годится как перевод непустого source; пустая строка — годится."""
+    if not value.strip():
+        return "ИИ вернул пустой перевод"
+    if len(source) >= SAME_TEXT_MIN and RU_ONLY.search(source) and value.split() == source.split():
+        return "ИИ вернул русский текст без перевода"
+    return ""
+
+
+def _apply(obj: Translatable, data: dict) -> None:
+    """Записывает перевод. Непустое поле осталось без перевода — Untranslated, запись не меняется."""
+    values = {}
     for name in obj.TRANSLATED:
-        source, value = getattr(obj, name) or "", (data.get(name) or "").strip()
-        if source.strip() and not value:
-            return False
+        source, value = str(getattr(obj, name) or ""), str(data.get(name) or "").strip()
+        if not source.strip():
+            value = ""  # пустое поле остаётся пустым, даже если ИИ что-то в него дописал
+        elif why := _defect(source, value):
+            raise Untranslated(name, why)
         if (limit := _limit(type(obj), name)) and len(value) > limit:
             value = value[:limit].rstrip()
-        setattr(obj, f"{name}_uk", value)
+        values[f"{name}_uk"] = value
+    for field, value in values.items():
+        setattr(obj, field, value)
     obj.uk_hash = obj.source_hash()
-    obj.save(update_fields=[*(f"{n}_uk" for n in obj.TRANSLATED), "uk_hash"])
-    return True
+    obj.save(update_fields=[*values, "uk_hash"])
 
 
-def _ask(model: type[Translatable], payload, note: str, out_chars: int, *, fields=None, many=False):
+def _ask(model: type[Translatable], payload, note: str, out_chars: int, *, fields=None, many=False, nudge=""):
     import json
 
     from pipeline.ai import ask
@@ -195,7 +228,7 @@ def _ask(model: type[Translatable], payload, note: str, out_chars: int, *, field
 
     hint = f"Записи: {note}.\n" if note else ""
     shape = '{"items": [{"id": …, поля…}, …]}' if many else '{"id": …, поля…}'
-    user = (hint + f"Переведи на украинский поля каждой записи, id не меняй. Ответ — JSON {shape}.\n\n"
+    user = (hint + f"Переведи на украинский поля каждой записи, id не меняй. Ответ — JSON {shape}.{nudge}\n\n"
             + json.dumps(payload, ensure_ascii=False, indent=1))
     schema = _schema(model, batch=many) if fields is None else create_model(
         f"{model.__name__}UkPart", id=(int, ...), **{n: (str, Field(default="")) for n in fields})
@@ -218,35 +251,64 @@ def _chunks(text: str, size: int = CHUNK_CHARS) -> list[str]:
 
 
 def _translate_long(target: Target, obj: Translatable) -> dict:
-    """Запись с длинным полем (гайд, большая заметка): короткие поля одним запросом, длинные — кусками."""
+    """Запись отдельно от пачки (гайд, большая заметка): короткие поля одним запросом, длинные — кусками."""
     short = [n for n in obj.TRANSLATED if len(str(getattr(obj, n) or "")) <= CHUNK_CHARS]
     data = {}
-    if short:
+    if any(getattr(obj, n) for n in short):
         payload = {"id": obj.pk, **{n: getattr(obj, n) or "" for n in short}}
         data.update(_ask(target.model, payload, target.note, sum(len(v) for v in map(str, payload.values())),
                          fields=short).model_dump())
     for name in obj.TRANSLATED:
-        if name in short:
-            continue
-        pieces = [_translate_piece(target, obj, name, piece) for piece in _chunks(getattr(obj, name))]
-        data[name] = "\n\n".join(pieces)
+        if name not in short:
+            data[name] = _translate_field(target, obj, name)
     return data
 
 
-def _translate_piece(target: Target, obj: Translatable, name: str, piece: str, depth: int = 0) -> str:
-    """Один кусок длинного поля. Ответ обрезан (модель зациклилась) — делим кусок по абзацам пополам."""
+def _translate_field(target: Target, obj: Translatable, name: str) -> str:
+    """Одно поле отдельным запросом; длинное — кусками по абзацам."""
+    pieces = _chunks(str(getattr(obj, name)))
+    return "\n\n".join(
+        _translate_piece(target, obj, name, piece, f" (кусок {i} из {len(pieces)})" if len(pieces) > 1 else "")
+        for i, piece in enumerate(pieces, 1))
+
+
+def _fill(target: Target, obj: Translatable, data: dict) -> dict:
+    """Поля, которые ИИ в общем ответе не перевёл, запрашивает ещё раз — каждое отдельно."""
+    for name in obj.TRANSLATED:
+        source = str(getattr(obj, name) or "")
+        if source.strip() and (why := _defect(source, str(data.get(name) or ""))):
+            log.info("Перевод %s #%s, поле %s: %s — запрашиваю поле отдельно", _label(target.model), obj.pk, name, why)
+            data[name] = _translate_field(target, obj, name)
+    return data
+
+
+def _translate_piece(target: Target, obj: Translatable, name: str, piece: str, where: str = "",
+                     depth: int = 0) -> str:
+    """Один кусок поля. Ответ обрезан (модель зациклилась) — делим кусок по абзацам пополам.
+
+    Кусок вернулся пустым или по-русски — просим ещё раз; раньше такой кусок молча выпадал из перевода.
+    Перевода так и нет — Untranslated с названием поля: запись целиком остаётся ждать перевода.
+    """
     from pipeline.ai import AIError
 
-    try:
-        result = _ask(target.model, {"id": obj.pk, name: piece}, target.note, len(piece), fields=[name])
-        return getattr(result, name).strip()
-    except AIError as exc:
-        split = _halves(piece)
-        if "обрезан" not in str(exc) or depth >= SPLIT_DEPTH or split is None:
-            raise
-        (first, second), sep = split
-        log.info("Перевод %s #%s: кусок %s знаков обрезан, делю пополам", _label(target.model), obj.pk, len(piece))
-        return sep.join(_translate_piece(target, obj, name, half, depth + 1) for half in (first, second))
+    why = nudge = ""
+    for _ in range(PIECE_TRIES):
+        try:
+            result = _ask(target.model, {"id": obj.pk, name: piece}, target.note, len(piece), fields=[name], nudge=nudge)
+        except AIError as exc:
+            split = _halves(piece)
+            if "обрезан" not in str(exc) or depth >= SPLIT_DEPTH or split is None:
+                raise Untranslated(name, f"сбой запроса к ИИ — {exc}{where}") from exc
+            (first, second), sep = split
+            log.info("Перевод %s #%s: кусок %s знаков обрезан, делю пополам", _label(target.model), obj.pk, len(piece))
+            return sep.join(_translate_piece(target, obj, name, half, where, depth + 1) for half in (first, second))
+        value = getattr(result, name).strip()
+        if not (why := _defect(piece, value)):
+            return value
+        log.info("Перевод %s #%s, поле %s%s: %s", _label(target.model), obj.pk, name, where, why)
+        nudge = (f" В прошлом ответе поле {name} пришло пустым или без перевода —"
+                 " верни в нём украинский перевод всего текста.")
+    raise Untranslated(name, f"{why} и после повтора{where}")
 
 
 def _halves(text: str) -> tuple[tuple[str, str], str] | None:
@@ -266,20 +328,58 @@ def _halves(text: str) -> tuple[tuple[str, str], str] | None:
     return None
 
 
-def translate_objects(target: Target, objs: list[Translatable]) -> int:
-    """Переводит записи одной модели; возвращает число переведённых."""
+def _name(obj: Translatable) -> str:
+    title = " ".join(str(obj).split())
+    return f"{obj._meta.verbose_name} #{obj.pk} «{title[:60]}{'…' if len(title) > 60 else ''}»"
+
+
+def _ids(objs: list[Translatable], show: int = 5) -> str:
+    more = f" и ещё {len(objs) - show}" if len(objs) > show else ""
+    return f"{objs[0]._meta.verbose_name_plural} " + ", ".join(f"#{o.pk}" for o in objs[:show]) + more
+
+
+def translate_objects(target: Target, objs: list[Translatable],
+                      fail: Callable[[list[Translatable], str], None] | None = None) -> int:
+    """Переводит записи одной модели; возвращает число переведённых.
+
+    О записях, оставшихся без перевода, — fail(записи, причина) и строка в журнале сервера.
+    Сбой на одной записи не мешает остальным.
+    """
+    from pipeline.ai import AIError
+
+    def report(group: list[Translatable], why: str) -> None:
+        log.warning("Перевод не удался: %s — %s", _name(group[0]) if len(group) == 1 else _ids(group, len(group)), why)
+        if fail:
+            fail(group, why)
+
+    def one(obj: Translatable, data: dict | None = None) -> int:
+        """data — ответ ИИ на запись из пачки; None — запись запрашиваем отдельно."""
+        try:
+            _apply(obj, _fill(target, obj, _translate_long(target, obj) if data is None else data))
+        except Untranslated as exc:
+            report([obj], str(exc))
+        except AIError as exc:
+            report([obj], f"сбой запроса к ИИ: {exc}")
+        else:
+            return 1
+        return 0
+
     done = 0
     long_ = [o for o in objs if any(len(str(getattr(o, n) or "")) > CHUNK_CHARS for n in o.TRANSLATED)]
     for obj in long_:
-        done += _apply(obj, _translate_long(target, obj))
+        done += one(obj)
     for batch in _batches([o for o in objs if o not in long_]):
         many = len(batch) > 1
         source = [_payload(o) for o in batch]
-        result = _ask(target.model, source if many else source[0], target.note, sum(map(_length, batch)), many=many)
-        by_id = {o.pk: o for o in batch}
-        for item in (result.items if many else [result]):
-            if (obj := by_id.get(item.id)) and _apply(obj, item.model_dump()):
-                done += 1
+        try:
+            result = _ask(target.model, source if many else source[0], target.note, sum(map(_length, batch)), many=many)
+        except AIError as exc:
+            report(batch, f"сбой запроса к ИИ: {exc}")
+            continue
+        # Запись одна — ответ её, какой бы id ни вернул ИИ. В пачке ищем по id; пропущенную запросим отдельно.
+        answers = {item.id: item.model_dump() for item in result.items} if many else {batch[0].pk: result.model_dump()}
+        for obj in batch:
+            done += one(obj, answers.get(obj.pk))
     return done
 
 
@@ -291,28 +391,45 @@ def spent_today() -> Decimal:
 
 def translate_pending(say=print, *, models_: list[str] | None = None, limit: int | None = None,
                       budget: Decimal | None = None) -> int:
-    """Проход по всему, что ждёт перевода. Останавливается по limit записей или дневному бюджету на перевод."""
-    from pipeline.ai import AIError
+    """Проход по всему, что ждёт перевода. Останавливается по limit записей или дневному бюджету на перевод.
 
+    Всё, что ждало перевода и не переведено, названо в журнале: сбои — сразу, с id записи и полем,
+    записи, до которых не дошла очередь, — перед итоговой строкой.
+    """
     budget = Decimal(settings.AI_TRANSLATE_BUDGET_PER_DAY) if budget is None else budget
-    total = 0
-    for target, objs in pending(models_):
+    queue = pending(models_)
+    total, stop, failed, lines = 0, "", [], 0
+
+    def fail(group: list[Translatable], why: str) -> None:
+        nonlocal lines
+        failed.extend(group)
+        lines += 1
+        if lines <= REPORT_MAX:
+            say(f"Перевод не удался: {_name(group[0]) if len(group) == 1 else _ids(group)} — {why}")
+
+    for target, objs in queue:
         if limit is not None:
             objs = objs[: max(0, limit - total)]
         if not objs:
             break
-        if spent_today() >= budget:
-            say(f"Перевод: дневной бюджет ${budget} исчерпан, продолжу в следующий раз")
-            break
         for chunk in _batches(objs):
             if spent_today() >= budget:
+                stop = f"дневной бюджет ${budget} исчерпан, продолжу в следующий раз"
                 break
-            try:
-                total += translate_objects(target, chunk)
-            except AIError as exc:
-                say(f"Перевод {target.model._meta.verbose_name_plural}: сбой — {exc}")
-                log.warning("Сбой перевода %s: %s", _label(target.model), exc)
-    say(f"Перевод на украинский: переведено записей {total}, потрачено сегодня ${spent_today()}")
+            total += translate_objects(target, chunk, fail)
+        if stop:
+            break
+    if lines > REPORT_MAX:
+        say(f"Перевод не удался и у других записей (сбоев за проход: {lines}) — причины в журнале сервера")
+    # _apply ставит uk_hash прямо этим объектам: кто всё ещё устарел и не в failed — до того не дошла очередь.
+    tried = {(type(o), o.pk) for o in failed}
+    left = [[o for o in objs if o.uk_outdated and (type(o), o.pk) not in tried] for _, objs in queue]
+    if left := [group for group in left if group]:
+        stop = stop or (f"лимит записей за запуск — {limit}" if limit is not None else "очередь не дошла")
+        say(f"Перевод: {stop}. Без перевода остались {'; '.join(map(_ids, left))}")
+    waiting = sum(len(objs) for _, objs in queue)
+    say(f"Перевод на украинский: переведено записей {total} из {waiting}, "
+        + (f"не удалось {len(failed)}, " if failed else "") + f"потрачено сегодня ${spent_today()}")
     return total
 
 
