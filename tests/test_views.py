@@ -124,6 +124,71 @@ def test_top_banner_markup_survives_ad_blockers_and_sits_after_lead(client, arti
     assert other.count("Ярмарка") == 1 and "promo-top--lead" not in other
 
 
+@pytest.fixture
+def home_memo():
+    from guides.models import Guide
+
+    return Guide.objects.create(
+        slug="memo-dentist", title="Меняю стоматолога во Флориде", teaser="Снимки и план лечения",
+        section="health", status=Guide.Status.PUBLISHED, published_at=timezone.now(), human_reviewed=True,
+        author_name="MD Dental", author_about="стоматологическая клиника", on_home=True,
+    )
+
+
+def test_top_banner_beside_home_memo_on_wide_screen(client, article, home_memo):
+    """Памятка + баннер top: на широком экране один ряд (баннер справа от памятки), на узком —
+    баннер после главной новости. Нижний блок (после калькулятора) уходит: в разметке два блока,
+    и CSS оставляет видимым ровно один."""
+    AdBanner.objects.create(advertiser="Lucky Lady Bloom", slot="top", headline="Цветы", url="https://example.com",
+                            region=Region.objects.get(slug="orlando"))
+    html = client.get("/").content.decode()
+    assert html.count("Цветы") == 2 and "promo-top--inline" not in html
+    assert "{#" not in html  # многострочный {# #} Django печатает как текст
+    assert html.index("promo-top--lead") < html.index('class="digest"') < html.index("memo-row--promo")
+    assert html.index('class="memo-card"') < html.index('class="promo-beside"') < html.index('class="vc-banner"')
+    row = html.split('class="memo-row memo-row--promo"', 1)[1].split('class="vc-banner"', 1)[0]
+    assert "Реклама · Lucky Lady Bloom" in row and "Цветы" in row
+    for blocked in ('class="ad-', "ad__", "ad-card", "/media/ads/"):
+        assert blocked not in row
+
+    # Регион, тема и заметка — как раньше: памятки там нет, ряда тоже.
+    region = client.get("/region/orlando/").content.decode()
+    assert "Цветы" in region and 'class="promo-top' in region
+    assert "promo-beside" not in region
+    assert "memo-row" not in region
+    topic = client.get("/topic/safety/").content.decode()
+    assert "Цветы" in topic and "promo-beside" not in topic and "memo-row" not in topic
+    other = client.get(article.get_absolute_url()).content.decode()  # заметка из Майами: баннера Орландо нет
+    assert "Цветы" not in other and "promo-beside" not in other
+
+
+def test_memo_row_css_rules_are_not_swallowed_by_comments():
+    """«*/» в тексте комментария (например, «promo*/memo*») закрывает его раньше и съедает следующее правило."""
+    from pathlib import Path
+
+    css = re.sub(r"/\*.*?\*/", "", (Path(__file__).parent.parent / "static/css/site.css").read_text(), flags=re.S)
+    assert "*/" not in css and css.count("{") == css.count("}")
+    assert re.search(r"(^|\})\s*\.memo-row \{ margin-top: 32px; \}", css)
+    assert re.search(r"(^|\})\s*\.promo-beside \{ display: none; \}", css)
+
+
+def test_home_memo_full_width_without_top_banner(client, article, home_memo):
+    html = client.get("/").content.decode()
+    assert 'class="memo-row"' in html and "memo-row--promo" not in html and "promo-beside" not in html
+    # баннер для другого места (sidebar) или выключенный ряд не собирает
+    AdBanner.objects.create(advertiser="Off", slot="top", headline="Выключен", url="https://example.com", is_active=False)
+    AdBanner.objects.create(advertiser="Side", slot="sidebar", headline="Сбоку", url="https://example.com")
+    html = client.get("/").content.decode()
+    assert "memo-row--promo" not in html and "promo-beside" not in html and "Выключен" not in html
+
+
+def test_top_banner_stays_below_without_home_memo(client, article):
+    AdBanner.objects.create(advertiser="Lucky Lady Bloom", slot="top", headline="Цветы", url="https://example.com")
+    html = client.get("/").content.decode()
+    assert "memo-row" not in html and "promo-beside" not in html
+    assert html.count("Цветы") == 2 and html.index("promo-top--lead") < html.index("promo-top--inline")
+
+
 def test_admin_review_queue_publish_button(client, article):
     article.status = Article.Status.REVIEW
     article.review_reason = "Чувствительная тема"
