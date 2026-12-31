@@ -9,7 +9,7 @@ sponsor: Lucky Lady Bloom | https://luckyladybloom.com/
 sponsor_about: флористическая студия из Орландо: букеты ручной сборки и доставка собственным курьером
 sponsor_contact: https://luckyladybloom.com/bouquets/?utm_source=tutflorida&utm_medium=referral&utm_campaign=flowers_guide
 sponsor_details: Доставка по Орландо и окрестностям с понедельника по субботу · телефон (407) 687-6997
-cover_credit: Фото: Freepik (иллюстративное)
+cover_credit: Фото: Lucky Lady Bloom
 source: Society of American Florists | https://safnow.org/aboutflowers/holidays-occasions/valentines-day/valentines-day-floral-statistics/ | Valentine’s Day Floral Statistics
 source: National Retail Federation | https://nrf.com/media-center/press-releases/mother-s-day-spending-expected-to-hit-record-38-billion | Mother’s Day Spending Expected to Hit Record $38 Billion
 source: National Retail Federation | https://nrf.com/media-center/press-releases/valentine-s-day-spending-expected-to-reach-new-records | Valentine’s Day Spending Expected to Reach New Records
