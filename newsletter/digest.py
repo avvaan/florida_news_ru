@@ -134,7 +134,7 @@ def collect(kind: str = DAILY, now: datetime | None = None) -> Content:
     )[:3]
     if weekly or weekday in EVENT_DAYS:
         until = today + timedelta(days=21 if weekly else 7)
-        content.events = list(Event.objects.upcoming().filter(starts_on__lte=until).select_related("region")[:40])
+        content.events = list(Event.objects.upcoming(today).filter(starts_on__lte=until).select_related("region")[:40])
     if weekly or weekday in GUIDE_DAYS:
         content.guide = Guide.objects.of_the_day(today)
     if weekly or weekday in LOCAL_DAYS:
