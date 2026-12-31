@@ -224,3 +224,243 @@ def test_manual_publish_translates_in_background(monkeypatch, admin_client, arti
     admin_client.post("/admin/news/article/", {"action": "action_publish", "_selected_action": [article.pk]})
     article.refresh_from_db()
     assert article.status == Article.Status.PUBLISHED and calls == [{"limit": 20}]
+
+
+# --- Длинная заметка с фото в тексте: перевод не должен пропадать молча -------------------------------------------
+
+PHOTO_IDS = [60, 61, 62, 63, 64, 65, 66, 67, 69, 70, 71]
+
+
+@pytest.fixture
+def long_article():
+    """Как заметка-лонгрид: около 20 тысяч знаков, 68 абзацев, 11 врезок [[photo:…]], «что это значит» пусто."""
+    paras, photos = [], iter(PHOTO_IDS)
+    for i in range(57):
+        if i % 4 == 0:
+            paras.append(f"## Раздел {i // 4}")
+        else:
+            paras.append(f"Абзац {i}: " + "ураганы и наводнения во Флориде, хроника наблюдений. " * 8)
+        if i % 5 == 2:
+            paras.append(f"[[photo:{next(photos)}|Подпись к фото после абзаца {i}]]")
+    body = "\n\n".join(paras)
+    assert len(paras) == 68 and body.count("[[photo:") == 11 and 15_000 < len(body) < 25_000
+    return Article.objects.create(
+        title="Ураганы и наводнения во Флориде: 175 лет наблюдений", teaser="Как наблюдали за ураганами с XIX века",
+        body=body, for_you="", topic=Topic.objects.get(slug="weather"), status=Article.Status.PUBLISHED,
+        published_at=timezone.now() - timezone.timedelta(days=20), keep_indexed=True,
+    )
+
+
+class PickyTranslator(FakeTranslator):
+    """ИИ с изъяном: bad(поле, текст, номер попытки) → что вернуть вместо перевода этого поля (None — перевести)."""
+
+    def __init__(self, bad):
+        super().__init__()
+        self.bad, self.tries, self.prompts = bad, {}, []
+
+    def __call__(self, *, output, user, **kw):
+        import json
+
+        self.prompts.append(user)
+        result = super().__call__(output=output, user=user, **kw)
+        payload = json.loads(user.rsplit("\n\n", 1)[1])
+        sources = {d["id"]: d for d in (payload if isinstance(payload, list) else [payload])}
+        for item in getattr(result, "items", [result]):
+            for name, source in sources[item.id].items():
+                if name == "id" or not source:
+                    continue
+                attempt = self.tries[name, source] = self.tries.get((name, source), 0) + 1
+                if (value := self.bad(name, source, attempt)) is not None:
+                    setattr(item, name, value)
+        return result
+
+
+def photo_ids(text):
+    import re
+
+    return [int(n) for n in re.findall(r"\[\[photo:(\d+)\|", text)]
+
+
+def run_translation(**kw):
+    said = []
+    done = tr.translate_pending(said.append, models_=["article"], budget=Decimal("5"), **kw)
+    return done, said
+
+
+@pytest.mark.translation
+def test_long_article_with_inline_photos_is_translated_whole(monkeypatch, long_article):
+    fake = FakeTranslator()
+    monkeypatch.setattr("pipeline.ai.ask", fake)
+    data = tr._translate_long(tr.Target(Article, Article.objects.all), long_article)
+    assert data["title"].startswith("UK:") and data["for_you"] == ""
+    assert len(data["body"].split("\n\n")) == 68 and photo_ids(data["body"]) == PHOTO_IDS
+
+    fake.calls = 0
+    done, said = run_translation()
+    long_article.refresh_from_db()
+    assert done == 1 and not long_article.uk_outdated
+    assert long_article.title_uk.startswith("UK:") and long_article.for_you_uk == ""
+    assert len(long_article.body_uk.split("\n\n")) == 68 and photo_ids(long_article.body_uk) == PHOTO_IDS
+    assert fake.calls > 5  # заголовок с анонсом и тело кусками
+    assert said == ["Перевод на украинский: переведено записей 1 из 1, потрачено сегодня $0"]
+
+
+@pytest.mark.translation
+def test_empty_piece_of_long_text_is_asked_again_not_dropped(monkeypatch, long_article):
+    """ИИ вернул пустой кусок длинного текста: раньше кусок молча выпадал из перевода (с ним и фото),
+    а запись считалась переведённой. Теперь кусок запрашивается ещё раз."""
+    fake = PickyTranslator(lambda name, source, attempt:
+                           "" if name == "body" and "[[photo:63|" in source and attempt == 1 else None)
+    monkeypatch.setattr("pipeline.ai.ask", fake)
+    done, said = run_translation()
+    long_article.refresh_from_db()
+    assert done == 1 and not long_article.uk_outdated
+    assert len(long_article.body_uk.split("\n\n")) == 68 and photo_ids(long_article.body_uk) == PHOTO_IDS
+    assert sum("пришло пустым" in prompt for prompt in fake.prompts) == 1  # повторный запрос говорит, что не так
+    assert len(said) == 1  # получилось со второго раза — в журнале только итог
+
+
+@pytest.mark.translation
+def test_untranslated_piece_keeps_record_pending_and_is_reported(monkeypatch, long_article, article):
+    """Кусок так и не перевёлся: запись остаётся ждать перевода целиком, а в журнале прохода — id и поле."""
+    fake = PickyTranslator(lambda name, source, attempt: "" if name == "body" and "[[photo:63|" in source else None)
+    monkeypatch.setattr("pipeline.ai.ask", fake)
+    done, said = run_translation()
+    long_article.refresh_from_db()
+    article.refresh_from_db()
+    assert done == 1 and not article.uk_outdated  # соседняя заметка переведена
+    assert long_article.uk_outdated and long_article.title_uk == "" and long_article.body_uk == ""
+    report = next(line for line in said if "не удался" in line)
+    assert f"заметка #{long_article.pk} " in report and "поле body" in report and "пустой перевод" in report
+    assert "кусок" in report
+    assert said[-1].startswith("Перевод на украинский: переведено записей 1 из 2, не удалось 1,")
+
+
+@pytest.mark.translation
+@pytest.mark.parametrize("field", ["title", "teaser"])
+def test_empty_short_field_is_asked_separately(monkeypatch, long_article, field):
+    """Пустой заголовок или анонс в общем ответе — поле запрашивается отдельно; раньше _apply молча отклонял запись."""
+    fake = PickyTranslator(lambda name, source, attempt: "" if name == field and attempt == 1 else None)
+    monkeypatch.setattr("pipeline.ai.ask", fake)
+    done, said = run_translation()
+    long_article.refresh_from_db()
+    assert done == 1 and getattr(long_article, f"{field}_uk") == f"UK:{getattr(long_article, field)}"
+    assert photo_ids(long_article.body_uk) == PHOTO_IDS and len(said) == 1
+
+    # Поле не перевелось и отдельно — запись не записана, в журнале названо поле.
+    long_article.uk_hash = ""
+    long_article.save()
+    monkeypatch.setattr("pipeline.ai.ask", PickyTranslator(lambda name, source, attempt: "" if name == field else None))
+    done, said = run_translation()
+    long_article.refresh_from_db()
+    assert done == 0 and long_article.uk_outdated
+    assert f"заметка #{long_article.pk} " in said[0] and f"поле {field}" in said[0]
+
+
+@pytest.mark.translation
+def test_record_missing_from_batch_answer_is_asked_alone(monkeypatch, article):
+    """ИИ вернул в пачке не все записи (или сменил id): пропущенная запрашивается отдельно, а не теряется."""
+    other = Article.objects.create(title="Вторая заметка", teaser="Анонс", body="Текст второй.", topic=article.topic,
+                                   status=Article.Status.PUBLISHED, published_at=timezone.now())
+    fake = FakeTranslator()
+
+    def forgetful(*, output, **kw):
+        result = fake(output=output, **kw)
+        if hasattr(result, "items"):
+            result.items = [item for item in result.items if item.id != other.pk]
+        return result
+
+    monkeypatch.setattr("pipeline.ai.ask", forgetful)
+    done, said = run_translation()
+    other.refresh_from_db()
+    assert done == 2 and other.title_uk == "UK:Вторая заметка" and fake.calls == 2 and len(said) == 1
+
+
+@pytest.mark.translation
+def test_russian_text_returned_as_is_is_not_a_translation(monkeypatch, article):
+    """ИИ вернул русский текст слово в слово — это не перевод: в украинские поля он не попадает."""
+    article.body = "Вторые сутки шторм: власти объявили эвакуацию прибрежных районов, въезд на острова закрыт."
+    article.save()
+    fake = PickyTranslator(lambda name, source, attempt: source if name == "body" else None)
+    monkeypatch.setattr("pipeline.ai.ask", fake)
+    done, said = run_translation()
+    article.refresh_from_db()
+    assert done == 0 and article.body_uk == "" and article.uk_outdated
+    assert f"заметка #{article.pk} " in said[0] and "поле body" in said[0] and "без перевода" in said[0]
+    # Короткое и без русских букв (название, «Тампа») может совпадать с оригиналом — это не ошибка.
+    assert not tr._defect("Тампа", "Тампа") and not tr._defect("Step Up For Students " * 5, "Step Up For Students " * 5)
+
+
+@pytest.mark.translation
+def test_ai_failure_on_one_record_is_reported_and_spares_the_rest(monkeypatch, long_article, article):
+    import json
+
+    from pipeline.ai import AIError
+
+    fake = FakeTranslator()
+
+    def flaky(**kw):
+        payload = json.loads(kw["user"].rsplit("\n\n", 1)[1])
+        if isinstance(payload, dict) and "[[photo:63|" in payload.get("body", ""):
+            raise AIError("Ответ заблокирован фильтром содержимого")
+        return fake(**kw)
+
+    monkeypatch.setattr("pipeline.ai.ask", flaky)
+    done, said = run_translation()
+    article.refresh_from_db()
+    assert done == 1 and not article.uk_outdated
+    assert f"заметка #{long_article.pk} " in said[0] and "поле body" in said[0] and "фильтром" in said[0]
+
+
+@pytest.mark.translation
+def test_records_left_by_budget_or_limit_are_named(monkeypatch, long_article, article):
+    monkeypatch.setattr("pipeline.ai.ask", FakeTranslator())
+    said = []
+    assert tr.translate_pending(said.append, models_=["article"], budget=Decimal("0")) == 0
+    assert "бюджет" in said[0] and f"#{article.pk}" in said[0] and f"#{long_article.pk}" in said[0]
+    assert said[-1].startswith("Перевод на украинский: переведено записей 0 из 2,")
+
+    done, said = run_translation(limit=1)  # перевод идёт от новых к старым: старая длинная осталась ждать
+    assert done == 1 and "лимит" in said[0] and f"#{long_article.pk}" in said[0] and f"#{article.pk}" not in said[0]
+
+
+def test_batches_keep_every_record_once_and_in_order():
+    """Нарезка очереди: длинная запись идёт отдельной пачкой, никто не теряется и порядок не меняется."""
+    sizes = [900, 2500, 20_400, 300, 7900, 200, *[100] * 45]
+    objs = [Article(pk=i, title="т", body="б" * size) for i, size in enumerate(sizes, 1)]
+    batches = list(tr._batches(objs))
+    assert [o.pk for batch in batches for o in batch] == list(range(1, len(sizes) + 1))
+    assert [objs[2]] in batches and all(len(batch) <= tr.BATCH_SIZE for batch in batches)
+
+
+@pytest.mark.translation
+def test_many_failures_do_not_flood_the_journal(monkeypatch, article):
+    from pipeline.ai import AIError
+
+    for i in range(tr.REPORT_MAX + 3):  # длинные: каждая переводится отдельно — отдельная строка о сбое
+        Article.objects.create(title=f"Заметка {i}", teaser="Анонс", body="Текст. " * 1100, topic=article.topic,
+                               status=Article.Status.PUBLISHED, published_at=timezone.now())
+
+    def down(**kw):
+        raise AIError("APIConnectionError: Connection error.")
+
+    monkeypatch.setattr("pipeline.ai.ask", down)
+    done, said = run_translation()
+    assert done == 0 and len(said) == tr.REPORT_MAX + 2
+    assert "журнале сервера" in said[-2] and "не удалось 14," in said[-1]
+
+
+@pytest.mark.translation
+def test_empty_source_field_stays_empty(monkeypatch, article):
+    """«Что это значит для вас» пусто — ИИ не должен сочинить его в украинской версии."""
+    fake = FakeTranslator()
+
+    def inventive(*, output, **kw):
+        result = fake(output=output, **kw)
+        result.for_you = "Вигадка"
+        return result
+
+    monkeypatch.setattr("pipeline.ai.ask", inventive)
+    assert run_translation()[0] == 1
+    article.refresh_from_db()
+    assert article.for_you_uk == "" and article.title_uk.startswith("UK:")
