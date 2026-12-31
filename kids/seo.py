@@ -80,9 +80,12 @@ def absolute(path: str) -> str:
 
 
 def club_schema(club: Club, *, full: bool = False) -> dict:
-    """EducationalOrganization + LocalBusiness (у очных занятий с городом). Без оценок и отзывов."""
-    types = ["EducationalOrganization", "LocalBusiness"] if club.has_offline and club.city_id else \
-        ["EducationalOrganization"]
+    """EducationalOrganization + LocalBusiness (у очных занятий с адресом). Без оценок и отзывов.
+
+    LocalBusiness Google принимает только с адресом (улица и дом): кружок, у которого известен один город,
+    остаётся EducationalOrganization — как записи справочника без адреса (news_extras.business_type)."""
+    types = ["EducationalOrganization", "LocalBusiness"] if club.has_offline and club.city_id and club.address \
+        else ["EducationalOrganization"]
     data = {"@type": types, "name": club.name, "url": absolute(club.get_absolute_url())}
     if text := club.loc("description"):
         data["description"] = text

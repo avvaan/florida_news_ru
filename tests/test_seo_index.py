@@ -616,3 +616,31 @@ def test_missing_author_photo_falls_back_to_placeholder(client, settings, tmp_pa
         html = client.get(page).content.decode()
         assert "/static/img/author.svg" in html and author.photo.url not in html, page
     assert "image" not in jsonld(client.get(url).content.decode())["Person"]
+
+
+def test_local_business_markup_needs_a_street_address_in_every_catalog():
+    """«Детям», «Где поесть», «Живая музыка»: то же правило, что в справочнике, — LocalBusiness и его подтипы
+    только с адресом (улица и дом); где известен один город — тип без требований к адресу."""
+    from food import seo as food_seo
+    from kids import seo as kids_seo
+    from livemusic import seo as music_seo
+
+    from .test_food import make as make_restaurant
+    from .test_kids import make as make_club
+    from .test_livemusic import make as make_venue
+
+    club = kids_seo.club_schema(make_club("Шахматы с адресом", address="1 Main St, Orlando, FL 32801"))
+    roaming = kids_seo.club_schema(make_club("Шахматы без адреса"))
+    assert club["@type"] == ["EducationalOrganization", "LocalBusiness"] and club["address"]["streetAddress"]
+    assert roaming["@type"] == ["EducationalOrganization"] and "streetAddress" not in roaming["address"]
+
+    cafe = food_seo.restaurant_schema(make_restaurant("Кафе с адресом", address="2 Main St, Orlando, FL 32801"))
+    popup = food_seo.restaurant_schema(make_restaurant("Кафе без адреса", price="2"))
+    assert cafe["@type"] != "Organization" and cafe["address"]["streetAddress"]
+    assert popup["@type"] == "Organization" and popup["address"]["addressLocality"]
+    # свойства ресторана и места у Organization не выводим: валидатор считает их ошибкой
+    assert not {"servesCuisine", "priceRange", "geo"} & set(popup)
+
+    bar = music_seo.venue_schema(make_venue("Бар с адресом", address="3 Main St, Orlando, FL 32801"))
+    nomad = music_seo.venue_schema(make_venue("Бар без адреса"))
+    assert bar["@type"] != "Organization" and nomad["@type"] == "Organization" and "geo" not in nomad
