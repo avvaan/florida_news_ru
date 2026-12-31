@@ -1,7 +1,5 @@
 {% load news_extras %}{# hreflang: русская и украинская версии страницы. obj — материал с переводом; без перевода украинскую версию не объявляем. ru_only=True — на странице чужой непереводимый текст (посты читателей): украинскую версию не объявляем. Страница только на одном языке (core.i18n.only_language) — другой язык не объявляем #}
-  {# Страницы 2+ списков закрыты noindex, а lang_urls ведут на первую страницу: пара «не та же страница» Google путает — не объявляем #}
-  {% if page_obj.number > 1 %}{% else %}
-  {% if lang_urls.ru %}<link rel="alternate" hreflang="ru" href="{{ lang_urls.ru|absolute }}">{% endif %}
-  {% if lang_urls.uk and not ru_only %}{% if not obj or obj.has_uk %}<link rel="alternate" hreflang="uk" href="{{ lang_urls.uk|absolute }}">{% endif %}{% endif %}
-  {% if lang_urls.ru %}<link rel="alternate" hreflang="x-default" href="{{ lang_urls.ru|absolute }}">{% endif %}
-  {% endif %}
+  {# lang_urls — адреса без параметров; у страниц 2+ списка пара — та же страница на другом языке, поэтому дописываем ?page=N (иначе hreflang вёл на первую страницу при canonical на вторую) #}
+  {% if lang_urls.ru %}<link rel="alternate" hreflang="ru" href="{{ lang_urls.ru|absolute }}{% if page_obj.number > 1 %}?page={{ page_obj.number }}{% endif %}">{% endif %}
+  {% if lang_urls.uk and not ru_only %}{% if not obj or obj.has_uk %}<link rel="alternate" hreflang="uk" href="{{ lang_urls.uk|absolute }}{% if page_obj.number > 1 %}?page={{ page_obj.number }}{% endif %}">{% endif %}{% endif %}
+  {% if lang_urls.ru %}<link rel="alternate" hreflang="x-default" href="{{ lang_urls.ru|absolute }}{% if page_obj.number > 1 %}?page={{ page_obj.number }}{% endif %}">{% endif %}

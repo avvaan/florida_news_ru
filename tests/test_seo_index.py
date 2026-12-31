@@ -46,6 +46,7 @@ def head(client, url) -> dict:
         "title": find(r"<title>([^<]*)</title>"),
         "description": find(r'<meta name="description" content="([^"]*)"'),
         "hreflang": dict(re.findall(r'<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"', html)),
+        "og_url": find(r'<meta property="og:url" content="([^"]*)"').replace("&amp;", "&"),
     }
 
 
@@ -63,7 +64,7 @@ def test_region_topic_filter_is_noindex_with_its_own_canonical(client):
     page = head(client, "/?region=tampa&topic=weather")
     assert page["robots"] == "noindex, follow"
     # раньше canonical вёл на главную: Google получал «эта страница — копия главной» при другом содержании
-    assert page["canonical"] == "http://localhost:8000/?region=tampa&topic=weather"
+    assert page["canonical"] == page["og_url"] == "http://localhost:8000/?region=tampa&topic=weather"
     assert page["hreflang"] == {}
     assert "<h1" in page["html"] and "Погода и ураганы в Тампе</h1>" in page["html"]
     assert page["title"].startswith("Погода и ураганы в Тампе")
@@ -104,7 +105,12 @@ def test_second_page_of_a_feed_is_noindex_with_page_in_title_and_canonical(clien
     assert second["canonical"] == "http://localhost:8000/region/tampa/?page=2"
     assert "страница 2" in second["title"] and second["title"] != first["title"]
     assert second["description"].endswith("Страница 2.") and second["description"] != first["description"]
-    assert second["hreflang"] == {}  # hreflang вёл на первую страницу — «пара» с другим содержанием
+    # hreflang и og:url вели на первую страницу при canonical на вторую — теперь везде один и тот же ?page=2
+    assert second["hreflang"] == {"ru": "http://localhost:8000/region/tampa/?page=2",
+                                  "uk": "http://localhost:8000/uk/region/tampa/?page=2",
+                                  "x-default": "http://localhost:8000/region/tampa/?page=2"}
+    assert second["og_url"] == second["canonical"]
+    assert first["og_url"] == first["canonical"] and "page" not in first["hreflang"]["uk"]
     home = head(client, "/?page=2")
     assert home["robots"] == "noindex, follow" and home["canonical"] == "http://localhost:8000/?page=2"
     topic = head(client, "/topic/weather/?page=2")
@@ -116,7 +122,8 @@ def test_second_page_in_ukrainian(client):
         article(f"Новость {n}", minutes=n)
     page = head(client, "/uk/region/tampa/?page=2")
     assert page["robots"] == "noindex, follow" and "сторінка 2" in page["title"]
-    assert page["canonical"] == "http://localhost:8000/uk/region/tampa/?page=2"
+    assert page["canonical"] == page["og_url"] == page["hreflang"]["uk"] == "http://localhost:8000/uk/region/tampa/?page=2"
+    assert page["hreflang"]["ru"] == page["hreflang"]["x-default"] == "http://localhost:8000/region/tampa/?page=2"
 
 
 # --- теги ---------------------------------------------------------------------------------------------------
@@ -156,7 +163,8 @@ def test_tag_second_page_canonical_is_itself(client):
         article(f"Заметка {n}", minutes=n).tags.add(tag)
     page = head(client, f"{tag.get_absolute_url()}?page=2")
     assert page["robots"] == "noindex, follow"
-    assert page["canonical"] == f"http://localhost:8000{tag.get_absolute_url()}?page=2"
+    assert page["canonical"] == page["og_url"] == f"http://localhost:8000{tag.get_absolute_url()}?page=2"
+    assert page["hreflang"]["ru"] == page["canonical"]
 
 
 # --- sitemap ------------------------------------------------------------------------------------------------
@@ -379,8 +387,9 @@ def test_pager_links_keep_filters_and_first_page_has_clean_address(client):
     filtered = client.get("/?region=tampa&topic=weather").content.decode()
     pager = re.search(r'<nav class="pager".*?</nav>', filtered, re.S).group(0)
     assert 'href="/?region=tampa&amp;topic=weather&amp;page=2" rel="next"' in pager
-    assert head(client, "/?region=tampa&topic=weather&page=2")["canonical"] == (
-        "http://localhost:8000/?region=tampa&topic=weather&page=2")
+    second = head(client, "/?region=tampa&topic=weather&page=2&utm_source=tg")
+    assert second["canonical"] == second["og_url"] == "http://localhost:8000/?region=tampa&topic=weather&page=2"
+    assert second["hreflang"] == {}  # фильтр закрыт noindex — пары на другом языке не объявляем
 
 
 def test_ukrainian_tag_page_without_translation_is_noindex(client):

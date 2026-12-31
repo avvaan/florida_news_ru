@@ -209,6 +209,9 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
         "urgent": urgent_strip(),
         "ads": ads_for(region),
         "is_filter": is_filter,
+        # Адрес варианта «тема в регионе» для canonical и og:url: только свои параметры, без меток вроде utm.
+        "filter_url": (f"{reverse('news:home')}?region={region.slug}&topic={topic.slug}"
+                       + (f"&page={page.number}" if page.number > 1 else "")) if is_filter else "",
         "is_home": region is None and topic is None and first_page,
         "ask_buttons": ask_buttons() if region is None and topic is None and first_page else [],
         # Лента раздела для <link rel="alternate"> в шапке (у общей ленты своя строка в base.html).
