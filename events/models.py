@@ -1,7 +1,7 @@
 """Афиша: события, которые присылают организаторы. ИИ проверяет заявку и сам публикует или отклоняет."""
 
 import uuid
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.db import models
 from django.urls import reverse
@@ -22,8 +22,9 @@ class EventQuerySet(models.QuerySet):
     def published(self):
         return self.filter(status=Event.Status.APPROVED)
 
-    def upcoming(self):
-        today = timezone.localdate()
+    def upcoming(self, on: date | None = None):
+        """Будущие и идущие события. on — день, от которого считать (по умолчанию сегодня во Флориде)."""
+        today = on or timezone.localdate()
         return (self.published()
                 .filter(models.Q(ends_on__gte=today) | models.Q(ends_on=None, starts_on__gte=today))
                 .order_by("starts_on", models.F("starts_at").asc(nulls_first=True), "title"))
