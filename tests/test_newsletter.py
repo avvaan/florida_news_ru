@@ -3,6 +3,7 @@
 import time
 from datetime import datetime, timedelta
 from io import StringIO
+from unittest import mock
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -56,6 +57,14 @@ def three_articles():
 
 def html_of(message) -> str:
     return message.alternatives[0][0]
+
+
+def collect_at(kind, now):
+    """Выпуск, собранный в момент now, — часы сайта стоят на том же моменте, как при настоящей отправке.
+    Афиша (Event.objects.upcoming) и заметки (Article.objects.published) отсчитываются от timezone.now(),
+    а не от переданного now: без подмены часов тест с зашитой датой зависел бы от календаря."""
+    with mock.patch("django.utils.timezone.now", return_value=now):
+        return digest.collect(kind, now)
 
 
 # --- Подписка с городом ----------------------------------------------------------
@@ -208,8 +217,8 @@ def test_weekday_blocks_weekly_edition_and_window():
     Event.objects.create(title="Тільки українською", starts_on=thursday.date() + timedelta(days=1), city="Тампа",
                          slug="uk-only", language="uk", **common)
     wednesday = thursday - timedelta(days=1)
-    assert digest.collect(DAILY, wednesday).events == []  # в среду афиши нет
-    content = digest.collect(DAILY, thursday)
+    assert collect_at(DAILY, wednesday).events == []  # в среду афиши нет
+    content = collect_at(DAILY, thursday)
     ru = [e.title for e in digest.build(region("orlando"), content, "ru").events]
     uk = [e.title for e in digest.build(None, content, "uk").events]
     assert ru[0] == "Концерт в Орландо" and len(ru) <= 3  # сначала события в городе подписчика
@@ -217,15 +226,15 @@ def test_weekday_blocks_weekly_edition_and_window():
     assert "Через две недели" not in [e.title for e in content.events]  # утренний выпуск — на неделю вперёд
     # Недельный выпуск: афиша на три недели и заметки за семь дней — в любой день.
     old = make_article("Новость пятидневной давности", published_at=wednesday - timedelta(days=5))
-    weekly = digest.collect(WEEKLY, wednesday)
+    weekly = collect_at(WEEKLY, wednesday)
     assert weekly.articles == [old] and weekly.worth_sending
     assert "Через две недели" in [e.title for e in weekly.events]
-    assert not digest.collect(DAILY, wednesday).articles
+    assert not collect_at(DAILY, wednesday).articles
 
     # Окно утреннего выпуска — с прошлого выпуска: заметка, вышедшая после него 30 часов назад, не теряется.
     Mailing.objects.create(kind=DAILY, sent=5, created_at=thursday - timedelta(hours=31))
     article = make_article("Между выпусками", published_at=thursday - timedelta(hours=30))
-    assert digest.collect(DAILY, thursday).articles == [article]
+    assert collect_at(DAILY, thursday).articles == [article]
 
 
 # --- Отправка ---------------------------------------------------------------------
