@@ -471,28 +471,42 @@ def test_translation_identical_to_the_original_is_not_a_translation(client):
 
 # --- e-mail и защита Cloudflare --------------------------------------------------------------------------------
 
-def test_email_links_are_shielded_from_cloudflare_obfuscation():
+def test_whole_page_is_shielded_from_cloudflare_email_obfuscation(client):
     """Cloudflare (Email Obfuscation) подменяет адреса почты ссылкой /cdn-cgi/l/email-protection, которая отдаёт
-    404, — и такая «битая» ссылка стояла в подвале каждой страницы. Внутри <!--email_off--> он адрес не трогает."""
+    404. Внутри <!--email_off--> он адрес не трогает. Обёртка одна, на всё содержимое страницы: так закрыты и
+    ссылки mailto: в шаблонах, и адреса, написанные прямо в текстах из базы (гайды, новости, карточки)."""
+    item = article("Заметка с почтой в тексте")
+    Article.objects.filter(pk=item.pk).update(body=f"Жалобы принимают по адресу help@agency.example. {LONG}")
+    for url in ("/", item.get_absolute_url(), f"/uk{item.get_absolute_url()}", "/about/", "/guides/"):
+        html = client.get(url).content.decode()
+        assert html.count("<!--email_off-->") == 1 and html.count("<!--/email_off-->") == 1, url
+        opened, closed = html.index("<!--email_off-->"), html.index("<!--/email_off-->")
+        assert html.index("<body") < opened < html.index("<header") and html.index("</footer>") < closed, url
+        emails = [m.start() for m in re.finditer(r"[\w.+-]+@[\w-]+\.[\w.]+", html[html.index("<body"):])]
+        assert emails and all(opened < html.index("<body") + pos < closed for pos in emails), url
+        assert "email-protection" not in html
+
+
+def test_templates_do_not_add_their_own_email_shield():
+    """Свой <!--email_off--> в шаблоне оказался бы внутри общего, и его закрывающий комментарий снова включил бы
+    подмену до конца страницы. Обёртка живёт только в base.html."""
     from pathlib import Path
 
     from django.conf import settings
 
-    found = 0
-    for path in (Path(settings.BASE_DIR) / "templates").rglob("*.html"):
+    templates = Path(settings.BASE_DIR) / "templates"
+    for path in templates.rglob("*.html"):
         text = path.read_text(encoding="utf-8")
-        links = re.findall(r'<a\b[^>]*href="mailto:', text)
-        shielded = re.findall(r'<!--email_off--><a\b[^>]*href="mailto:[^>]*>.*?</a><!--/email_off-->', text, re.S)
-        assert len(links) == len(shielded), f"{path.name}: ссылка mailto: без <!--email_off-->"
-        found += len(links)
-    assert found >= 13
+        if path == templates / "base.html":
+            assert text.count("<!--email_off-->") == 1 and text.count("<!--/email_off-->") == 1
+        else:
+            assert "email_off" not in text, f"{path.relative_to(templates)}: обёртка уже есть в base.html"
 
 
 def test_footer_email_is_a_plain_mailto_link(client):
     html = client.get("/").content.decode()
     footer = html[html.index('<footer class="footer">'):]
-    assert re.search(r'<!--email_off--><a href="mailto:([^"]+)">\1</a><!--/email_off-->', footer)
-    assert "email-protection" not in html
+    assert re.search(r'<a href="mailto:([^"]+)">\1</a>', footer)
 
 
 # --- разметка по аудиту Ahrefs 27.12.2026 ------------------------------------------------------------------------

@@ -6,7 +6,7 @@
   <section class="story story--page dir-form">
     {% if done %}
     <h1 class="story__title">Готово, больше не пишем</h1>
-    <p class="story__lede">Адрес {{ record.email }} исключён из рассылки. Запись о вашем бизнесе в справочнике остаётся — если хотите её изменить или убрать, напишите нам{% if site_conf.contact_email %} на <!--email_off--><a href="mailto:{{ site_conf.contact_email }}">{{ site_conf.contact_email }}</a><!--/email_off-->{% endif %}.</p>
+    <p class="story__lede">Адрес {{ record.email }} исключён из рассылки. Запись о вашем бизнесе в справочнике остаётся — если хотите её изменить или убрать, напишите нам{% if site_conf.contact_email %} на <a href="mailto:{{ site_conf.contact_email }}">{{ site_conf.contact_email }}</a>{% endif %}.</p>
     {% else %}
     <h1 class="story__title">Отписаться от писем</h1>
     <p class="story__lede">Больше не присылать письма на {{ record.email }}?</p>
