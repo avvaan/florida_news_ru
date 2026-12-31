@@ -572,14 +572,17 @@ def test_index_only_with_enough_venues_and_sitemap(client):
     make("Hidden Old", verified_days_ago=HIDE_DAYS + 1)  # не на сайте — не считается
     assert robots(page(client)) == "noindex, follow"
     assert "/zhivaya-muzyka/</loc>" not in sitemap(client)
-    make("Venue 5")
+    make("Venue 5", address="5 Main St, Orlando, FL 32801")
     html = page(client)
     assert robots(html).startswith("index") and 'rel="canonical" href="http://localhost:8000/zhivaya-muzyka/"' in html
     xml = sitemap(client)
     assert "/zhivaya-muzyka/</loc>" in xml and "/uk/zhivaya-muzyka/</loc>" not in xml  # перевода ещё нет
     data = [json.loads(b) for b in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)]
     items = next(d for d in data if d["@type"] == "ItemList")
-    assert items["numberOfItems"] == 5 and items["itemListElement"][0]["item"]["@type"] == "BarOrPub"
+    assert items["numberOfItems"] == 5
+    # подтип LocalBusiness — только у заведения с адресом; где известен один город — Organization
+    types = {i["item"]["name"]: i["item"]["@type"] for i in items["itemListElement"]}
+    assert types["Venue 5"] == "BarOrPub" and types["Venue 0"] == "Organization"
     assert all("aggregateRating" not in i["item"] for i in items["itemListElement"])
 
 

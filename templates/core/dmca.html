@@ -26,7 +26,7 @@
         CITRUSTACK LLC<br>
         {% if conf.dmca_agent_address %}{{ conf.dmca_agent_address|linebreaksbr }}<br>{% endif %}
         {% if conf.dmca_agent_phone %}Phone: <a href="tel:{{ conf.dmca_agent_phone|cut:' ' }}">{{ conf.dmca_agent_phone }}</a><br>{% endif %}
-        {% if conf.dmca_agent_email %}Email: <!--email_off--><a href="mailto:{{ conf.dmca_agent_email }}">{{ conf.dmca_agent_email }}</a><!--/email_off-->{% endif %}
+        {% if conf.dmca_agent_email %}Email: <a href="mailto:{{ conf.dmca_agent_email }}">{{ conf.dmca_agent_email }}</a>{% endif %}
       </address>
       {% endwith %}
       <p>{% blocktranslate trimmed %}Наша запись — в справочнике уполномоченных агентов Бюро авторского права США:

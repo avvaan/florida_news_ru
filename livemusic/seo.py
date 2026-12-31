@@ -45,9 +45,13 @@ def absolute(path: str) -> str:
 
 
 def venue_schema(venue: Venue) -> dict:
-    """Без оценок, отзывов и цен: только то, что есть в карточке."""
-    data = {"@type": SCHEMA_TYPES.get(venue.kind, "LocalBusiness"), "name": venue.name,
-            "url": absolute(venue.get_absolute_url())}
+    """Без оценок, отзывов и цен: только то, что есть в карточке.
+
+    LocalBusiness и его подтипы Google принимает только с адресом (улица и дом): заведение, у которого известен
+    один город, размечается как Organization и без координат."""
+    located = bool(venue.address)
+    data = {"@type": SCHEMA_TYPES.get(venue.kind, "LocalBusiness") if located else "Organization",
+            "name": venue.name, "url": absolute(venue.get_absolute_url())}
     if text := venue.loc("description"):
         data["description"] = text
     if venue.phone:
@@ -58,7 +62,7 @@ def venue_schema(venue: Venue) -> dict:
         if venue.address:
             address["streetAddress"] = venue.address
         data["address"] = address
-    if venue.point_is_exact:
+    if located and venue.point_is_exact:
         data["geo"] = {"@type": "GeoCoordinates", "latitude": venue.lat, "longitude": venue.lng}
     if same_as := [url for url in (venue.website, venue.instagram, venue.facebook) if url]:
         data["sameAs"] = same_as

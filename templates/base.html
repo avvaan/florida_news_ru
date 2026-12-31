@@ -33,6 +33,8 @@
   {% block stats %}<script defer src="{% static 'js/hit.js' %}"></script>{% endblock %}{# счётчик: сигнал из браузера, см. stats/tracking.py #}
 </head>
 <body class="{% block body_class %}{% endblock %}">
+{# Cloudflare (Email Obfuscation) подменяет адреса почты ссылкой /cdn-cgi/l/email-protection, а она отдаёт 404. Между этими комментариями он адреса не трогает — ни в подвале, ни в текстах гайдов, новостей и карточек из базы. Обёртка одна на всю страницу: свой email_off в шаблоне ставить нельзя — его закрывающий комментарий снова включит подмену до конца страницы #}
+<!--email_off-->
 <a class="skip" href="#main">{% translate "К содержанию" %}</a>
 {% include "includes/icons.svg" %}
 {% if demo_mode %}<div class="demo-ribbon" role="note">{% translate "Демо-данные: заметки на этой копии сайта выдуманы для проверки дизайна" %}</div>{% endif %}
@@ -135,7 +137,7 @@
         <span class="logo__word"><span class="logo__tut">Tut</span>Florida</span>
       </a>
       <p class="footer__note">{{ disclaimer }}</p>
-      {% if site_conf.contact_email %}<p class="footer__mail">{% translate "Почта редакции:" %} <!--email_off--><a href="mailto:{{ site_conf.contact_email }}">{{ site_conf.contact_email }}</a><!--/email_off--></p>{% endif %}
+      {% if site_conf.contact_email %}<p class="footer__mail">{% translate "Почта редакции:" %} <a href="mailto:{{ site_conf.contact_email }}">{{ site_conf.contact_email }}</a></p>{% endif %}
     </div>
     <nav aria-label="{% translate "Разделы" %}">
       <h2 class="footer__h">{% translate "Регионы" %}</h2>
@@ -184,5 +186,6 @@
     <p>{% translate "Иллюстрации — собственные, фото — лицензионный сток Freepik и снимки в общественном достоянии (Библиотека Конгресса, NASA, NPS) с указанием автора. Фотографии из чужих статей мы не используем." %}</p>
   </div>
 </footer>
+<!--/email_off-->
 </body>
 </html>

@@ -12,7 +12,7 @@
     <h1 class="story__title">{{ page.tr.title }}</h1>
     <div class="story__body">{{ page.tr.body|linebreaks }}</div>
     {% if page.slug == "contacts" or page.slug == "advertising" %}{% if site_conf.contact_email %}
-    <p class="contact-line">{% translate "Почта редакции:" %} <!--email_off--><a href="mailto:{{ site_conf.contact_email }}">{{ site_conf.contact_email }}</a><!--/email_off--></p>
+    <p class="contact-line">{% translate "Почта редакции:" %} <a href="mailto:{{ site_conf.contact_email }}">{{ site_conf.contact_email }}</a></p>
     {% endif %}{% endif %}
     {% include "includes/tg_cta.html" %}
   </article>
