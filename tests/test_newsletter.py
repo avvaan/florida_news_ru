@@ -196,9 +196,13 @@ def test_urgent_and_severe_alerts_in_issue():
     assert usual.title in text and not subject.startswith("🚨")
 
 
-def test_weekday_blocks_weekly_edition_and_window():
+def test_weekday_blocks_weekly_edition_and_window(monkeypatch):
     eastern = ZoneInfo("America/New_York")
     thursday = datetime(2026, 12, 17, 7, 0, tzinfo=eastern)
+    # collect(kind, now) берёт от now день недели и окно заметок, но «заметка уже вышла» и «событие ещё не прошло»
+    # (Article.objects.published(), Event.objects.upcoming()) считаются по часам сайта. На проде now — это и есть
+    # «сейчас»; здесь выпуск собирается на заданный четверг, поэтому на нём же стоят и часы сайта.
+    monkeypatch.setattr(timezone, "now", lambda: thursday)
     common = dict(description="Музыка", venue="Парк", address="1 Main St", organizer="Клуб", contact_name="Иван",
                   contact_email="i@example.com", status=Event.Status.APPROVED)
     Event.objects.create(title="Концерт в Орландо", starts_on=thursday.date() + timedelta(days=2), city="Орландо",

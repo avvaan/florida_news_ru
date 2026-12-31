@@ -4,6 +4,7 @@
 import gzip
 import json
 import re
+import shutil
 from datetime import timedelta
 from unittest import mock
 
@@ -132,7 +133,17 @@ def test_xml_is_gzipped(client):
                                          else response.content)
 
 
-def test_static_from_whitenoise_never_reaches_gzip(client):
+@pytest.fixture
+def built_static(settings, tmp_path):
+    """STATIC_ROOT, как после сборки. Его наполняет collectstatic (build.sh, Dockerfile) — на чистом checkout
+    папки staticfiles/ нет, а в тестах (DEBUG выключен) WhiteNoise отдаёт файлы только из неё. Тест от сборки
+    не зависит: стили сайта кладём во временную папку. WhiteNoise читает STATIC_ROOT при создании, а тестовый
+    клиент создаёт middleware на первом запросе — уже с этой настройкой."""
+    shutil.copytree(settings.BASE_DIR / "static" / "css", tmp_path / "css")
+    settings.STATIC_ROOT = tmp_path
+
+
+def test_static_from_whitenoise_never_reaches_gzip(client, built_static):
     """Статику отдаёт WhiteNoise (на проде — заранее сжатый .gz из сборки); middleware сжатия её не видит."""
     from core.middleware import TextGZipMiddleware
 
