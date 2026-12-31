@@ -53,7 +53,9 @@ def crawl_traps() -> list[str]:
     Это не содержание (оно всё открыто), а формы. Ссылка «Войти» на каждой странице своя — с ?next=<адрес
     страницы>, то есть адресов входа столько же, сколько страниц на сайте; у каждой карточки своя форма
     «Обновить данные» и «Сообщить об ошибке». Все они и так noindex, но поисковик тратит на них обход,
-    которого у молодого сайта мало. Пути берём из urls.py на каждом языке — переименуют адрес, правило не отстанет.
+    которого у молодого сайта мало. Сюда же — адреса, которые принимают только POST (отправка комментария
+    и жалобы, «показать контакты» объявления): краулер берёт их из action формы и получает 405.
+    Пути берём из urls.py на каждом языке — переименуют адрес, правило не отстанет.
     """
     from django.urls import reverse
     from django.utils import translation
@@ -63,6 +65,9 @@ def crawl_traps() -> list[str]:
         with translation.override(code):
             paths += [reverse("lenta:login"), reverse("lenta:register"), reverse("lenta:cabinet")]
             paths.append(reverse("directory:index") + "*/update/")
+            # /comments/article/<id>/, /comments/listing/<id>/, /comments/report/<id>/ — в разделе только POST
+            paths.append(reverse("comments:report", args=[0]).split("report/")[0])
+            paths.append(reverse("classifieds:index") + "*/contacts/")
     paths.append("/*/oshibka/")  # «сообщить об ошибке»: рестораны, музыка, кино, кружки — на обоих языках
     return list(dict.fromkeys(paths))
 

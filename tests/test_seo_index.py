@@ -214,21 +214,27 @@ def test_community_pages_are_russian_only_for_search(client):
 # --- robots.txt и favicon -----------------------------------------------------------------------------------
 
 def test_robots_txt_blocks_forms_but_not_content(client):
+    """Закрыты формы и адреса только для POST; листинги, карточки, статьи и формы «добавить» открыты."""
     lines = client.get("/robots.txt").content.decode().splitlines()
     for rule in ("Disallow: /admin/", "Disallow: /api/", "Disallow: /cdn-cgi/", "Disallow: /lenta/vhod/",
                  "Disallow: /uk/lenta/vhod/", "Disallow: /kabinet/", "Disallow: /uk/kabinet/",
-                 "Disallow: /links/*/update/", "Disallow: /uk/links/*/update/", "Disallow: /*/oshibka/"):
+                 "Disallow: /links/*/update/", "Disallow: /uk/links/*/update/", "Disallow: /*/oshibka/",
+                 "Disallow: /comments/", "Disallow: /uk/comments/", "Disallow: /obyavleniya/*/contacts/",
+                 "Disallow: /uk/obyavleniya/*/contacts/"):
         assert rule in lines, rule
     disallowed = [line.split(": ", 1)[1] for line in lines if line.startswith("Disallow:")]
     # ни одно правило не задевает содержание: главную, новости, гайды, справочник, ленту
     as_regex = [re.compile("^" + re.escape(rule).replace(r"\*", ".*")) for rule in disallowed]
     for path in ("/", "/uk/", "/news/zametka/", "/guides/", "/links/", "/links/vrachi/", "/links/vrachi/miami/",
                  "/links/vrachi/12-doktor/", "/lenta/", "/blogi/", "/tag/orlando/", "/region/miami/?page=2",
-                 "/gde-poest/", "/deti/kruzhok/shkola/", "/static/css/site.css", "/sitemap.xml"):
+                 "/gde-poest/", "/deti/kruzhok/shkola/", "/static/css/site.css", "/sitemap.xml",
+                 "/obyavleniya/", "/obyavleniya/add/", "/obyavleniya/12-divan/", "/obyavleniya/rabota/",
+                 "/uk/obyavleniya/add/", "/links/add/", "/uk/links/add/", "/links/vrachi/12-doktor/"):
         assert not any(rule.match(path) for rule in as_regex), path
     for path in ("/lenta/vhod/?next=/news/zametka/", "/uk/lenta/vhod/", "/links/vrachi/12-doktor/update/",
                  "/gde-poest/mesto/kafe/oshibka/", "/uk/deti/kruzhok/shkola/oshibka/", "/kabinet/posty/",
-                 "/cdn-cgi/l/email-protection"):
+                 "/cdn-cgi/l/email-protection", "/comments/article/15/", "/comments/listing/7/",
+                 "/uk/comments/report/3/", "/obyavleniya/12/contacts/", "/uk/obyavleniya/12/contacts/"):
         assert any(rule.match(path) for rule in as_regex), path
 
 
