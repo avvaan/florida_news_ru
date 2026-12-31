@@ -20,7 +20,7 @@
     {% if author.tr.bio %}<div class="story__body">{{ author.tr.bio|linebreaks }}</div>{% endif %}
     {% if author.email or author.link_list %}
     <ul class="author__contacts">
-      {% if author.email %}<li><a href="mailto:{{ author.email }}">{{ author.email }}</a></li>{% endif %}
+      {% if author.email %}<li><!--email_off--><a href="mailto:{{ author.email }}">{{ author.email }}</a><!--/email_off--></li>{% endif %}
       {% for url in author.link_list %}<li><a href="{{ url }}" rel="me noopener" target="_blank">{{ url|cut:"https://"|cut:"http://"|cut:"www." }}</a></li>{% endfor %}
     </ul>
     {% endif %}

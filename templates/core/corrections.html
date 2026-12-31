@@ -14,7 +14,7 @@
 
       <h2>{% translate "Как сообщить об ошибке" %}</h2>
       <p>{% if site_conf.contact_email %}{% blocktranslate trimmed with email=site_conf.contact_email %}Напишите
-        на почту редакции <a href="mailto:{{ email }}">{{ email }}</a>.
+        на почту редакции <!--email_off--><a href="mailto:{{ email }}">{{ email }}</a><!--/email_off-->.
         В письме укажите:{% endblocktranslate %}{% else %}{% url 'core-page' 'contacts' as contacts_url %}{% blocktranslate trimmed %}Напишите
         нам — контакты на странице <a href="{{ contacts_url }}">«Контакты»</a>.
         В письме укажите:{% endblocktranslate %}{% endif %}</p>

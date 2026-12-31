@@ -135,7 +135,7 @@
         <span class="logo__word"><span class="logo__tut">Tut</span>Florida</span>
       </a>
       <p class="footer__note">{{ disclaimer }}</p>
-      {% if site_conf.contact_email %}<p class="footer__mail">{% translate "Почта редакции:" %} <a href="mailto:{{ site_conf.contact_email }}">{{ site_conf.contact_email }}</a></p>{% endif %}
+      {% if site_conf.contact_email %}<p class="footer__mail">{% translate "Почта редакции:" %} <!--email_off--><a href="mailto:{{ site_conf.contact_email }}">{{ site_conf.contact_email }}</a><!--/email_off--></p>{% endif %}
     </div>
     <nav aria-label="{% translate "Разделы" %}">
       <h2 class="footer__h">{% translate "Регионы" %}</h2>
