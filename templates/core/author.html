@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load news_extras i18n %}
+{% load static news_extras i18n %}
 {% block title %}{{ author.name }} — {{ site_name }}{% endblock %}
 {% block description %}{{ author.name }}{% if author.tr.role %}, {{ author.tr.role|lower }}{% endif %} {{ site_name }}. {% if author.tr.bio %}{{ author.tr.bio|truncatechars:120 }}{% elif articles %}{% translate "Материалы автора: новости Флориды на русском со ссылками на первоисточники." %}{% endif %}{% endblock %}
 {% block og %}{% include "includes/og.html" with type="profile" title=author.name|add:" — "|add:site_name description=author.tr.bio|default:author.tr.role|truncatechars:160 url=request.path %}{% endblock %}
@@ -11,7 +11,7 @@
   <article class="story story--page author">
     {% if is_preview %}<p class="preview-note">{% translate "Автор выключен: страницу видит только редакция." %}</p>{% endif %}
     <header class="author__head">
-      {% if author.photo %}<img class="author__photo" src="{{ author.photo.url }}" alt="{{ author.name }}" width="120" height="120" loading="lazy">{% endif %}
+      {% if author.photo %}{% static 'img/author.svg' as no_photo %}<img class="author__photo" src="{{ author.photo_url|default:no_photo }}" alt="{{ author.name }}" width="120" height="120" loading="lazy">{% endif %}
       <div>
         <h1 class="story__title">{{ author.name }}</h1>
         {% if author.tr.role %}<p class="author__role">{{ author.tr.role }}, {{ site_name }}</p>{% endif %}

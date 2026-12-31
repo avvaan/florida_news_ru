@@ -566,3 +566,53 @@ def test_hub_pages_have_collection_markup_with_date(client):
         if "uragany" in url:  # дата — последняя правка гайда хаба или проверка его данных, что позже
             assert page["dateModified"] >= f"{timezone.localtime(revised):%Y-%m-%d}"
             assert [i["name"] for i in page["mainEntity"]["itemListElement"]]
+
+
+# --- мелочи из аудита: архив новостей, адреса без названия, фото автора ----------------------------------------
+
+def test_news_archive_lists_everything_and_paginates(client):
+    for n in range(25):
+        article(f"Новость {n}", minutes=n)
+    article("Заметка о бизнесе", topic="business", minutes=30)  # в общей ленте главной её нет, в архиве есть
+    first = head(client, "/news/")
+    assert first["robots"].startswith("index, follow") and first["canonical"] == "http://localhost:8000/news/"
+    assert first["title"] == "Все новости Флориды на русском: архив — TutFlorida"
+    assert ">Все новости</h1>" in first["html"] and "Новость 0" in first["html"]
+    assert set(first["hreflang"]) == {"ru", "uk", "x-default"}
+    assert {"BreadcrumbList", "CollectionPage"} <= set(jsonld(first["html"]))
+    second = head(client, "/news/?page=2")
+    assert second["robots"] == "noindex, follow" and "страница 2" in second["title"]
+    assert "Заметка о бизнесе" in second["html"]
+    uk = head(client, "/uk/news/")
+    assert uk["title"] == "Усі новини Флориди українською: архів — TutFlorida"
+    assert "http://localhost:8000/news/" in sitemap_locs(client)
+    assert 'href="/news/"' in client.get("/guides/").content.decode()  # ссылка в подвале каждой страницы
+
+
+def test_section_addresses_without_a_name_redirect_home(client):
+    for path in ("/tag/", "/topic/", "/region/", "/author/"):
+        response = client.get(path)
+        assert response.status_code == 301 and response["Location"] == "/", path
+    for path in ("/uk/tag/", "/uk/topic/", "/uk/region/", "/uk/author/"):
+        response = client.get(path)
+        assert response.status_code == 301 and response["Location"] == "/uk/", path
+
+
+def test_missing_author_photo_falls_back_to_placeholder(client, settings, tmp_path):
+    from django.core.files.base import ContentFile
+
+    settings.MEDIA_ROOT = tmp_path
+    author = Author.objects.create(name="Автор с фото", slug="s-foto", bio="О себе.", is_active=True)
+    author.photo.save("portrait.png", ContentFile(b"\x89PNG\r\n"), save=True)
+    url = author.get_absolute_url()
+    html = client.get(url).content.decode()
+    assert author.photo_url and f'src="{author.photo.url}"' in html
+    assert jsonld(html)["Person"]["image"].endswith(author.photo.url)
+
+    (tmp_path / author.photo.name).unlink()  # запись в базе осталась, файла на диске нет
+    author = Author.objects.get(pk=author.pk)
+    assert author.photo and author.photo_url == ""
+    for page in (url, "/about/"):
+        html = client.get(page).content.decode()
+        assert "/static/img/author.svg" in html and author.photo.url not in html, page
+    assert "image" not in jsonld(client.get(url).content.decode())["Person"]

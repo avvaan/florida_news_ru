@@ -227,5 +227,20 @@ class Author(Translatable):
         return reverse("core-author", args=[self.slug])
 
     @property
+    def photo_url(self) -> str:
+        """Адрес фото, если файл действительно лежит в хранилище, иначе пусто.
+
+        Запись о фото переживает сам файл: его загрузили на прежнем хостинге, а на новый диск не перенесли —
+        и на «О проекте» и на странице автора висела битая картинка (404). Шаблон в этом случае показывает
+        запасную (static/img/author.svg), а в разметку фото не попадает.
+        """
+        if not self.photo:
+            return ""
+        try:
+            return self.photo.url if self.photo.storage.exists(self.photo.name) else ""
+        except Exception:  # хранилище недоступно — страница всё равно должна открыться
+            return ""
+
+    @property
     def link_list(self) -> list[str]:
         return [line.strip() for line in self.links.splitlines() if line.strip().startswith(("http://", "https://"))]

@@ -282,8 +282,8 @@ def person(author) -> dict:
     data = {"@type": "Person", "name": author.name, "url": f"{settings.SITE_URL}{author.get_absolute_url()}"}
     if role := loc(author, "role"):
         data["jobTitle"] = role
-    if author.photo:
-        data["image"] = f"{settings.SITE_URL}{author.photo.url}"
+    if photo := author.photo_url:  # только если файл на месте: битая картинка в разметке хуже её отсутствия
+        data["image"] = absolute(photo)
     if links := author.link_list:
         data["sameAs"] = links
     return data

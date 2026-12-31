@@ -160,6 +160,7 @@
     <p>© {{ now.year }} {{ site_owner }}. TutFlorida — tutflorida.com</p>
     <nav aria-label="{% translate "Правовая информация" %}">
       <ul class="footer__links">
+        <li><a href="{% url 'news:archive' %}">{% translate "Все новости" %}</a></li>
         <li><a href="{% url 'guides:list' %}">{% translate "Гайды" %}</a></li>
         <li><a href="{% url 'hubs:newcomers' %}">{% translate "Только переехали" %}</a></li>
         <li><a href="{% url 'newsletter:subscribe' %}">{% translate "Утреннее письмо" %}</a></li>

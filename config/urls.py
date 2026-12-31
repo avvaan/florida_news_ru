@@ -10,6 +10,7 @@ from django.views.decorators.cache import cache_page
 
 from agents import views as agent_views
 from core import views as core_views
+from news import views as news_views
 from news.sitemaps import SITEMAPS, google_news_entries
 from stats import views as stats_views
 
@@ -45,6 +46,7 @@ urlpatterns = [
 urlpatterns += i18n_patterns(
     path("p/<slug:slug>/", core_views.page, name="core-page"),
     path("about/", core_views.about, name="core-about"),
+    path("author/", news_views.to_home),  # списка авторов нет (он на «О проекте»): 301 на главную
     path("author/<slug:slug>/", core_views.author, name="core-author"),
     path("guides/", include("guides.urls")),
     path("chto-posetit/", include("places.urls")),

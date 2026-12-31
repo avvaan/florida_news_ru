@@ -228,6 +228,20 @@ def front(request, region=None, topic=None, template="news/front.html", extra=No
     return render(request, template, context)
 
 
+def archive(request):
+    """Архив новостей (/news/): все заметки подряд, от свежих к старым, без блоков первой полосы.
+    Раньше адрес отдавал 404, хотя с него начинается адрес каждой заметки (/news/<slug>/)."""
+    page = Paginator(cards(), PER_PAGE).get_page(request.GET.get("page") or 1)
+    return render(request, "news/archive.html", {
+        "feed": page.object_list, "page_obj": page, "ads": ads_for(), "urgent": urgent_strip(),
+    })
+
+
+def to_home(request):
+    """/tag/, /topic/, /region/, /author/ без названия — страницы нет: 301 на главную своей языковой версии."""
+    return redirect("news:home", permanent=True)
+
+
 def region_view(request, slug):
     region = get_object_or_404(Region, slug=slug)
     return front(request, region=region)

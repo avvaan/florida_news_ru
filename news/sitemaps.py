@@ -100,11 +100,13 @@ class SectionSitemap(SiteRootSitemap):
         business = Article.objects.published().filter(topic__slug__in=Topic(slug=BUSINESS).page_slugs)
         kinds = [kind for kind in ("stocks", "deals")
                  if business.filter(business_kind=kind).count() >= SECTION_MIN_ARTICLES]
-        return ["home", *Region.objects.all(), *Topic.objects.exclude(slug__in=HIDDEN_IN_NAV), *kinds]
+        return ["home", "archive", *Region.objects.all(), *Topic.objects.exclude(slug__in=HIDDEN_IN_NAV), *kinds]
 
     def location(self, item):
         if item == "home":
             return reverse("news:home")
+        if item == "archive":
+            return reverse("news:archive")
         if item in ("stocks", "deals"):
             return reverse("news:business-kind", args=[item])
         return item.get_absolute_url()
