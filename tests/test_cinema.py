@@ -23,7 +23,12 @@ FACTS = [{"text": "Сцену погони снимали без компьют�
 
 @pytest.fixture(autouse=True)
 def frozen_today(monkeypatch):
+    """«Сегодня» — TODAY везде, где раздел спрашивает дату: на сайте (cinema.models) и в ответах агентам и MCP
+    (agents.data). Иначе показ, созданный на TODAY, выпадает из окна SHOWING_DAYS по настоящему календарю."""
+    from agents import data
+
     monkeypatch.setattr(models, "today", lambda: TODAY)
+    monkeypatch.setattr(data, "today", lambda: TODAY)
 
 
 def make_cinema(name="Test Cinema 12", city="orlando", **kw):
@@ -309,10 +314,9 @@ def test_agent_api_films_and_cinemas(api, client):
     assert client.get("/api/v1/cinema/films/").status_code in (401, 403)  # только сотрудникам
 
 
-def test_movies_for_agents(monkeypatch):
+def test_movies_for_agents():
     from agents import data
 
-    monkeypatch.setattr(data, "today", lambda: TODAY)
     orlando, miami = make_cinema(address="1 Main St"), make_cinema("Miami Cinema", city="miami")
     chase = make_film(director="Джон Доу", year=2026)
     show(chase, orlando, times_text="пт 19:30", method="site", source_url="https://test.example.com/")
