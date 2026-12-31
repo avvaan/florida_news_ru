@@ -138,6 +138,78 @@ def test_real_guide_files_are_valid():
     assert not problems
 
 
+SPONSOR_IMAGES = "[[img:2|Красные розы. Фото: Флорист Тест]]\n\n[[img:3|Пионы]]\n\n[[img:4|Корсаж]]"
+
+
+def sponsor_text(slug="sponsor-test", extra_header="", images=SPONSOR_IMAGES, sections=4):
+    body = "Гайд редакции, у которого есть спонсор: [каталог](https://florist.example/bouquets/?utm_source=x&utm_medium=y).\n\n"
+    body += "\n\n".join(SECTION.format(n=n) for n in range(1, sections + 1)) + "\n\n" + images
+    return (f"---\nslug: {slug}\ntitle: Какие цветы дарят\nteaser: Коротко\nsection: everyday\norder: 5\n"
+            "topics: events\nsponsor: Флорист Тест | https://florist.example/\n"
+            "sponsor_about: флорист из Орландо\n"
+            "sponsor_contact: https://florist.example/bouquets/?utm_source=tutflorida\n"
+            "sponsor_details: Телефон (407) 000-0000\ncover_credit: Фото: Флорист Тест\n"
+            "source: SAF | https://safnow.org/a | A\nsource: NRF | https://nrf.com/b | B\n"
+            "source: ASPCA | https://www.aspca.org/c | C\n"
+            f"{extra_header}---\n{body}\n")
+
+
+def test_sponsored_guide_rules(content_dir):
+    path = content_dir / "sponsor-test.md"
+    path.write_text(sponsor_text())
+    data = importer.parse_file(path)
+    assert data.is_sponsored and not data.is_partner and data.cover == "guides/sponsor-test-1"
+    assert importer.validate(data, check_images=False) == []
+    # картинки нужны все: обложка и каждая [[img:N]] из текста
+    missing = importer.validate(data)
+    assert any("sponsor-test-1.webp" in e for e in missing) and any("sponsor-test-4.jpg" in e for e in missing)
+    # короче обычного гайда можно, но не как памятка; картинки — подряд от второй
+    path.write_text(sponsor_text(sections=1, images="[[img:2|Розы]]\n\n[[img:5|Пионы]]"))
+    errors = importer.validate(importer.parse_file(path), check_images=False)
+    assert any("объём" in e for e in errors) and any("разделов" in e for e in errors)
+    assert any("подряд" in e for e in errors)
+    # компания либо автор памятки, либо спонсор
+    path.write_text(sponsor_text(extra_header="author: Клиника | https://clinic.example/\n"))
+    with pytest.raises(ValueError, match="не оба"):
+        importer.parse_file(path)
+
+
+def test_sponsored_guide_page_labels_sponsor_and_keeps_editorial_byline(content_dir, client):
+    (content_dir / "sponsor-test.md").write_text(sponsor_text(extra_header="home: yes\n"))
+    run("--no-images")
+    guide = review_and_publish("sponsor-test")
+    assert guide.is_sponsored and not guide.is_partner and guide.cover_credit == "Фото: Флорист Тест"
+
+    page = client.get(guide.get_absolute_url()).content.decode()
+    head = page.split('class="story__head"', 1)[1].split("</header>", 1)[0]
+    assert 'Спонсор гайда — <a href="https://florist.example/" target="_blank" rel="sponsored noopener">' in head
+    assert "Редакция" in head and "Памятка от" not in page and "подготовила команда" not in page
+    assert "<figcaption>Фото: Флорист Тест</figcaption>" in page  # своя подпись вместо «Иллюстрация …»
+    assert "guides/sponsor-test-4.webp" in page and "Красные розы. Фото: Флорист Тест" in page
+    card = page.split('class="memo-author"', 1)[1].split("</aside>", 1)[0]
+    assert "при поддержке" in card and "флорист из Орландо" in card and "(407) 000-0000" in card
+    assert 'href="https://florist.example/bouquets/?utm_source=tutflorida" target="_blank" rel="sponsored noopener"' in card
+    # ссылка в тексте — с двумя параметрами, без потери «&»
+    assert 'href="https://florist.example/bouquets/?utm_source=x&amp;utm_medium=y"' in page
+    article = ld_types(page)["Article"]
+    assert article["sponsor"] == {"@type": "Organization", "name": "Флорист Тест", "url": "https://florist.example/"}
+    assert article["author"].get("name") != "Флорист Тест" and len(article["image"]) == 4
+
+    home = client.get("/").content.decode()
+    assert "Спонсор гайда — Флорист Тест" in home and "Памятка от" not in home
+    assert "Новый гайд · Спонсор гайда — Флорист Тест" in home  # баннер нового гайда тоже с меткой
+
+    from pipeline.telegram import build_guide_post
+
+    assert "Спонсор гайда — Флорист Тест" in build_guide_post(guide)
+
+    # картинки подобраны вручную — ночной подбор стоковых фото их не трогает
+    with mock.patch("news.stock.enabled", return_value=True), mock.patch("news.stock.setup_summary", return_value=""), \
+            mock.patch("news.stock.find_photo") as finder:
+        call_command("guide_photos", "--slug", "sponsor-test", stdout=StringIO())
+    assert not finder.called
+
+
 def ld_types(html: str) -> dict:
     import json
     import re

@@ -113,6 +113,11 @@ class Guide(Translatable):
         help_text="Путь внутри static/ без расширения, например guides/florida-id-1 "
         "(нужны .webp, -640.webp и .jpg). Иллюстрации в тексте — guides/<slug>-2, -3 …",
     )
+    cover_credit = models.CharField(
+        "подпись под обложкой", max_length=200, blank=True,
+        help_text="Например «Фото: Lucky Lady Bloom». Заполнено — картинки гайда подобраны вручную: "
+        "guide_photos их не заменяет, подписи к картинкам в тексте — в самих [[img:N|…]]",
+    )
     content_hash = models.CharField(
         "хеш файла", max_length=64, blank=True, editable=False,
         help_text="import_guides обновляет гайд, только если файл guides/content/<slug>.md изменился",
@@ -125,7 +130,13 @@ class Guide(Translatable):
     )
     author_name = models.CharField(
         "автор-партнёр", max_length=120, blank=True,
-        help_text="Если гайд написала компания (например, клиника), а не редакция: её название в подписи",
+        help_text="Если гайд написала компания (например, клиника), а не редакция: её название в подписи. "
+        "Для гайда со спонсором — название спонсора",
+    )
+    sponsored = models.BooleanField(
+        "гайд со спонсором", default=False,
+        help_text="Текст написала редакция, а компания из поля «автор-партнёр» — спонсор: вместо «Памятка от …» "
+        "показываем «Спонсор гайда», ссылки на спонсора помечаются rel=sponsored",
     )
     author_url = models.URLField("сайт автора", max_length=500, blank=True)
     author_about = models.CharField("кто автор", max_length=200, blank=True,
@@ -179,7 +190,12 @@ class Guide(Translatable):
     @property
     def is_partner(self) -> bool:
         """Гайд написала компания-партнёр, а не редакция."""
-        return bool(self.author_name)
+        return bool(self.author_name) and not self.sponsored
+
+    @property
+    def is_sponsored(self) -> bool:
+        """Гайд написала редакция, компания из author_* — его спонсор."""
+        return bool(self.author_name) and self.sponsored
 
     @property
     def also_in_target(self) -> tuple[str, str]:

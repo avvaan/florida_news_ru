@@ -43,6 +43,7 @@ def build_guide_post(guide) -> str:
     text = (
         f"📘 <b>Гайд: {html.escape(guide.title)}</b>\n\n"
         + (f"{html.escape(guide.teaser)}\n\n" if guide.teaser else "")
+        + (f"Спонсор гайда — {html.escape(guide.author_name)}\n\n" if guide.is_sponsored else "")
         + f'<a href="{html.escape(article_url(guide), quote=True)}">Читать гайд →</a>'
     )
     return text[:TELEGRAM_LIMIT]
