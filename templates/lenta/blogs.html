@@ -14,7 +14,7 @@
       <h1 class="story__title">{% translate "Блоги" %}</h1>
       <p class="story__lede">{% translate "Жизнь во Флориде глазами соседей: у каждого участника ленты — свой блог." %}</p>
     </div>
-    {% if profile %}<a class="btn btn--sun" href="{{ profile.get_absolute_url }}">{% translate "Мой блог" %}</a>{% else %}<a class="btn btn--sun" href="{% url 'lenta:login' %}?next={% url 'lenta:feed' %}">{% translate "Завести блог" %}</a>{% endif %}
+    {% if profile %}<a class="btn btn--sun" href="{{ profile.get_absolute_url }}">{% translate "Мой блог" %}</a>{% else %}<a class="btn btn--sun" href="{% url 'lenta:login' %}?next={% url 'lenta:feed' %}" rel="nofollow">{% translate "Завести блог" %}</a>{% endif %}
   </header>
 
   {% if cards %}

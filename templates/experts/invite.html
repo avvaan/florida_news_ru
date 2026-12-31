@@ -9,7 +9,7 @@
     {% if expired %}
     <h1 class="story__title">{% translate "Ссылка больше не действует" %}</h1>
     <p class="story__lede">{% translate "Если вы уже открывали кабинет, войдите по коду на ваш e-mail. Если нет, попросите у редакции новое приглашение." %}</p>
-    <p><a class="btn" href="{% url 'lenta:login' %}?next={% url 'experts:cabinet' %}">{% translate "Войти" %}</a></p>
+    <p><a class="btn" href="{% url 'lenta:login' %}?next={% url 'experts:cabinet' %}" rel="nofollow">{% translate "Войти" %}</a></p>
     {% else %}
     <h1 class="story__title">{% blocktranslate trimmed with name=expert.name %}Здравствуйте, {{ name }}!{% endblocktranslate %}</h1>
     <p class="story__lede">{% translate "Это ваш кабинет на TutFlorida. Здесь вы отвечаете на вопросы читателей, пишете статьи и правите свою страницу." %}</p>

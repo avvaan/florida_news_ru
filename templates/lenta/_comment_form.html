@@ -10,5 +10,5 @@
   <button class="btn" type="submit">{% if parent %}{% translate "Ответить" %}{% else %}{% translate "Отправить" %}{% endif %}</button>
 </form>
 {% else %}
-<p class="lc-guest"><a href="{% url 'lenta:login' %}?next={{ request.path }}">{% translate "Войдите" %}</a>, {% translate "чтобы комментировать и ставить лайки." %}</p>
+<p class="lc-guest"><a href="{% url 'lenta:login' %}?next={{ request.path }}" rel="nofollow">{% translate "Войдите" %}</a>, {% translate "чтобы комментировать и ставить лайки." %}</p>
 {% endif %}

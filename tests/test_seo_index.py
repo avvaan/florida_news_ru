@@ -238,6 +238,15 @@ def test_login_link_in_header_is_nofollow(client):
     assert 'rel="nofollow"' in link
 
 
+def test_every_login_link_outside_login_pages_is_nofollow(client):
+    """Вход и регистрация: ссылки с ?next=<адрес страницы> есть в шапке, в ленте, в блогах, под постами."""
+    for url in ("/", "/lenta/", "/blogi/", "/uk/lenta/"):
+        html = client.get(url).content.decode()
+        links = re.findall(r'<a [^>]*href="(?:/uk)?/lenta/(?:vhod|registraciya)/[^"]*"[^>]*>', html)
+        assert links, url
+        assert all('rel="nofollow"' in link for link in links), (url, links)
+
+
 def test_favicon_ico_is_served(client):
     response = client.get("/favicon.ico")
     assert response.status_code == 200 and response["Content-Type"] == "image/x-icon"
