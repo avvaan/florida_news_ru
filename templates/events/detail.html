@@ -15,10 +15,10 @@
     <div class="split__main story">
       <header class="split__head">
         {% if event.is_past %}<p class="ev-detail__past">{% translate "Событие прошло" %}</p>{% endif %}
-        <h1 class="story__title">{{ event.tr.title }}</h1>
+        <h1 class="story__title">{{ event.tr.title|nbsp_ru }}</h1>
       </header>
       {% if event.image_url %}<figure class="story__figure ev-detail__figure"><img src="{{ event.image_url|ik:1200 }}" alt="{% blocktranslate trimmed with title=event.tr.title %}Афиша: {{ title }}{% endblocktranslate %}" width="1200" height="1200"></figure>{% endif %}
-      <div class="story__body"><p>{{ event.tr.description|linebreaksbr }}</p></div>
+      <div class="story__body"><p>{{ event.tr.description|linebreaksbr|nbsp_ru }}</p></div>
       <p class="story__disclaimer">{% url 'core-page' 'contacts' as contacts_url %}{% if event.ip_hash %}{% translate "Событие добавил организатор, его проверила автоматическая модерация." %}{% else %}{% translate "Событие добавила редакция по данным организатора." %}{% endif %} {% blocktranslate trimmed %}Перед поездкой уточните дату и время у организатора. Нашли ошибку? Напишите через <a href="{{ contacts_url }}">«Контакты»</a>.{% endblocktranslate %}</p>
     </div>
 

@@ -23,6 +23,8 @@ from gallery.models import MediaItem
 from guides.models import Guide
 from news.models import Article
 
+from .helpers import page_html
+
 pytestmark = pytest.mark.django_db
 
 
@@ -185,7 +187,7 @@ def test_create_event_publishes_with_image(api, client):
     assert data["status"] == "approved" and data["slug"] and data["page_url"].endswith(f"/afisha/{data['slug']}/")
     assert data["image_status"] == "published" and "/media/" in data["image_url"]
     assert client.get(f"/afisha/{data['slug']}/").status_code == 200
-    assert EVENT["title"] in client.get("/afisha/").content.decode()
+    assert EVENT["title"] in page_html(client.get("/afisha/"))
 
     upcoming = api.get("/api/v1/events/?upcoming=1&region=miami&q=Fillmore").json()
     assert data["id"] in [e["id"] for e in upcoming["results"]]

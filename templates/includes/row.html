@@ -3,8 +3,8 @@
     <img src="{% cover a '640' %}" alt="" width="640" height="360" loading="lazy">
   </a>
   <div class="row__body">
-    <h3 class="row__title"><a href="{{ a.get_absolute_url }}">{% if a.urgent_now %}<span class="flag">{% translate "Срочно" %}</span> {% endif %}{{ a.tr.title }}</a></h3>
-    <p class="row__teaser">{{ a.tr.teaser }}</p>
+    <h3 class="row__title"><a href="{{ a.get_absolute_url }}">{% if a.urgent_now %}<span class="flag">{% translate "Срочно" %}</span> {% endif %}{{ a.tr.title|nbsp_ru }}</a></h3>
+    <p class="row__teaser">{{ a.tr.teaser|nbsp_ru }}</p>
     {% include "includes/meta.html" %}
   </div>
 </article>

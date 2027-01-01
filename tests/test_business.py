@@ -13,6 +13,7 @@ from pipeline.schemas import Classification, Draft
 from pipeline.services import RunLog, classify_story, write_pending
 from sources.models import Source
 
+from .helpers import page_html
 from .test_social import FakeDeepSeek
 from .test_value_seo import BODY, answers, make_story
 
@@ -55,7 +56,7 @@ def test_business_stays_out_of_general_feeds_and_home(client):
     business_article("Lennar купила застройщика в Тампе", "deals")
     Article.objects.create(title="Обычная новость про дороги", teaser="t", body=BODY, status="published",
                            published_at=timezone.now(), topic=Topic.objects.get(slug="roads"))
-    home = client.get("/").content.decode()
+    home = page_html(client.get("/"))
     assert "Обычная новость про дороги" in home
     # Блока «Бизнес: акции и сделки» на главной больше нет: поглощения и биржа — на /business/.
     assert 'id="biz-h"' not in home and "Lennar купила застройщика" not in home

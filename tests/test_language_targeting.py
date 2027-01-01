@@ -16,6 +16,8 @@ from core import translation as tr
 from events.models import Event
 from news.models import Article, Region, Topic
 
+from .helpers import page_html
+
 pytestmark = pytest.mark.django_db
 
 
@@ -86,9 +88,9 @@ def test_banner_shows_only_on_its_language(client):
 # --- афиша: списки и страница события ------------------------------------------------------------
 
 def test_event_list_shows_only_events_of_the_language(client, events):
-    ru = client.get("/afisha/").content.decode()
+    ru = page_html(client.get("/afisha/"))
     assert "Концерт для всех" in ru and "Только по-русски" in ru and "Різдвяний ярмарок" not in ru
-    uk = client.get("/uk/afisha/").content.decode()
+    uk = page_html(client.get("/uk/afisha/"))
     assert "Концерт для всіх" in uk and "Різдвяний ярмарок" in uk and "Только по-русски" not in uk
 
 

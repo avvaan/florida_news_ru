@@ -22,7 +22,7 @@ from pipeline.services import RunLog, classify_story, write_pending
 from pipeline.telegram import post_article
 from sources.models import FeedItem
 
-from .helpers import make_source
+from .helpers import make_source, page_html
 from .test_social import FakeDeepSeek
 
 pytestmark = pytest.mark.django_db
@@ -71,7 +71,7 @@ def test_for_you_is_saved_checked_and_shown(client):
     assert article.for_you_points == ["Если вы переехали недавно — проверьте срок обмена прав.", "Возьмите паспорт и I-94."]
     verify = next(c for c in fake.calls if c["schema"] is Verification)
     assert "Что это значит для вас:\n- Если вы переехали недавно" in verify["user"]
-    html = client.get(article.get_absolute_url()).content.decode()
+    html = page_html(client.get(article.get_absolute_url()))
     assert "Коротко о главном" in html and "Возьмите паспорт и I-94." in html
 
 
@@ -194,9 +194,9 @@ def test_guide_is_published_only_by_editor_and_posted_to_telegram(admin_client, 
                                  follow=True)
     guide.refresh_from_db()
     assert resp.status_code == 200 and guide.is_published and post.call_args.args[0] == guide
-    html = client.get(guide.get_absolute_url()).content.decode()
+    html = page_html(client.get(guide.get_absolute_url()))
     assert '<h2 id="nabor-na-sluchay-chs">Набор на случай ЧС</h2>' in html and '"@type": "Article"' in html
-    assert guide.title in client.get("/").content.decode()  # блок «Полезное» на главной
+    assert guide.title in page_html(client.get("/"))  # блок «Полезное» на главной
 
 
 @override_settings(AI_PROVIDER="deepseek")

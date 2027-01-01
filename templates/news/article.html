@@ -41,8 +41,8 @@
   <div class="story-layout">
     <article class="story">
       <header class="story__head">
-        <h1 class="story__title">{% if article.urgent_now %}<span class="flag flag--lg">{% translate "Срочно" %}</span> {% endif %}{{ article.tr.title }}</h1>
-        <p class="story__lede">{{ article.tr.teaser }}</p>
+        <h1 class="story__title">{% if article.urgent_now %}<span class="flag flag--lg">{% translate "Срочно" %}</span> {% endif %}{{ article.tr.title|nbsp_ru }}</h1>
+        <p class="story__lede">{{ article.tr.teaser|nbsp_ru }}</p>
         <p class="story__meta">
           <time datetime="{{ article.published_at|default:article.created_at|date:'c' }}">
             <svg class="i" aria-hidden="true"><use href="#i-clock"/></svg>{{ article.published_at|default:article.created_at|date:"j E Y, H:i" }}
@@ -67,7 +67,7 @@
       </figure>
 
       <div class="story__body">
-        {% for kind, text in article.blocks %}{% if kind == "h" %}<h2>{{ text }}</h2>{% elif kind == "img" %}<figure class="story__inline"><img src="{{ text.item|media_sized:1200 }}" alt="{{ text.item.alt|default:text.caption }}" loading="lazy" decoding="async"{% if text.item.width %} width="{{ text.item.width }}" height="{{ text.item.height }}"{% endif %}>{% if text.figcaption %}<figcaption>{{ text.figcaption }}</figcaption>{% endif %}</figure>{% else %}<p>{{ text }}</p>{% endif %}{% endfor %}
+        {% for kind, text in article.blocks %}{% if kind == "h" %}<h2>{{ text|nbsp_ru }}</h2>{% elif kind == "img" %}<figure class="story__inline"><img src="{{ text.item|media_sized:1200 }}" alt="{{ text.item.alt|default:text.caption }}" loading="lazy" decoding="async"{% if text.item.width %} width="{{ text.item.width }}" height="{{ text.item.height }}"{% endif %}>{% if text.figcaption %}<figcaption>{{ text.figcaption }}</figcaption>{% endif %}</figure>{% else %}<p>{{ text|nbsp_ru }}</p>{% endif %}{% endfor %}
       </div>
 
       {% if article.video %}{% include "includes/video.html" with item=article.video %}{% endif %}
@@ -81,12 +81,12 @@
       <section class="for-you" aria-labelledby="for-you-h">
         {# В тексте уже есть раздел «Что это значит для вас» (так пишет конвейер) — здесь выжимка под другим заголовком. #}
         <h2 class="for-you__h" id="for-you-h">{% translate "Коротко о главном" %}</h2>
-        <ul class="for-you__list">{% for p in points %}<li>{{ p }}</li>{% endfor %}</ul>
+        <ul class="for-you__list">{% for p in points %}<li>{{ p|nbsp_ru }}</li>{% endfor %}</ul>
       </section>
       {% endif %}{% endwith %}
 
       {% if article.guide and article.guide.is_published %}
-      <p class="more-guide">{% translate "Подробнее:" %} <a href="{{ article.guide.get_absolute_url }}">{{ article.guide.tr.title }}</a></p>
+      <p class="more-guide">{% translate "Подробнее:" %} <a href="{{ article.guide.get_absolute_url }}">{{ article.guide.tr.title|nbsp_ru }}</a></p>
       {% endif %}
 
       {% with srcs=article.sources.all %}

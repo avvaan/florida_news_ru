@@ -7,6 +7,15 @@ from sources.models import Source
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
+def page_html(response) -> str:
+    """HTML страницы с обычными пробелами вместо неразрывных.
+
+    Видимый текст (заголовки, анонсы, абзацы) выводится через фильтр nbsp_ru (core/typograf.py): «в\u00a0Майами».
+    Тесты содержания сверяют слова, а не типографику — её проверяет tests/test_typograf.py.
+    """
+    return response.content.decode().replace("\u00a0", " ")
+
+
 def fixture_bytes(name: str) -> bytes:
     return (FIXTURES / name).read_bytes()
 

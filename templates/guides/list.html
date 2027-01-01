@@ -24,8 +24,8 @@
         <li class="guide-card">
           <a href="{{ g.get_absolute_url }}">
             {% if g.has_cover %}<img src="{% guide_src g 1 '640' %}" alt="" width="640" height="360" loading="lazy" decoding="async">{% endif %}
-            <b>{{ g.tr.title }}</b>
-            {% if g.tr.teaser %}<span>{{ g.tr.teaser }}</span>{% endif %}
+            <b>{{ g.tr.title|nbsp_ru }}</b>
+            {% if g.tr.teaser %}<span>{{ g.tr.teaser|nbsp_ru }}</span>{% endif %}
           </a>
         </li>
         {% endfor %}
