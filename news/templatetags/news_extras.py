@@ -12,6 +12,7 @@ from django.utils.safestring import mark_safe
 from django.utils.translation import gettext as _
 
 from core.seed import SITE_OWNER
+from core.typograf import typograf_html
 
 register = template.Library()
 
@@ -113,6 +114,21 @@ def absolute(path: str) -> str:
 def oneline(text) -> str:
     """Текст в одну строку (описания из базы бывают с абзацами): {{ description|oneline }}."""
     return _one_line(text or "")
+
+
+@register.filter(needs_autoescape=True)
+def nbsp_ru(value, lang=None, autoescape=True):
+    """Типографика видимого текста: неразрывный пробел после предлогов и коротких слов, между числом и единицей,
+    в инициалах и перед тире (core/typograf.py): {{ article.tr.title|nbsp_ru }}.
+
+    Список коротких слов — по языку страницы (на /uk/ — украинский), можно задать: |nbsp_ru:"uk".
+    Обычный текст сначала экранируется, готовый HTML (блоки гайдов, |linebreaksbr) меняется только в тексте
+    между тегами. Только для видимого текста: в <title>, meta, alt/title и JSON-LD фильтр не ставим.
+    """
+    if value is None or value == "":
+        return value
+    html_text = conditional_escape(value) if autoescape else str(value)
+    return mark_safe(typograf_html(str(html_text), lang))
 
 
 @register.simple_tag(takes_context=True)

@@ -40,7 +40,7 @@ def head(client, url) -> dict:
     html = response.content.decode()
     find = lambda pattern: (m.group(1) if (m := re.search(pattern, html)) else "")  # noqa: E731
     return {
-        "html": html,
+        "html": html.replace("\u00a0", " "),  # видимый текст идёт через nbsp_ru; meta ниже — из исходного HTML
         "robots": find(r'<meta name="robots" content="([^"]*)"'),
         "canonical": find(r'<link rel="canonical" href="([^"]*)"').replace("&amp;", "&"),
         "title": find(r"<title>([^<]*)</title>"),

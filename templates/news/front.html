@@ -45,8 +45,8 @@
         <img src="{% cover lead %}" alt="" width="1200" height="675" fetchpriority="high">
       </a>
       <div class="lead__body">
-        <h2 class="lead__title"><a href="{{ lead.get_absolute_url }}">{% if lead.urgent_now %}<span class="flag">{% translate "Срочно" %}</span> {% endif %}{{ lead.tr.title }}</a></h2>
-        <p class="lead__teaser">{{ lead.tr.teaser }}</p>
+        <h2 class="lead__title"><a href="{{ lead.get_absolute_url }}">{% if lead.urgent_now %}<span class="flag">{% translate "Срочно" %}</span> {% endif %}{{ lead.tr.title|nbsp_ru }}</a></h2>
+        <p class="lead__teaser">{{ lead.tr.teaser|nbsp_ru }}</p>
         {% include "includes/meta.html" with a=lead %}
       </div>
       {% if lead_more %}
@@ -65,7 +65,7 @@
           <img src="{% cover featured %}" alt="" width="1200" height="675" loading="lazy" decoding="async">
         </a>
         <p class="pick__label">{% translate "Выбор редакции" %}</p>
-        <h2 class="pick__title"><a href="{{ featured.get_absolute_url }}">{{ featured.tr.title }}</a></h2>
+        <h2 class="pick__title"><a href="{{ featured.get_absolute_url }}">{{ featured.tr.title|nbsp_ru }}</a></h2>
       </article>
       {% elif daily_guide %}
       <article class="pick pick--guide">
@@ -73,7 +73,7 @@
           {% guide_src daily_guide 1 as big %}{% guide_src daily_guide 1 "640" as small %}<img src="{{ big }}" srcset="{{ small }} 640w, {{ big }} 1200w" sizes="(max-width: 900px) 100vw, 540px" alt="" width="1200" height="675" loading="lazy" decoding="async">
         </a>
         <p class="pick__label">{% translate "Гайд дня" %}</p>
-        <h2 class="pick__title"><a href="{{ daily_guide.get_absolute_url }}">{{ daily_guide.tr.title }}</a></h2>
+        <h2 class="pick__title"><a href="{{ daily_guide.get_absolute_url }}">{{ daily_guide.tr.title|nbsp_ru }}</a></h2>
       </article>
       {% endif %}
       {% if lenta_banner %}{% include "includes/lenta_banner.html" with b=lenta_banner %}{% endif %}
@@ -82,7 +82,7 @@
       <ol class="digest__list">
         {% for a in most_important %}
         <li class="digest__item">
-          <a href="{{ a.get_absolute_url }}">{% if a.urgent_now %}<span class="flag">{% translate "Срочно" %}</span> {% endif %}{{ a.tr.title }}</a>
+          <a href="{{ a.get_absolute_url }}">{% if a.urgent_now %}<span class="flag">{% translate "Срочно" %}</span> {% endif %}{{ a.tr.title|nbsp_ru }}</a>
           {% include "includes/meta.html" %}
         </li>
         {% endfor %}

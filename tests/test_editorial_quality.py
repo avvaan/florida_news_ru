@@ -16,7 +16,7 @@ from pipeline.schemas import Draft
 from sources import article_text
 from sources.models import FeedItem
 
-from .helpers import FakeResponse, FakeSession, make_source
+from .helpers import FakeResponse, FakeSession, make_source, page_html
 from .test_pipeline import FakeAI, run_with, stories  # noqa: F401 — фикстура stories
 
 pytestmark = pytest.mark.django_db
@@ -96,7 +96,7 @@ def test_admin_shows_index_state(admin_client):
 
 def test_subheadings_render_as_h2(client):
     a = article(body="Суть новости.\n\n## Что это значит для вас\n\nОбъяснение.")
-    html = client.get(a.get_absolute_url()).content.decode()
+    html = page_html(client.get(a.get_absolute_url()))
     assert "<h2>Что это значит для вас</h2>" in html and "## " not in html
 
 

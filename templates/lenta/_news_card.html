@@ -8,8 +8,8 @@
   <a class="news-card" href="{{ item.get_absolute_url }}">
     <img class="news-card__img" src="{% cover item '640' %}" alt="" width="640" height="360" loading="lazy" decoding="async">
     <span class="news-card__body">
-      <b class="news-card__title">{% if item.urgent_now %}<span class="flag">{% translate "Срочно" %}</span> {% endif %}{{ item.tr.title }}</b>
-      <span class="news-card__teaser">{{ item.tr.teaser }}</span>
+      <b class="news-card__title">{% if item.urgent_now %}<span class="flag">{% translate "Срочно" %}</span> {% endif %}{{ item.tr.title|nbsp_ru }}</b>
+      <span class="news-card__teaser">{{ item.tr.teaser|nbsp_ru }}</span>
     </span>
   </a>
   <div class="post-card__actions">

@@ -9,6 +9,8 @@ from ads.models import AdBanner
 from news.models import Article, ArticleSource, Region, Topic
 from sources.models import WeatherAlert
 
+from .helpers import page_html
+
 pytestmark = pytest.mark.django_db
 
 
@@ -28,7 +30,7 @@ def article():
 def test_home_and_sections(client, article):
     for url in ("/", "/region/miami/", "/region/florida/", "/topic/safety/", "/business/", "/about/", "/rss/"):
         assert client.get(url).status_code == 200, url
-    html = client.get("/").content.decode()
+    html = page_html(client.get("/"))
     assert article.title in html and "Подписаться" in html and "https://t.me/florida_ru" in html
 
 
@@ -61,7 +63,7 @@ def test_region_filter_includes_statewide(client, article):
     statewide = Article.objects.create(title="Закон для всего штата", teaser="t", body="b",
                                        region=Region.objects.get(slug="florida"),
                                        status=Article.Status.PUBLISHED, published_at=timezone.now())
-    tampa_html = client.get("/region/tampa/").content.decode()
+    tampa_html = page_html(client.get("/region/tampa/"))
     assert statewide.title in tampa_html and article.title not in tampa_html
 
 
@@ -231,10 +233,10 @@ def test_merged_topics_share_pages(client):
     make("Ограбление магазина в Тампе", "incidents")
     make("Цены на бензин снизились", "money")
     make("Фестиваль в парке Орландо", "events")
-    safety = client.get("/topic/safety/").content.decode()
+    safety = page_html(client.get("/topic/safety/"))
     assert "Пожар на складе" in safety and "Ограбление магазина" in safety and "ЧП и происшествия" in safety
-    assert "Цены на бензин снизились" in client.get("/business/").content.decode()
-    assert "Фестиваль в парке Орландо" in client.get("/afisha/").content.decode()
+    assert "Цены на бензин снизились" in page_html(client.get("/business/"))
+    assert "Фестиваль в парке Орландо" in page_html(client.get("/afisha/"))
     for old, new in [("/topic/incidents/", "/topic/safety/"), ("/topic/money/", "/business/"),
                      ("/topic/events/", "/afisha/"), ("/topic/business/", "/business/")]:
         resp = client.get(old)
@@ -268,7 +270,7 @@ def test_featured_pick_right_of_lead_on_home_only(client):
     assert 'class="pick"' in page and "Выбор редакции" in page
     assert page.count(pick.get_absolute_url()) == 2  # картинка и заголовок карточки, в ленте не повторяется
     assert page.index('class="lead') < page.index('class="pick"') < page.index('id="digest-h"')
-    page_uk = client.get("/uk/").content.decode()
+    page_uk = page_html(client.get("/uk/"))
     assert "Вибір редакції" in page_uk and "З Маямі до Орландо вздовж океану" in page_uk
     assert 'class="pick"' not in client.get(reverse("news:topic", args=["weather"])).content.decode()
 
